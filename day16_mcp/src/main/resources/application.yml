@@ -1,0 +1,66 @@
+spring:
+  application:
+    name: day16-mcp
+  lifecycle:
+    # Корректное закрытие MCP-сессии и stdio-процесса при остановке приложения.
+    timeout-per-shutdown-phase: 10s
+
+server:
+  port: 8094
+  shutdown: graceful
+
+app:
+  agent:
+    storage-dir: ${AGENT_STORAGE_DIR:data/sessions}
+    context-limit-tokens: ${AGENT_CONTEXT_LIMIT:128000}
+    model-context-limit: 1000000
+    input-price-per-million: 0.30
+    output-price-per-million: 1.20
+  invariants:
+    dir: ${INVARIANTS_DIR:data/invariants}
+    checks-limit: ${INVARIANTS_CHECKS_LIMIT:200}
+  memory:
+    dir: ${MEMORY_DIR:data/memory}
+  profile:
+    dir: ${PROFILE_DIR:data/profiles}
+  deepseek:
+    base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
+    model: ${DEEPSEEK_MODEL:deepseek-flash}
+    api-key: ${DEEPSEEK_API_KEY:}
+    timeout: 90s
+    default-max-tokens: 2000
+  model-log:
+    enabled: ${MODEL_LOG_ENABLED:true}
+    file: ${MODEL_LOG_FILE:data/logs/model-requests.jsonl}
+    max-entries: ${MODEL_LOG_MAX_ENTRIES:40}
+  mcp:
+    # true — установить MCP-соединение при старте приложения.
+    enabled: ${MCP_ENABLED:true}
+    auto-connect: ${MCP_AUTO_CONNECT:true}
+    # Имя сервера входит в namespace инструментов: mcp__<server>__<tool>.
+    server-name: ${MCP_SERVER_NAME:filesystem}
+    # stdio | http | sse. Для http/sse используется url, для stdio — command/args/env.
+    transport: ${MCP_TRANSPORT:stdio}
+    command: ${MCP_COMMAND:npx}
+    # Каталог создаётся при старте; только для демо filesystem, на другие серверы не влияет.
+    prepare-directory: ${MCP_FS_DIR:${user.dir}/data/mcp-demo}
+    # Создавать в prepare-directory файлы readme.txt/notes.txt, если их нет.
+    seed-files: ${MCP_SEED_FILES:true}
+    args:
+      - "-y"
+      - "@modelcontextprotocol/server-filesystem"
+      - "${MCP_FS_DIR:${user.dir}/data/mcp-demo}"
+    env:
+      # npx кладёт скачанный сервер в этот кэш; путь можно переопределить.
+      npm_config_cache: ${MCP_NPM_CACHE:${user.dir}/data/npm-cache}
+    url: ${MCP_URL:}
+    # Дополнительные заголовки для http/sse (например, Authorization: Bearer ...).
+    headers: {}
+    request-timeout: ${MCP_REQUEST_TIMEOUT:45s}
+    initialization-timeout: ${MCP_INIT_TIMEOUT:60s}
+    reconnect-attempts: ${MCP_RECONNECT_ATTEMPTS:2}
+    reconnect-delay: ${MCP_RECONNECT_DELAY:3s}
+    shutdown-timeout: ${MCP_SHUTDOWN_TIMEOUT:5s}
+    max-tools: ${MCP_MAX_TOOLS:200}
+    # Если true — ошибка подключения при старте валит приложение; по умолчанию сервис остаётся живым.
+    fail-fast: ${MCP_FAIL_FAST:false}

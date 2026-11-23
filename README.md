@@ -119,3 +119,11 @@ Spring Boot-сервис поверх Дня 14: долговременная п
 - [Код и инструкция](day15_memory_conflicts/README.md)
 - [Видеодемонстрация](day15_memory_conflicts/demo15.mp4)
 - Отдельный сервис: `http://localhost:8093/`
+
+### Задание 16. Подключение MCP
+
+Spring Boot-сервис поверх Дня 15: при старте открывает MCP-сессию с публичным filesystem-сервером (`@modelcontextprotocol/server-filesystem`, stdio), получает `tools/list` и регистрирует 16 инструментов как `mcp__filesystem__*` рядом с 6 локальными. Модель получает 22 схемы, выбирает инструменты, backend выполняет настоящий MCP `callTool` и возвращает результат в модель; в UI — панель MCP, объединённый tools/list, live tool loop и фактическое redacted-тело запроса.
+
+- [Код и инструкция](day16_mcp/README.md)
+- [Видеодемонстрация](day16_mcp/demo16.mp4)
+- Отдельный сервис: `http://localhost:8094/`
