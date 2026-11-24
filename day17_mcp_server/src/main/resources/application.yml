@@ -1,0 +1,71 @@
+spring:
+  application:
+    name: day17-mcp-server
+  lifecycle:
+    # Корректное закрытие MCP-клиента, MCP-сервера и HTTP-сессий при остановке.
+    timeout-per-shutdown-phase: 15s
+
+server:
+  port: 8095
+  shutdown: graceful
+
+app:
+  agent:
+    storage-dir: ${AGENT_STORAGE_DIR:data/sessions}
+    context-limit-tokens: ${AGENT_CONTEXT_LIMIT:128000}
+    model-context-limit: 1000000
+    input-price-per-million: 0.30
+    output-price-per-million: 1.20
+  invariants:
+    dir: ${INVARIANTS_DIR:data/invariants}
+    checks-limit: ${INVARIANTS_CHECKS_LIMIT:200}
+  memory:
+    dir: ${MEMORY_DIR:data/memory}
+  profile:
+    dir: ${PROFILE_DIR:data/profiles}
+  deepseek:
+    base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
+    model: ${DEEPSEEK_MODEL:deepseek-flash}
+    api-key: ${DEEPSEEK_API_KEY:}
+    timeout: 90s
+    default-max-tokens: 2000
+  model-log:
+    enabled: ${MODEL_LOG_ENABLED:true}
+    file: ${MODEL_LOG_FILE:data/logs/model-requests.jsonl}
+    max-entries: ${MODEL_LOG_MAX_ENTRIES:40}
+  crm:
+    # Пусто — mock API вызывается по адресу этого же приложения (localhost:<server.port>).
+    base-url: ${CRM_BASE_URL:}
+  mcp-server:
+    # Собственный MCP-сервер вокруг mock CRM API.
+    name: ${MCP_SERVER_INFO_NAME:crm-mock-server}
+    version: ${MCP_SERVER_INFO_VERSION:1.0.0}
+    endpoint: ${MCP_SERVER_ENDPOINT:/mcp}
+    instructions: >-
+      MCP-сервер Day 17 поверх mock CRM API. Инструменты возвращают детерминированные
+      данные клиентов и тикетов; ошибки предметной области и HTTP-ошибки mock API
+      приходят как CallToolResult с isError=true.
+  mcp:
+    # true — установить MCP-соединение при старте приложения.
+    enabled: ${MCP_ENABLED:true}
+    auto-connect: ${MCP_AUTO_CONNECT:true}
+    # Имя сервера входит в namespace инструментов: mcp__<server>__<tool>.
+    server-name: ${MCP_SERVER_NAME:crm}
+    # stdio | http | sse. По умолчанию клиент подключается к собственному MCP-серверу
+    # этого приложения по Streamable HTTP на /mcp.
+    transport: ${MCP_TRANSPORT:http}
+    command: ${MCP_COMMAND:}
+    args: []
+    env: {}
+    # Пусто (или self) — адрес собственного MCP-сервера вычисляется из фактического порта.
+    url: ${MCP_URL:}
+    # Дополнительные заголовки для http/sse (например, Authorization: Bearer ...).
+    headers: {}
+    request-timeout: ${MCP_REQUEST_TIMEOUT:20s}
+    initialization-timeout: ${MCP_INIT_TIMEOUT:20s}
+    reconnect-attempts: ${MCP_RECONNECT_ATTEMPTS:2}
+    reconnect-delay: ${MCP_RECONNECT_DELAY:1s}
+    shutdown-timeout: ${MCP_SHUTDOWN_TIMEOUT:5s}
+    max-tools: ${MCP_MAX_TOOLS:200}
+    # Если true — ошибка подключения при старте валит приложение; по умолчанию сервис остаётся живым.
+    fail-fast: ${MCP_FAIL_FAST:false}
