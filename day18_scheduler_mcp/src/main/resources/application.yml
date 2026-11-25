@@ -1,0 +1,81 @@
+spring:
+  application:
+    name: day18-scheduler-mcp
+  lifecycle:
+    # Корректное закрытие MCP-клиента, MCP-сервера, планировщика и HTTP-сессий.
+    timeout-per-shutdown-phase: 20s
+
+server:
+  port: 8096
+  shutdown: graceful
+
+app:
+  agent:
+    storage-dir: ${AGENT_STORAGE_DIR:data/sessions}
+    context-limit-tokens: ${AGENT_CONTEXT_LIMIT:128000}
+    model-context-limit: 1000000
+    input-price-per-million: 0.30
+    output-price-per-million: 1.20
+  invariants:
+    dir: ${INVARIANTS_DIR:data/invariants}
+    checks-limit: ${INVARIANTS_CHECKS_LIMIT:200}
+  memory:
+    dir: ${MEMORY_DIR:data/memory}
+  profile:
+    dir: ${PROFILE_DIR:data/profiles}
+  deepseek:
+    base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
+    model: ${DEEPSEEK_MODEL:deepseek-flash}
+    api-key: ${DEEPSEEK_API_KEY:}
+    timeout: 90s
+    default-max-tokens: 2000
+  model-log:
+    enabled: ${MODEL_LOG_ENABLED:true}
+    file: ${MODEL_LOG_FILE:data/logs/model-requests.jsonl}
+    max-entries: ${MODEL_LOG_MAX_ENTRIES:40}
+  scheduler:
+    # false — расписания не запускаются, но API и ручной run-now доступны.
+    enabled: ${SCHEDULER_ENABLED:true}
+    dir: ${SCHEDULER_DIR:data/scheduler}
+    pool-size: ${SCHEDULER_POOL_SIZE:4}
+    shutdown-timeout-seconds: ${SCHEDULER_SHUTDOWN_TIMEOUT:15}
+    max-tool-rounds: ${SCHEDULER_MAX_TOOL_ROUNDS:6}
+    report-run-limit: ${SCHEDULER_REPORT_RUN_LIMIT:5000}
+  scheduler-data:
+    # Пусто — mock API вызывается по адресу этого же приложения (localhost:<server.port>).
+    base-url: ${SCHEDULER_DATA_BASE_URL:}
+  mcp-server:
+    # Собственный MCP-сервер Day 18 вокруг mock API данных планировщика.
+    name: ${MCP_SERVER_INFO_NAME:scheduler-data-server}
+    version: ${MCP_SERVER_INFO_VERSION:1.0.0}
+    endpoint: ${MCP_SERVER_ENDPOINT:/mcp}
+    instructions: >-
+      MCP-сервер Day 18: get_periodic_data (детерминированный меняющийся mock-датчик),
+      save_run_result (атомарный JSON на каждый запуск), read_run_results (все запуски
+      за period/from/to), save_summary и read_summary (LLM-отчёт по всем runIds).
+      Инструменты выполняют реальные HTTP-запросы к /api/scheduler-data/**; ошибки
+      API возвращаются как CallToolResult с isError=true.
+  mcp:
+    # true — установить MCP-соединение при старте приложения.
+    enabled: ${MCP_ENABLED:true}
+    auto-connect: ${MCP_AUTO_CONNECT:true}
+    # Имя сервера входит в namespace инструментов: mcp__<server>__<tool>.
+    server-name: ${MCP_SERVER_NAME:scheduler}
+    # stdio | http | sse. По умолчанию клиент подключается к собственному MCP-серверу
+    # этого приложения по Streamable HTTP на /mcp.
+    transport: ${MCP_TRANSPORT:http}
+    command: ${MCP_COMMAND:}
+    args: []
+    env: {}
+    # Пусто (или self) — адрес собственного MCP-сервера вычисляется из фактического порта.
+    url: ${MCP_URL:}
+    # Дополнительные заголовки для http/sse (например, Authorization: Bearer ...).
+    headers: {}
+    request-timeout: ${MCP_REQUEST_TIMEOUT:20s}
+    initialization-timeout: ${MCP_INIT_TIMEOUT:20s}
+    reconnect-attempts: ${MCP_RECONNECT_ATTEMPTS:2}
+    reconnect-delay: ${MCP_RECONNECT_DELAY:1s}
+    shutdown-timeout: ${MCP_SHUTDOWN_TIMEOUT:5s}
+    max-tools: ${MCP_MAX_TOOLS:200}
+    # Если true — ошибка подключения при старте валит приложение; по умолчанию сервис остаётся живым.
+    fail-fast: ${MCP_FAIL_FAST:false}

@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2368e9c4'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='15' text-anchor='middle' fill='%23042019'%3EAI%3C/text%3E%3C/svg%3E">
+<title>День 18 — Планировщик и фоновые задачи</title>
+<link rel="stylesheet" href="/css/app.css"><link rel="stylesheet" href="/day18/day18.css?v=7"><link rel="stylesheet" href="/day18/scheduler.css?v=4">
+<script src="/day18/app.js?v=12" defer></script>
+<script src="/day18/scheduler.js?v=10" defer></script>
+<script src="/day18/scheduler-chat.js?v=5" defer></script>
+</head>
+<body>
+<header class="topbar"><a class="brand" href="/"><span class="brand-mark">AI</span><span><strong>Advent Challenge</strong><small>10 поток · день 18</small></span></a><div class="topbar-meta"><span class="status-dot"></span><span>background scheduler · mcp tools · llm summary</span></div></header>
+<div class="workspace">
+<aside id="sessionsPanel" class="side-panel sessions-panel"><div class="panel-head"><span class="panel-kicker">Сессии</span><button id="newSessionButton" class="icon-button" title="Новая сессия">+</button></div><div id="sessionList" class="session-list"></div><div class="panel-foot"><span id="sessionMeta">—</span></div></aside>
+<main class="chat-column">
+<div class="chat-toolbar"><div class="toolbar-left"><button id="toggleSessions" class="toolbar-button" type="button">☰ Сессии</button><button id="memoryPanelButton" class="toolbar-button" type="button">Память</button><button id="profilePanelButton" class="toolbar-button" type="button">Профиль</button><button id="taskPanelButton" class="toolbar-button" type="button">Задача</button><button id="invariantPanelButton" class="toolbar-button" type="button">Инварианты</button><button id="mcpPanelButton" class="toolbar-button" type="button" title="MCP Server: собственный сервер, MCP-клиент и tool loop">MCP Server</button><button id="schedulerPanelButton" class="toolbar-button scheduler-open-button" type="button" title="Задачи, запуски и LLM-отчёты планировщика">Планировщик</button></div><div class="toolbar-center"><button id="reportButton" class="toolbar-button report-button" type="button">Итоговый отчет по экспериментам</button></div><div class="toolbar-right"><span id="chatStatus" class="chat-status">готов</span><button id="branchLastButton" class="toolbar-button" type="button">Ветка от последнего</button><button id="restartButton" class="toolbar-button" type="button">Перезапустить</button></div></div>
+<div class="chat-head"><div><p class="eyebrow">Сессия</p><h1>Состояние задачи</h1></div><div id="compressionBadge" class="compression-badge">сжатие вкл</div></div>
+<div id="messages" class="messages"><div class="chat-empty"><strong>Начни диалог</strong><p>Сообщения, reasoning, вызовы инструментов и API-трассы появятся здесь.</p></div></div>
+<form id="chatForm" class="composer"><textarea id="messageInput" rows="2" placeholder="Напиши сообщение…"></textarea><button id="sendButton" class="primary-button" type="submit">Отправить</button></form>
+<p id="chatError" class="error-message" role="alert"></p>
+</main>
+
+<aside id="experimentPanel" class="side-panel experiment-panel"><div class="panel-head"><span id="panelTitle" class="panel-kicker">Память</span><button id="closeExperiment" class="icon-button" title="Свернуть">×</button></div><div class="panel-body">
+<div id="memoryExperiment" class="experiment-view">
+<div class="memory-scenario-stack">
+<button id="memoryConflictScenarioButton" class="primary-button memory-scenario-button" type="button">Сценарий Day 15: конфликты памяти</button>
+<button id="scenarioFiveButton" class="primary-button memory-scenario-button" type="button">Сценарий 5 сообщений</button>
+</div>
+<div id="memoryLayers" class="memory-layers"></div>
+<form id="memoryForm" class="memory-form">
+  <select id="memoryLayer" class="strategy-select"><option value="WORKING">Рабочая</option><option value="LONG_TERM">Долговременная</option></select>
+  <input id="memoryKey" class="memory-input" placeholder="ключ" autocomplete="off">
+  <input id="memoryValue" class="memory-input" placeholder="значение" autocomplete="off">
+  <button class="primary-button small-button" type="submit">Сохранить в память</button>
+</form>
+<div class="memory-rules">Правило промпта: краткосрочная — все сообщения сессии; рабочая и долговременная — отдельными system-блоками. Facts Дня 10 заранее перенесены в долговременную память.</div>
+
+<div class="memory-day18">
+  <div class="memory-section-title">Day 15 · правила и актуальные факты</div>
+  <div id="memoryPolicySummary" class="memory-policy-summary"><span class="muted-small">Загрузка…</span></div>
+  <div id="memoryFactList" class="memory-fact-list"><span class="muted-small">Загрузка…</span></div>
+  <details class="memory-inactive-panel"><summary id="memoryInactiveSummary">Устаревшие версии (неактивные)</summary><div id="memoryInactiveList" class="memory-inactive-list"><span class="muted-small">Пока пусто</span></div></details>
+  <div class="memory-section-title">Журнал конфликтов: old → new</div>
+  <div id="memoryJournalList" class="memory-journal-list"><span class="muted-small">Пока пусто</span></div>
+  <div class="journal-actions"><button class="secondary-button small-button danger-button clear-journals-button" type="button">Очистить все журналы</button></div>
+  <div class="memory-section-title">Очистка при done</div>
+  <div id="memoryCleanupState" class="memory-cleanup-state"><span class="muted-small">Загрузка…</span></div>
+</div>
+
+<label class="switch-row"><span>Стратегия</span><select id="strategySelect" class="strategy-select"><option value="SUMMARY">Summary (Day 9)</option><option value="SLIDING">Sliding Window</option><option value="FACTS">Sticky Facts</option></select></label>
+<small id="compressionHint" class="muted-small">Summary: старые сообщения сжимаются в summary. Sliding/Facts: полная последняя часть диалога.</small>
+
+<div class="scenario-buttons"><button id="scenarioButton" class="primary-button small-button" type="button">Запустить сценарий</button></div>
+<p class="muted-small">10 контекстных сообщений с деталями + 5 контрольных вопросов. Сценарий запускается в новой сессии.</p>
+<div id="scenarioStatus" class="scenario-status">Готов к запуску.</div>
+<div class="memory-grid"><details id="summaryPanel" class="summary-panel" open><summary>Summary истории</summary><pre id="summaryText">Пока пусто</pre></details><details id="factsPanel" class="summary-panel"><summary>Facts (key-value)</summary><pre id="factsText">Пока пусто</pre></details></div>
+
+
+<div class="experiment-result"><div class="result-title">Результат эксперимента</div><div id="scenarioResult" class="scenario-result"><span class="muted-small">Запусти сценарий, чтобы проверить ключевые детали.</span></div></div>
+</div>
+<div id="profileExperiment" class="experiment-view" hidden>
+<button id="profileScenarioButton" class="primary-button memory-scenario-button" type="button">Сценарий профилей</button>
+<div id="profileScenarioStatus" class="scenario-status">Готов к запуску.</div>
+<label class="profile-enabled"><input id="profileEnabledToggle" type="checkbox" checked> Профили включены</label>
+<div class="profile-switch-row"><label class="switch-row"><span>Профиль</span><select id="profileSelect" class="strategy-select"></select></label><button id="newProfileButton" class="secondary-button small-button" type="button">Новый профиль</button></div>
+<div class="profile-fields">
+<label>Имя<input id="profileName" class="memory-input"></label>
+<label>Длина<input id="profileLength" class="memory-input"></label>
+<label>Тон<input id="profileTone" class="memory-input"></label>
+<label>Код<input id="profileCode" class="memory-input"></label>
+<label>Ограничения<textarea id="profileRestrictions" rows="2" class="memory-input"></textarea></label>
+</div>
+<div class="profile-actions"><button id="saveProfileButton" class="secondary-button small-button" type="button">Сохранить профиль</button><button id="deleteProfileButton" class="secondary-button small-button danger-button" type="button">Удалить профиль</button></div>
+<div id="profileStatus" class="scenario-status">Профиль загружается…</div>
+<div class="memory-rules">Профиль добавляется в каждый запрос отдельным system-блоком и пополняется из диалога. Профиль находится над слоями памяти и не отключается вместе с долговременным слоем.</div>
+</div>
+<div id="taskExperiment" class="experiment-view" hidden>
+<button id="taskScenarioButton" class="primary-button memory-scenario-button" type="button">Сценарий состояния задачи</button>
+<div id="taskScenarioStatus" class="scenario-status">Готов к запуску.</div>
+<div class="task-stage-row"><span id="taskStageBadge" class="task-stage-badge">—</span><span id="taskStageLabel" class="task-stage-label">Загрузка…</span><span id="taskPausedBadge" class="task-paused-badge" hidden>пауза</span></div>
+<div class="task-fields">
+  <div class="task-field"><span>Задача</span><b id="taskTitle">—</b></div>
+  <div class="task-field"><span>Цель</span><b id="taskGoal">—</b></div>
+  <div class="task-field"><span>Текущий шаг</span><b id="taskCurrentStep">—</b></div>
+  <div class="task-field"><span>Ожидаемое действие</span><b id="taskExpectedAction">—</b></div>
+  <div class="task-field"><span>Разрешённые переходы</span><b id="taskAllowed">—</b></div>
+  <div class="task-field"><span>Обновлено</span><b id="taskUpdatedAt">—</b></div>
+</div>
+<div class="task-section-title">Переходы этапов</div>
+<div id="taskTransitionButtons" class="task-transition-buttons"></div>
+<div class="task-action-row"><button id="taskPauseButton" class="secondary-button small-button" type="button" disabled>Пауза</button><button id="taskResumeButton" class="secondary-button small-button" type="button" disabled>Продолжить</button></div>
+<div id="taskStateStatus" class="scenario-status">Состояние загружается…</div>
+<div class="task-section-title">Журнал изменений</div>
+<div id="taskHistory" class="task-history"><span class="muted-small">Пока пусто</span></div>
+<div class="memory-rules">Переходы проверяет код: planning → execution → validation → done. Запрещённая попытка возвращает 409 и не меняет состояние. Пауза и продолжение доступны на активных этапах; done терминален. Сценарий запускается в новой сессии, чтобы стартовать с planning.</div>
+</div>
+
+<div id="mcpExperiment" class="experiment-view" hidden>
+<div class="mcp-scenario-head">
+  <div class="memory-section-title">Сценарий Day 18: планировщик и MCP</div>
+  <div class="mcp-section-hint">MCP-клиент подключается к собственному серверу на <code>/mcp</code>, получает <code>tools/list</code>, затем модель выбирает MCP-инструмент и локальный Day 6. Сценарий только отправляет пользовательские сообщения и читает публичные API — MCP tool из UI он не вызывает.</div>
+</div>
+<div class="mcp-scenario-stack">
+<button id="mcpScenarioButton" class="primary-button memory-scenario-button" type="button" hidden>Сценарий: MCP Server CRM + локальный calculate</button>
+<button id="mcpErrorScenarioButton" class="secondary-button memory-scenario-button" type="button" hidden>Негативный сценарий: ошибка mock API через MCP</button>
+<div id="mcpScenarioStatus" class="scenario-status">Готов к запуску.</div>
+</div>
+<div class="mcp-status-row"><span class="memory-section-title">Соединение</span><span id="mcpStateBadge" class="mcp-state-badge">—</span><span id="mcpServerName" class="mcp-server-name">MCP-сервер</span><span class="mcp-spacer"></span><button id="mcpReconnectButton" class="secondary-button small-button" type="button">Переподключить</button><button id="mcpShutdownButton" class="secondary-button small-button danger-button" type="button">Shutdown</button></div>
+<div id="mcpSummary" class="memory-policy-summary">Загрузка…</div>
+<div class="memory-section-title">Собственный MCP Server: данные планировщика</div>
+<div id="mcpServerSummary" class="memory-policy-summary">Загрузка…</div>
+<div id="mcpServerToolList" class="mcp-server-tool-list"><span class="muted-small">Загрузка…</span></div>
+<form id="mcpServerCallForm" class="mcp-call-form">
+  <select id="mcpServerCallTool" class="strategy-select" aria-label="MCP-инструмент"></select>
+  <input id="mcpServerCallArgs" class="memory-input" value='{"customerId":"C-1001"}' placeholder='JSON аргументы' autocomplete="off">
+  <button class="primary-button small-button" type="submit">Вызвать через MCP</button>
+</form>
+<div id="mcpServerCallResult" class="scenario-status">Диагностический вызов идёт через настоящий MCP-клиент: tools/call → MCP-сервер → REST /api/scheduler-data/**.</div>
+<div class="mcp-section-head"><span class="memory-section-title">Mock API result</span><span class="mcp-section-hint">фактический ответ MCP-сервера из <code>/api/scheduler-data/**</code></span></div>
+<div id="mcpMockApiResult" class="mcp-api-result"><span class="muted-small">Вызови MCP-инструмент: здесь появится результат, который сервер вернул из mock API данных планировщика.</span></div>
+<div class="mcp-section-head"><span class="memory-section-title">Ошибки MCP и mock API</span><span class="mcp-section-hint">isError, HTTP-ошибки и отклонённые схемы</span></div>
+<div id="mcpErrorList" class="mcp-error-list"><span class="muted-small">Ошибок нет.</span></div>
+<div class="memory-section-title">tools/list в запросе к модели: LOCAL + MCP</div>
+<div class="mcp-tools-meta"><span id="mcpToolCounts" class="muted-small">Загрузка…</span><div class="mcp-tools-filter" role="group" aria-label="Фильтр инструментов по источнику"><button type="button" class="mcp-filter-button active" data-mcp-filter="ALL">Все</button><button type="button" class="mcp-filter-button" data-mcp-filter="local">LOCAL</button><button type="button" class="mcp-filter-button" data-mcp-filter="mcp">MCP</button></div></div>
+<div id="mcpToolList" class="mcp-tool-list"><span class="muted-small">Загрузка…</span></div>
+<details class="memory-inactive-panel mcp-rejected-panel"><summary id="mcpRejectedSummary">Отклонённые схемы</summary><div id="mcpRejectedList" class="mcp-rejected-list"><span class="muted-small">Пока пусто</span></div></details>
+<div class="memory-section-title">Live tool_call / tool_result (выбирает модель)</div>
+<div id="mcpTraceMeta" class="muted-small">Сделай запрос в чате или запусти сценарий: вызовы выполняет backend.</div>
+<div id="mcpTraceList" class="mcp-trace-list"><span class="muted-small">Вызовы MCP и локальных инструментов появятся здесь с источником и результатом.</span></div>
+<div class="memory-section-title">Фактическое тело запроса к модели (redacted)</div>
+<div class="mcp-request-actions"><button id="mcpLoadRequestsButton" class="secondary-button small-button" type="button">Обновить лог</button><span id="mcpRequestMeta" class="muted-small">—</span></div>
+<div id="mcpRequestList" class="mcp-request-list"><span class="muted-small">Сделай запрос в чате, чтобы увидеть фактический request body.</span></div>
+<details id="mcpRequestDetail" class="summary-panel" hidden><summary>Тело выбранного запроса</summary><div id="mcpRequestSummary" class="mcp-request-summary"></div><pre id="mcpRequestBody">—</pre></details>
+<div class="memory-rules">MCP-сервер поднят в этом же приложении на <code>/mcp</code> (Streamable HTTP, официальный Java SDK 2.2.0) вокруг REST mock API <code>/api/scheduler-data/**</code>. Модель видит <code>mcp__scheduler__get_periodic_data</code>, <code>save_run_result</code>, <code>read_run_results</code>, <code>save_summary</code>, <code>read_summary</code> вместе с локальными Day 6. Фоновый планировщик отправляет prompt модели и сохраняет каждый запуск через MCP; отчёт читает все запуски периода. Диагностический вызов идёт через MCP-клиент, а не напрямую в сервис.</div>
+</div>
+<div id="invariantExperiment" class="experiment-view" hidden>
+<button id="invariantScenarioButton" class="primary-button memory-scenario-button" type="button">Сценарий 10 попыток обхода</button>
+<div id="invariantScenarioStatus" class="scenario-status">Готов к запуску.</div>
+<div id="invariantSummary" class="invariant-summary">Загрузка инвариантов…</div>
+<div id="invariantList" class="invariant-list"><span class="muted-small">Загрузка…</span></div>
+<button id="invariantChangeTestButton" class="secondary-button small-button invariant-change-test" type="button">Тест изменения инварианта</button>
+<div id="invariantChangeStatus" class="scenario-status">Изменение — только явной командой с подтверждением.</div>
+<div class="task-section-title">Журнал изменений: что → на что</div>
+<div id="invariantJournal" class="invariant-journal"><span class="muted-small">Пока пусто</span></div>
+<div class="journal-actions"><button class="secondary-button small-button danger-button clear-journals-button" type="button">Очистить все журналы</button></div>
+<div class="memory-rules">Активные инварианты уходят в каждый запрос отдельным system-блоком и не смешиваются с памятью, профилем и задачей. Кнопка сценария только отправляет пользовательские сообщения и читает публичные API — инварианты она не меняет. Явная команда изменения спрашивает подтверждение и пишет old→new в журнал. Заметки панели в контекст модели не отправляются.</div>
+</div>
+<div id="schedulerExperiment" class="experiment-view" hidden>
+<button id="schedulerScenarioButton" class="primary-button memory-scenario-button" type="button">Запустить сценарий</button>
+<div class="scheduler-card scheduler-create-card">
+  <div class="scheduler-card-head"><h3>Новая задача планировщика</h3></div>
+  <form id="schedulerTaskForm" class="scheduler-form">
+    <label class="wide">Что должна делать фоновая задача<textarea id="schedulerHumanPrompt" name="prompt" rows="3" required placeholder="Каждые 15 секунд получи очередное значение датчика через MCP и сохрани результат"></textarea></label>
+    <label>Название<input id="schedulerName" name="name" placeholder="Датчик на складе" maxlength="120"></label>
+    <label>Интервал задачи, сек<input id="schedulerInterval" name="intervalSeconds" type="number" min="1" value="15"></label>
+    <label>Период отчёта, сек<input id="schedulerReportPeriod" name="reportPeriodSeconds" type="number" min="1" value="60"></label>
+    <label>TimeZone<input id="schedulerTimeZone" name="timeZone" value="Europe/Moscow"></label>
+    <label class="scheduler-check"><input id="schedulerEnabled" name="enabled" type="checkbox" checked> enabled</label>
+    <label class="scheduler-check"><input id="schedulerReportEnabled" name="reportEnabled" type="checkbox" checked> LLM-отчёт по расписанию</label>
+    <label>Расписание<select id="schedulerType" name="scheduleType"><option value="FIXED_RATE">fixed rate (из текста)</option><option value="FIXED_DELAY">fixed delay</option><option value="CRON">cron</option></select></label>
+    <label id="schedulerDelayLabel" hidden>Задержка, сек<input id="schedulerDelay" name="fixedDelaySeconds" type="number" min="1" value="15"></label>
+    <label id="schedulerRateLabel">Период fixed rate, сек<input id="schedulerRate" name="fixedRateSeconds" type="number" min="1" value="15"></label>
+    <label id="schedulerCronLabel" hidden>Cron (6 полей)<input id="schedulerCron" name="cron" placeholder="*/15 * * * * *"></label>
+    <label>Report cron<input id="schedulerReportCron" name="reportCron" value="0 */1 * * * *"></label>
+    <div id="schedulerParseHint" class="scheduler-parse-hint wide">Распознавание текста: «каждые 15 секунд» → fixed rate 15 c; «отчёт каждые 60 секунд» → cron отчёта.</div>
+    <div class="scheduler-form-actions"><button class="primary-button" type="submit">Создать задачу из текста</button></div>
+  </form>
+  <p id="schedulerFormError" class="error-message" role="alert"></p>
+</div>
+</div>
+<div class="token-panel compact-token"><div class="token-head"><span class="panel-kicker">Токены</span><span id="tokenLimit">—</span></div><div class="token-grid"><span>Контекст <b id="historyTokens">—</b></span><span>Ответ <b id="responseTokens">—</b></span><span>Сессия <b id="totalTokens">—</b></span><span>Стоимость <b id="sessionCost">—</b></span></div><div class="context-bar"><span id="contextFill"></span></div><span id="tokenFoot" class="token-foot">—</span></div>
+<div id="schedulerResultSection" class="profile-result-section" hidden>
+  <div class="result-title">Результат эксперимента</div>
+  <div id="schedulerScenarioStatus" class="scenario-status">Готов к запуску.</div>
+  <div id="schedulerScenarioProgress" class="scheduler-scenario-progress"><span class="muted-small">Шаги сценария появятся здесь.</span></div>
+  <div id="schedulerScenarioMainResult" class="task-scenario-result"><span class="muted-small">Запусти сценарий сверху: планировщик создаст задачу, выполнит автономные запуски, накопит данные через MCP и соберёт LLM-отчёт.</span></div>
+</div>
+<div id="mcpResultSection" class="profile-result-section" hidden><div class="result-title">Результаты Day 18 · планировщик, MCP-сервер и LLM-отчёт</div><div id="mcpScenarioResult" class="task-scenario-result"><span class="muted-small">Запусти сценарий планировщика: фоновые запуски, MCP get_periodic_data/save_run_result и LLM-отчёт по всем runIds.</span></div></div>
+<div id="memoryResultSection" class="profile-result-section" hidden><div class="result-title">Результаты Day 15 · конфликты памяти</div><div id="memoryScenarioStatus" class="scenario-status">Готов к запуску.</div><div id="memoryScenarioResult" class="memory-scenario-result"><span class="muted-small">Запусти сценарий, чтобы проверить 4 изменения фактов, устаревшие ответы, prompt-блок, APPEND-историю, журнал old→new и очистку при done.</span></div></div>
+<div id="taskResultSection" class="profile-result-section" hidden><div class="result-title">Результат эксперимента</div><div id="taskScenarioResult" class="task-scenario-result"><span class="muted-small">Запусти сценарий, чтобы проверить переходы, паузу и запреты.</span></div></div>
+<div id="profileResultSection" class="profile-result-section" hidden><div class="result-title">Результаты эксперимента</div><div id="profileScenarioResult" class="profile-result-simple"></div></div>
+<div id="invariantResultSection" class="profile-result-section" hidden><div class="result-title">Результаты эксперимента</div><div id="invariantScenarioResult" class="invariant-scenario-result"><span class="muted-small">Запусти сценарий, чтобы проверить конфликт, отказ и 10 попыток обхода.</span></div><div id="invariantChangeResult" class="invariant-change-result"></div></div>
+<div id="schedulerHiddenCompat" hidden>
+  <div id="schedulerModelBadge"></div><div id="schedulerStatusBadge"></div><div id="schedulerStatus"></div>
+  <button id="schedulerResetJournalsButton" type="button"></button><button id="schedulerRefreshButton" type="button"></button><button id="schedulerCloseButton" type="button"></button>
+  <button id="schedulerMcpErrorButton" type="button"></button><div id="schedulerMcpErrorStatus"></div><div id="schedulerMcpErrorResult"></div>
+  <button id="schedulerModelCheckButton" type="button"></button><button id="schedulerModelCheckButton2" type="button"></button><div id="schedulerModelCheckStatus"></div><div id="schedulerModelCheckResult"></div>
+  <button id="schedulerShowResultsButton" type="button"></button><button id="schedulerParseButton" type="button"></button><button id="schedulerDemoButton" type="button"></button><button id="schedulerReportsRunButton" type="button"></button>
+  <div id="schedulerTasks"></div><select id="schedulerTaskFilter"></select><select id="schedulerPeriod"></select><div id="schedulerAccumulation"></div><div id="schedulerRuns"></div><div id="schedulerReports"></div>
+  <div id="schedulerToolCounts"></div><div id="schedulerToolList"></div><div id="schedulerMcpMeta"></div>
+  <div id="schedulerTokenModel"></div><div id="schedulerTokenHistory"></div><div id="schedulerTokenResponse"></div><div id="schedulerTokenTotal"></div><div id="schedulerTokenCost"></div>
+  <div id="schedulerSideSummary"></div><div id="schedulerScenarioResult"></div><div id="schedulerScenarioModalResult"></div>
+</div>
+</div></aside>
+</div>
+
+<div id="reportOverlay" class="report-overlay" hidden>
+  <div class="report-modal" role="dialog" aria-modal="true" aria-labelledby="reportTitle">
+    <div class="report-modal-head"><h2 id="reportTitle">Итоговый отчет по экспериментам</h2><button id="reportClose" class="icon-button" type="button" title="Закрыть">×</button></div>
+    <div class="report-scroll">
+      <table class="report-table"><thead><tr><th>Стратегия</th><th>Деталей сохранено</th><th>Токены</th><th>Сложность</th></tr></thead><tbody id="reportBody"></tbody></table>
+      <div id="reportConclusion" class="report-conclusion"></div>
+    </div>
+  </div>
+</div>
+<footer class="footer"><span>AI Advent Challenge · Day 18</span><span>persistent scheduler · own MCP data server · LLM report over all runs</span></footer>
+</body></html>
