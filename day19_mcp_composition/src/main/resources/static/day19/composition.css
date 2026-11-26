@@ -1,0 +1,148 @@
+/* Day 19: панель «Композиция» — определение пайплайна, статус MCP, tools/list,
+ * визуальный PipelineOrchestrator, live-трасса шагов и файлы saveToFile. */
+.workspace.composition-mode { grid-template-columns: 220px minmax(0, 1fr) minmax(440px, 580px); }
+.composition-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; padding: 2px 0 10px; }
+.composition-head-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.composition-scenario-stack { display: grid; gap: 7px; margin: 6px 0 10px; }
+.composition-scenario-stack .memory-scenario-button { width: 100%; margin: 0; }
+.composition-chat-button { width: 100%; margin: 2px 0 4px; }
+.composition-summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.composition-summary-grid span { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: rgba(255,255,255,.025); font-size: 10px; }
+.composition-summary-grid b { display: block; margin-top: 2px; color: var(--mint); font-family: var(--mono); font-size: 11px; }
+.composition-summary-grid b.ok { color: var(--mint); }
+.composition-summary-grid b.bad { color: var(--red); }
+.composition-path { margin-top: 7px; color: var(--muted); font-size: 9px; line-height: 1.5; word-break: break-all; }
+.composition-card { padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.018); }
+.composition-card + .composition-card { margin-top: 10px; }
+.composition-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 7px; }
+.composition-card-head h3, .composition-card h3 { margin: 0; color: var(--text); font-size: 12px; }
+.composition-definition-list { display: grid; gap: 7px; max-height: 260px; overflow-y: auto; }
+.composition-definition { padding: 8px 9px; border: 1px solid var(--line); border-radius: 9px; background: rgba(255,255,255,.02); cursor: pointer; }
+.composition-definition:hover { border-color: var(--line-strong); }
+.composition-definition.active { border-color: rgba(104,233,196,.45); background: rgba(104,233,196,.06); }
+.composition-definition-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 4px; }
+.composition-definition-head b { font-size: 11px; }
+.composition-definition-head code { color: var(--muted-strong); font-size: 9px; }
+.composition-badge { padding: 1px 6px; border-radius: 999px; color: var(--mint); background: var(--mint-soft); font-family: var(--mono); font-size: 8px; }
+.composition-definition-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 4px 0 3px; }
+.composition-step-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted-strong); font-family: var(--mono); font-size: 8px; }
+.composition-step-chip b { display: grid; place-items: center; width: 13px; height: 13px; border-radius: 50%; color: #042019; background: var(--mint); font-size: 7px; }
+.composition-step-arrow { color: var(--mint); font-family: var(--mono); font-size: 9px; }
+.composition-form-row { display: grid; gap: 7px; margin-top: 9px; }
+.composition-form-row label { display: grid; gap: 4px; color: var(--muted); font-size: 9px; }
+.composition-editor-panel { margin-top: 9px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.composition-editor-panel summary { color: var(--muted-strong); cursor: pointer; font-family: var(--mono); font-size: 9px; }
+#compositionEditor { min-height: 170px; margin-top: 7px; font-family: var(--mono); font-size: 9px; line-height: 1.5; }
+.composition-editor-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+#compositionMessage { margin-top: 8px; }
+
+/* Статус MCP */
+.composition-mcp-status { display: grid; gap: 7px; }
+.composition-mcp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 8px; padding: 7px 8px; border: 1px dashed rgba(121,184,255,.25); border-radius: 8px; color: var(--muted-strong); font-family: var(--mono); font-size: 8px; line-height: 1.45; }
+.composition-mcp-grid b { color: var(--mint); font-weight: 500; overflow-wrap: anywhere; }
+.composition-mcp-grid b.bad { color: var(--red); }
+.composition-mcp-grid code { color: var(--muted-strong); }
+.composition-mcp-error { padding: 6px 8px; border: 1px solid rgba(255,146,146,.28); border-radius: 7px; color: #ffc0bd; background: var(--red-soft); font-size: 9px; line-height: 1.5; }
+.composition-mcp-foot { color: var(--muted); font-family: var(--mono); font-size: 8px; line-height: 1.5; }
+
+/* Визуальный PipelineOrchestrator */
+.composition-orchestrator { display: grid; gap: 7px; }
+.composition-orch-head { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 8px; background: rgba(255,255,255,.025); }
+.composition-orch-head b { font-size: 11px; }
+.composition-orch-id { color: var(--mint); font-family: var(--mono); font-size: 9px; }
+.composition-orch-run { margin-left: auto; color: var(--muted); font-family: var(--mono); font-size: 8px; }
+.composition-orch-flow { display: grid; gap: 0; }
+.composition-orch-node { padding: 7px 8px; border: 1px solid var(--line); border-radius: 9px; background: rgba(255,255,255,.02); }
+.composition-orch-node.ok { border-color: rgba(104,233,196,.35); background: rgba(104,233,196,.05); }
+.composition-orch-node.warn { border-color: rgba(243,198,111,.4); background: rgba(243,198,111,.06); }
+.composition-orch-node.bad { border-color: rgba(255,146,146,.4); background: rgba(255,146,146,.06); }
+.composition-orch-node.skip { border-style: dashed; opacity: .72; }
+.composition-orch-node-head { display: flex; align-items: center; gap: 7px; }
+.composition-orch-order { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: #042019; background: var(--mint); font-family: var(--mono); font-size: 9px; }
+.composition-orch-node.warn .composition-orch-order { background: var(--amber); }
+.composition-orch-node.bad .composition-orch-order { background: var(--red); }
+.composition-orch-node.skip .composition-orch-order { color: var(--muted-strong); background: rgba(255,255,255,.1); }
+.composition-orch-tool { color: var(--text); font-family: var(--mono); font-size: 10px; }
+.composition-orch-status { margin-left: auto; padding: 1px 6px; border-radius: 999px; color: var(--muted-strong); background: rgba(255,255,255,.06); font-family: var(--mono); font-size: 8px; }
+.composition-orch-status.ok { color: var(--mint); background: var(--mint-soft); }
+.composition-orch-status.warn { color: var(--amber); background: var(--amber-soft); }
+.composition-orch-status.bad { color: var(--red); background: var(--red-soft); }
+.composition-orch-source { margin-top: 4px; color: var(--muted); font-family: var(--mono); font-size: 8px; line-height: 1.45; }
+.composition-orch-io { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin-top: 5px; }
+.composition-orch-io > div { min-width: 0; padding: 4px 6px; border-radius: 6px; background: rgba(0,0,0,.2); }
+.composition-orch-io b { display: block; margin-bottom: 2px; color: var(--muted); font-family: var(--mono); font-size: 7px; letter-spacing: .04em; text-transform: uppercase; }
+.composition-orch-io code { display: block; overflow: hidden; color: var(--muted-strong); font-family: var(--mono); font-size: 8px; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+.composition-orch-connector { display: grid; place-items: center; height: 15px; color: var(--mint); font-family: var(--mono); font-size: 11px; }
+.composition-orch-connector.warn { color: var(--amber); }
+.composition-orch-connector.bad { color: var(--red); }
+.composition-orch-connector.skip { color: var(--muted); }
+.composition-orch-note { color: var(--muted); font-family: var(--mono); font-size: 8px; line-height: 1.5; }
+
+/* tools/list */
+.composition-tool-list { display: grid; gap: 5px; max-height: 320px; overflow-y: auto; padding-right: 2px; }
+.composition-tool { padding: 5px 7px; border: 1px solid var(--line); border-radius: 7px; background: rgba(255,255,255,.015); }
+.composition-tool[open] { border-color: rgba(104,233,196,.28); }
+.composition-tool summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; cursor: pointer; list-style: none; font-family: var(--mono); font-size: 8px; }
+.composition-tool summary::-webkit-details-marker { display: none; }
+.composition-tool summary b { color: var(--blue); font-size: 9px; font-weight: 500; overflow-wrap: anywhere; }
+.composition-tool-required { color: var(--amber); font-size: 8px; }
+.composition-tool-fields { margin-left: auto; color: var(--muted); font-size: 7px; }
+.composition-tool-desc { margin: 5px 0 3px; color: var(--muted-strong); font-size: 8px; line-height: 1.45; }
+.composition-tool-schema-title { color: var(--muted); font-family: var(--mono); font-size: 7px; letter-spacing: .04em; text-transform: uppercase; }
+.composition-tool pre { max-height: 200px; margin: 4px 0 0; padding: 6px; overflow: auto; border-radius: 5px; background: rgba(0,0,0,.25); color: var(--muted-strong); font-family: var(--mono); font-size: 7px; line-height: 1.5; }
+.composition-tool-server { padding-top: 3px; color: var(--muted); font-family: var(--mono); font-size: 8px; line-height: 1.5; }
+.composition-tool-server code { color: var(--mint); }
+
+/* Live-трасса */
+.composition-result { min-height: 140px; max-height: 520px; overflow-y: auto; padding: 2px; }
+.composition-result-actions { margin-top: 7px; }
+.composition-run-head { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 8px; background: rgba(255,255,255,.025); }
+.composition-run-head b { font-size: 11px; }
+.composition-run-status { padding: 2px 7px; border-radius: 999px; font-family: var(--mono); font-size: 8px; text-transform: uppercase; }
+.composition-run-status.ok { color: #042019; background: var(--mint); }
+.composition-run-status.bad { color: var(--red); background: var(--red-soft); }
+.composition-run-steps { margin-left: auto; color: var(--muted); font-family: var(--mono); font-size: 8px; }
+.composition-stop-reason { margin-top: 7px; padding: 7px 8px; border: 1px solid rgba(255,146,146,.28); border-radius: 8px; color: #ffc0bd; background: var(--red-soft); font-size: 10px; line-height: 1.5; }
+.composition-run-input { margin-top: 7px; color: var(--muted); font-size: 9px; }
+.composition-run-input code { color: var(--muted-strong); }
+.composition-step-list { display: grid; gap: 6px; margin-top: 8px; }
+.composition-step { border: 1px solid var(--line); border-radius: 9px; background: rgba(255,255,255,.02); overflow: hidden; }
+.composition-step > summary { display: flex; align-items: center; gap: 7px; padding: 7px 8px; cursor: pointer; list-style: none; }
+.composition-step > summary::-webkit-details-marker { display: none; }
+.composition-step.ok { border-color: rgba(104,233,196,.25); }
+.composition-step.warn { border-color: rgba(243,198,111,.32); }
+.composition-step.bad { border-color: rgba(255,146,146,.32); }
+.composition-step-order { display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; color: #042019; background: var(--mint); font-family: var(--mono); font-size: 9px; }
+.composition-step.warn .composition-step-order { background: var(--amber); }
+.composition-step.bad .composition-step-order { background: var(--red); }
+.composition-step-tool { color: var(--text); font-family: var(--mono); font-size: 10px; }
+.composition-step-status { margin-left: auto; padding: 1px 6px; border-radius: 999px; background: rgba(255,255,255,.06); color: var(--muted-strong); font-family: var(--mono); font-size: 8px; }
+.composition-step-status.ok { color: var(--mint); background: var(--mint-soft); }
+.composition-step-status.warn { color: var(--amber); background: var(--amber-soft); }
+.composition-step-status.bad { color: var(--red); background: var(--red-soft); }
+.composition-step-body { padding: 0 8px 8px; }
+.composition-step-section b { display: block; margin: 5px 0 2px; color: var(--muted); font-family: var(--mono); font-size: 8px; text-transform: uppercase; }
+.composition-step-section pre { margin: 0; max-height: 190px; overflow: auto; padding: 6px 7px; border-radius: 6px; background: rgba(0,0,0,.22); color: var(--muted-strong); font-family: var(--mono); font-size: 8px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+.composition-step-section pre.bad { color: #ffc0bd; background: rgba(255,146,146,.08); }
+.composition-file-hit { margin-top: 8px; padding: 7px 8px; border: 1px solid rgba(104,233,196,.28); border-radius: 8px; color: var(--mint); background: var(--mint-soft); font-size: 9px; word-break: break-all; }
+.composition-file-hit code { color: var(--text); }
+.composition-stop-note { margin-top: 8px; padding: 7px 8px; border: 1px dashed rgba(255,146,146,.3); border-radius: 8px; color: var(--muted-strong); font-size: 9px; }
+.composition-summary-text { margin-top: 8px; padding: 8px; border-radius: 8px; background: rgba(121,184,255,.06); color: var(--muted-strong); font-size: 9px; line-height: 1.55; }
+
+/* Файлы */
+.composition-files-card { margin-top: 10px; }
+.composition-files-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.composition-files { display: grid; gap: 5px; max-height: 220px; overflow-y: auto; }
+.composition-file { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted-strong); text-decoration: none; font-size: 9px; }
+.composition-file:hover { border-color: rgba(104,233,196,.4); background: var(--mint-soft); }
+.composition-file b { overflow: hidden; color: var(--text); font-family: var(--mono); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.composition-file code { color: var(--muted); font-size: 8px; }
+
+/* Результаты сценариев под токенами */
+.composition-scenario-result { display: grid; gap: 6px; max-height: 480px; overflow-y: auto; padding-right: 2px; }
+.composition-scenario-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 7px 8px; border: 1px dashed var(--line-strong); border-radius: 8px; color: var(--muted); font-family: var(--mono); font-size: 8px; line-height: 1.5; }
+.composition-scenario-meta code { color: var(--mint); }
+.composition-scenario-progress { display: grid; gap: 4px; padding: 8px 9px; border: 1px solid rgba(121,184,255,.25); border-radius: 8px; background: rgba(121,184,255,.05); color: var(--muted-strong); font-size: 10px; line-height: 1.5; }
+.composition-scenario-progress b { color: var(--text); font-size: 11px; }
+.composition-scenario-foot { padding-top: 2px; color: var(--muted); font-family: var(--mono); font-size: 8px; line-height: 1.5; }
+.composition-open-button { border-color: rgba(104,233,196,.35); color: var(--mint); }
