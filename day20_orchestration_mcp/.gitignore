@@ -1,0 +1,21 @@
+target/
+.env
+.idea/
+*.iml
+.DS_Store
+demo*.mov
+restart.log
+.m2repo/
+
+# Runtime-данные приложения не коммитятся.
+data/*
+!data/orchestration/
+data/orchestration/*
+!data/orchestration/files/
+data/orchestration/files/*
+!data/orchestration/files/README.md
+!data/orchestration/files/.gitignore
+!data/orchestration/files/projects/
+data/orchestration/files/projects/*
+!data/orchestration/files/projects/README.md
+!data/orchestration/files/projects/*.md

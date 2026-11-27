@@ -1,0 +1,3 @@
+# Временные файлы проверки filesystem MCP (scripts/check-filesystem.sh).
+# workspace-report.json — артефакт демонстрации, его можно коммитить.
+.mcp-smoke-*

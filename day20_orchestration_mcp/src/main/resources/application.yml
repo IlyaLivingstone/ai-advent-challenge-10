@@ -1,0 +1,134 @@
+spring:
+  application:
+    name: day20-mcp-orchestration
+  lifecycle:
+    # Корректное закрытие MCP-клиента, MCP-сервера и HTTP-сессий.
+    timeout-per-shutdown-phase: 20s
+
+server:
+  port: 8098
+  shutdown: graceful
+
+app:
+  agent:
+    storage-dir: ${AGENT_STORAGE_DIR:data/sessions}
+    context-limit-tokens: ${AGENT_CONTEXT_LIMIT:128000}
+    model-context-limit: 1000000
+    input-price-per-million: 0.30
+    output-price-per-million: 1.20
+  invariants:
+    dir: ${INVARIANTS_DIR:data/invariants}
+    checks-limit: ${INVARIANTS_CHECKS_LIMIT:200}
+  memory:
+    dir: ${MEMORY_DIR:data/memory}
+  profile:
+    dir: ${PROFILE_DIR:data/profiles}
+  deepseek:
+    base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
+    model: ${DEEPSEEK_MODEL:deepseek-flash}
+    api-key: ${DEEPSEEK_API_KEY:}
+    timeout: 90s
+    default-max-tokens: 2000
+  model-log:
+    enabled: ${MODEL_LOG_ENABLED:true}
+    file: ${MODEL_LOG_FILE:data/logs/model-requests.jsonl}
+    max-entries: ${MODEL_LOG_MAX_ENTRIES:40}
+  composition:
+    # Отдельный JSON-файл определений пайплайнов: переживает рестарт.
+    definitions-file: ${COMPOSITION_DEFINITIONS_FILE:data/composition/pipeline-definitions.json}
+    # Отдельный каталог, куда MCP-инструмент saveToFile пишет атомарные файлы.
+    files-dir: ${COMPOSITION_FILES_DIR:data/composition/files}
+    summarize:
+      # true — summarize пробует LLM (если задан DEEPSEEK_API_KEY), иначе
+      # детерминированная экстрактивная сводка. Порядок шагов всегда задаёт код.
+      use-llm: ${COMPOSITION_SUMMARIZE_LLM:false}
+  orchestration:
+    auto-connect: ${ORCH_AUTO_CONNECT:true}
+    fail-fast: ${ORCH_FAIL_FAST:false}
+    request-timeout: ${ORCH_REQUEST_TIMEOUT:60s}
+    initialization-timeout: ${ORCH_INIT_TIMEOUT:30s}
+    reconnect-attempts: ${ORCH_RECONNECT_ATTEMPTS:2}
+    reconnect-delay: ${ORCH_RECONNECT_DELAY:1s}
+    shutdown-timeout: ${ORCH_SHUTDOWN_TIMEOUT:5s}
+    max-tools: ${ORCH_MAX_TOOLS:200}
+    report:
+      dir: ${ORCH_REPORT_DIR:${user.dir}/data/orchestration/files}
+      file-name: ${ORCH_REPORT_FILE:workspace-report.json}
+    servers:
+      projects:
+        enabled: true
+        kind: own
+        transport: http
+        endpoint: /mcp/projects
+      crm:
+        enabled: true
+        kind: own
+        transport: http
+        endpoint: /mcp/crm
+      filesystem:
+        enabled: ${ORCH_FILESYSTEM_ENABLED:true}
+        kind: external
+        transport: stdio
+        command: ${ORCH_FS_COMMAND:npx}
+        args:
+          - "-y"
+          - "@modelcontextprotocol/server-filesystem"
+          - "${ORCH_REPORT_DIR:${user.dir}/data/orchestration/files}"
+        env:
+          npm_config_cache: ${ORCH_NPM_CACHE:${user.dir}/data/npm-cache}
+        prepare-directory: ${ORCH_REPORT_DIR:${user.dir}/data/orchestration/files}
+  mcp-server:
+    # Собственный MCP-сервер Day 19: композиция инструментов.
+    name: ${MCP_SERVER_INFO_NAME:composition-tools-server}
+    version: ${MCP_SERVER_INFO_VERSION:1.0.0}
+    endpoint: ${MCP_SERVER_ENDPOINT:/mcp}
+    instructions: >-
+      MCP-сервер Day 19 «Композиция инструментов». Вызови list_pipelines, чтобы
+      сопоставить имя/ID пайплайна, затем run_pipeline(definitionId, input) —
+      явную точку входа для модели. Backend сам вызывает search → summarize →
+      saveToFile через MCP-клиент и передаёт фактический результат предыдущего
+      шага следующему. search ищет в детерминированном mock-корпусе, summarize
+      обрабатывает только непустые данные и поддерживает mode=error, saveToFile
+      атомарно пишет JSON/text в отдельный каталог. Пустой search останавливает
+      цепочку до summarize/saveToFile; ошибка summarize — до saveToFile; такие
+      результаты приходят с isError=true и статусом каждого шага.
+    projects:
+      name: projects-mcp-server
+      version: 1.0.0
+      endpoint: /mcp/projects
+      instructions: >-
+        MCP-сервер проектов: search и get_project. Данные — детерминированный каталог
+        проектов; у проекта есть customerId клиента mock CRM.
+    crm:
+      name: crm-mcp-server
+      version: 1.0.0
+      endpoint: /mcp/crm
+      instructions: >-
+        MCP-сервер mock CRM: search, get_customer, get_customer_tickets, create_ticket.
+        Клиенты связаны с проектами через customerId.
+  mcp:
+    # true — установить MCP-соединение при старте приложения.
+    enabled: ${MCP_ENABLED:true}
+    auto-connect: ${MCP_AUTO_CONNECT:true}
+    # Имя сервера входит в namespace инструментов: mcp__<server>__<tool>.
+    server-name: ${MCP_SERVER_NAME:composition}
+    # stdio | http | sse. По умолчанию клиент подключается к собственному MCP-серверу
+    # этого приложения по Streamable HTTP на /mcp.
+    transport: ${MCP_TRANSPORT:http}
+    command: ${MCP_COMMAND:}
+    args: []
+    env: {}
+    # Пусто (или self) — адрес собственного MCP-сервера вычисляется из фактического порта.
+    url: ${MCP_URL:}
+    # Дополнительные заголовки для http/sse (например, Authorization: Bearer ...).
+    headers: {}
+    # Вложенный run_pipeline выполняет несколько tools/call через тот же клиент,
+    # поэтому таймаут больше одиночного вызова.
+    request-timeout: ${MCP_REQUEST_TIMEOUT:60s}
+    initialization-timeout: ${MCP_INIT_TIMEOUT:20s}
+    reconnect-attempts: ${MCP_RECONNECT_ATTEMPTS:2}
+    reconnect-delay: ${MCP_RECONNECT_DELAY:1s}
+    shutdown-timeout: ${MCP_SHUTDOWN_TIMEOUT:5s}
+    max-tools: ${MCP_MAX_TOOLS:200}
+    # Если true — ошибка подключения при старте валит приложение; по умолчанию сервис остаётся живым.
+    fail-fast: ${MCP_FAIL_FAST:false}

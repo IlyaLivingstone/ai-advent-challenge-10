@@ -150,3 +150,10 @@ Spring Boot-сервис поверх Дня 18: локальные инстру
 
 - [Код и инструкция](day19_mcp_composition/README.md)
 - Отдельный сервис: `http://localhost:8097/`
+
+### Задание 20. Оркестрация трёх MCP-серверов
+
+Модуль сделан **на базе Day 19**: сохранены сессии, чат, память, профили, инварианты, FSM и MCP-композиция, а поверх добавлена оркестрация трёх серверов. Два собственных Streamable HTTP MCP-сервера — `projects` (`/mcp/projects`; `search`, `get_project`) и `crm` (`/mcp/crm`; `search`, `get_customer`, `get_customer_tickets`, `create_ticket`) — и сторонний `@modelcontextprotocol/server-filesystem` по stdio (`npx`, разрешён один каталог `data/orchestration/files`). Три независимых соединения сведены в единый каталог модели: 22 namespaced-инструмента `mcp__<server>__<remoteTool>`; вызов маршрутизируется по имени в конкретное соединение. Одинаковый `search` на `projects` и `crm` разрешается namespace'ом. У каждого сервера свои `READY`/`FAILED`/`CLOSED`, `reconnect`/`shutdown` и корректное закрытие при остановке; отказ одного не мешает остальным, а модель получает фактический `isError=true, unavailable=true`. Длинный сценарий проходит `projects search → get_project → crm get_customer → get_customer_tickets → filesystem write_file → read_file` и проверяет отчёт; failure выключает `crm` и останавливается на `crm:get_customer:unavailable`. Основной UI повторяет Day 19: сессии слева, чат в центре, панель «Оркестрация MCP» справа; кнопки сценария отправляют промпт в чат, и инструменты выбирает сам агент. `mvn test` — 177 тестов, из них 176 унаследованы от Day 19 и один интеграционный тест оркестрации; внешний filesystem проверен E2E.
+
+- [Код и инструкция](day20_orchestration_mcp/README.md)
+- Отдельный сервис: `http://localhost:8098/`
