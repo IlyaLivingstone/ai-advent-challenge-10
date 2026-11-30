@@ -1,0 +1,2 @@
+Synthetic generated artefact. It must never be selected for the corpus:
+the `target/**` exclude rule has to reject it.

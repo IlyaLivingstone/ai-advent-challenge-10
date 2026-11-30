@@ -1,0 +1,2519 @@
+{
+  "comparison" : {
+    "boundary_rate_delta" : {
+      "java_method" : 0.731707,
+      "markdown_list" : 0.1625,
+      "markdown_table" : 0.153846,
+      "sentence" : 0.6875
+    },
+    "count_delta" : 1,
+    "coverage_ratio_delta" : 0.235062,
+    "duplicate_groups_delta" : 2,
+    "effective_loss_ratio_delta" : 0.858824,
+    "mean_code_points_delta" : 244.172542,
+    "mean_utf16_delta" : 244.172542,
+    "overlap_ratio_delta" : 0.193729,
+    "p95_code_points_delta" : -1668.0,
+    "p95_utf16_delta" : -1668.0,
+    "semantic_below_threshold_ratio_delta" : 0.0,
+    "text_loss_ratio_delta" : 0.782676
+  },
+  "inputs" : {
+    "corpus" : {
+      "documents" : 10,
+      "manifest_chars" : 73938,
+      "manifest_sha256" : "c950b38ececd46b23d440eee301681193a3ab4dca942b174efb702883bbe4e5b",
+      "page_marker_chars" : 153,
+      "page_markers" : 9,
+      "root" : "corpus-java",
+      "source_chars" : 74091,
+      "source_utf16" : 74091,
+      "warnings" : [ ]
+    },
+    "index_s1" : "data/index-s1",
+    "index_s2" : "data/index-s2",
+    "s1" : {
+      "chunks" : "data/s1-chunks.jsonl",
+      "chunks_sha256" : "da10ebf127c7c14a8473db39b3a17d6be28ed54be8a254a7d81da9f9106570cb"
+    },
+    "s2" : {
+      "chunks" : "data/s2-chunks.jsonl",
+      "chunks_sha256" : "f14952736539733922bf5686f242e9362a278291f714aaad955431ec5c2332a5"
+    }
+  },
+  "limitations" : [ "Классификация границ эвристическая: сокращения и inline-code могут давать ложные срабатывания.", "Synthetic-сводки (class/process/BPMN) показаны в счётчиках, но исключены из метрик точных срезов.", "Текст PDF — это Markdown-проза; маркеры страниц остаются в offsets исходника.", "Покрытие сравнивает символьные интервалы, а не семантику; дубликаты по SHA-256 точные, не near-duplicate.", "Retrieval-качество в отчёте не измеряется: сравнение геометрии нарезки и сохранности контекста.", "Исходные фрагменты не попадают в report.md/report.json; только локальные examples/ (git-ignored)." ],
+  "parameters" : {
+    "boundaries" : {
+      "java_method" : "heuristic method/constructor body ranges from masked Java source; a boundary strictly inside a range is a break",
+      "markdown_list" : "boundary strictly inside a consecutive Markdown list block",
+      "markdown_table" : "boundary strictly inside a Markdown table block (header+separator+rows)",
+      "overlap" : "identical boundary offsets from overlapping chunks are deduplicated",
+      "sentence" : "prose chunk boundary is clean only after . ! ? … or at a paragraph/heading/list/table start; abbreviations are not resolved (documented limitation)"
+    },
+    "context_loss" : {
+      "effective" : "same deficits, but a missing heading is compensated by non-empty title/section metadata and a missing Java declaration by non-empty symbol/fqn",
+      "synthetic" : "synthetic=true chunks are excluded",
+      "text" : "doc chunk: no Markdown heading or starts mid-sentence; Java chunk: text does not start at a declaration. A chunk with any deficit counts once."
+    },
+    "coverage" : {
+      "excluded" : "synthetic summaries and chunks whose text is not an exact source slice",
+      "method" : "union of exact source character intervals of aligned non-synthetic chunks",
+      "overlap" : "sum(chunk chars) - union chars; overlap_ratio = overlap / sum(chunk chars)"
+    },
+    "determinism" : "no timestamps, sorted JSON keys, stable CSV/row ordering",
+    "histogram" : {
+      "edges" : [ 0, 200, 400, 600, 800, 1000, 1200, 1600, 2000, 3000, 5000, 8000 ],
+      "last_bucket" : "closed below +inf",
+      "unit" : "code_points"
+    },
+    "p95" : {
+      "formula" : "sorted[ceil(0.95 * n) - 1] (clamped to [1, n])",
+      "method" : "nearest-rank",
+      "quantile" : 0.95
+    },
+    "semantic_context_loss" : {
+      "method" : "cosine(chunk vector, centroid of chunks of the same source file)",
+      "note" : "heuristic; computed only when an index directory with vectors is available",
+      "threshold" : 0.55
+    },
+    "sizes" : {
+      "code_points" : "Python len(text): Unicode scalar values, astral character counts 1",
+      "utf16" : "UTF-16 code units: astral code points count 2 (surrogate pair)",
+      "words" : "len(text.split())"
+    }
+  },
+  "safe_synthetic_examples" : [ {
+    "break" : "«Готово. Но|вая мысль…» — граница внутри слова/предложения.",
+    "clean" : "«Готово. Новая мысль начинается здесь.» — граница после точки.",
+    "kind" : "sentence"
+  }, {
+    "break" : "void run() {\n  int a = 1;\n|  return a;\n} — граница внутри тела метода.",
+    "clean" : "void run() {…}\n| void next() {…} — граница между методами.",
+    "kind" : "java_method"
+  }, {
+    "break" : "| a | b |\n|---|—|\n| 1 | 2 |\n| 3 | 4 | — граница между строками таблицы.",
+    "clean" : "Текст до таблицы.\n|\n| a | b |\n|---|---|",
+    "kind" : "markdown_table"
+  }, {
+    "break" : "- первый пункт\n| - второй пункт\n- третий пункт — граница внутри списка.",
+    "clean" : "Вступление.\n|\n- первый пункт\n- второй пункт",
+    "kind" : "markdown_list"
+  } ],
+  "schema_version" : 1,
+  "strategies" : {
+    "s1" : {
+      "boundaries" : {
+        "boundary_events" : 178,
+        "deduplicated_by_offset" : 0,
+        "kinds" : {
+          "java_method" : {
+            "breaks" : 0,
+            "chunks_with_break" : 0,
+            "constructs" : 53,
+            "eligible_boundaries" : 108,
+            "rate" : 0.0
+          },
+          "markdown_list" : {
+            "breaks" : 0,
+            "chunks_with_break" : 0,
+            "constructs" : 35,
+            "eligible_boundaries" : 70,
+            "rate" : 0.0
+          },
+          "markdown_table" : {
+            "breaks" : 0,
+            "chunks_with_break" : 0,
+            "constructs" : 3,
+            "eligible_boundaries" : 44,
+            "rate" : 0.0
+          },
+          "sentence" : {
+            "breaks" : 0,
+            "chunks_with_break" : 0,
+            "constructs" : 0,
+            "eligible_boundaries" : 70,
+            "rate" : 0.0
+          }
+        },
+        "method" : "boundaries are chunk start/end source offsets; identical offsets from overlapping chunks are deduplicated before classification",
+        "unique_boundaries" : 178,
+        "violations" : [ ]
+      },
+      "chars_field_semantics" : {
+        "absent" : 0,
+        "code_points" : 0,
+        "mismatch" : 0,
+        "utf16" : 98
+      },
+      "context_loss" : {
+        "code" : {
+          "declaration_compensated" : 0,
+          "declaration_missing" : 0,
+          "effective_loss" : 0,
+          "effective_loss_ratio" : 0.0,
+          "eligible" : 54,
+          "text_loss" : 0,
+          "text_loss_ratio" : 0.0
+        },
+        "compensated_chunks" : 8,
+        "doc" : {
+          "effective_loss" : 0,
+          "effective_loss_ratio" : 0.0,
+          "eligible" : 37,
+          "heading_compensated" : 8,
+          "heading_missing" : 8,
+          "sentence_start_missing" : 0,
+          "text_loss" : 8,
+          "text_loss_ratio" : 0.216216
+        },
+        "effective_loss" : {
+          "chunks" : 0,
+          "ratio" : 0.0
+        },
+        "eligible_chunks" : 91,
+        "excluded_synthetic" : 7,
+        "method" : "text loss: document chunk missing a Markdown heading, or starting mid-sentence, or Java chunk not starting at a declaration; effective loss additionally credits metadata (title/section for docs, symbol/fqn for Java) that restores the missing context",
+        "text_loss" : {
+          "chunks" : 8,
+          "ratio" : 0.087912
+        }
+      },
+      "counts" : {
+        "aligned" : 91,
+        "ambiguous" : 0,
+        "duplicate_ids" : [ ],
+        "records" : 98,
+        "synthetic" : 7,
+        "unaligned" : 0,
+        "unique_ids" : 98,
+        "unresolved" : 0
+      },
+      "coverage" : {
+        "chunk_chars" : 56665,
+        "coverage" : 0.764803,
+        "coverage_display" : "76.5%",
+        "coverage_pct" : 76.4803,
+        "covered_chars" : 56665,
+        "documents_covered" : 8,
+        "documents_total" : 10,
+        "documents_with_aligned_chunks" : 8,
+        "manifest_chars" : 73938,
+        "method" : "union of exact source slices from aligned, non-synthetic chunks",
+        "overlap_chars" : 0,
+        "overlap_ratio" : 0.0,
+        "page_marker_chars" : 153,
+        "page_markers" : 9,
+        "per_document" : [ {
+          "aligned_chunks" : 7,
+          "chunk_chars" : 3975,
+          "chunks" : 7,
+          "coverage" : 0.99674,
+          "covered_chars" : 3975,
+          "format" : "markdown",
+          "gaps" : 7,
+          "largest_gap_chars" : 2,
+          "largest_gap_lines" : [ 6, 7 ],
+          "overlap_chars" : 0,
+          "overlap_ratio" : 0.0,
+          "path" : "README.md",
+          "source_chars" : 3988,
+          "source_type" : "readme",
+          "source_utf16" : 3988,
+          "uncovered_chars" : 13,
+          "uncovered_other_chars" : 12,
+          "uncovered_trailing_newline_chars" : 1
+        }, {
+          "aligned_chunks" : 16,
+          "chunk_chars" : 5327,
+          "chunks" : 16,
+          "coverage" : 0.994214,
+          "covered_chars" : 5327,
+          "format" : "markdown",
+          "gaps" : 16,
+          "largest_gap_chars" : 2,
+          "largest_gap_lines" : [ 3, 4 ],
+          "overlap_chars" : 0,
+          "overlap_ratio" : 0.0,
+          "path" : "docs/articles/rc-robot-modules-overview.md",
+          "source_chars" : 5358,
+          "source_type" : "article",
+          "source_utf16" : 5358,
+          "uncovered_chars" : 31,
+          "uncovered_other_chars" : 30,
+          "uncovered_trailing_newline_chars" : 1
+        }, {
+          "aligned_chunks" : 6,
+          "chunk_chars" : 4119,
+          "chunks" : 6,
+          "coverage" : 0.997337,
+          "covered_chars" : 4119,
+          "format" : "markdown",
+          "gaps" : 6,
+          "largest_gap_chars" : 2,
+          "largest_gap_lines" : [ 8, 9 ],
+          "overlap_chars" : 0,
+          "overlap_ratio" : 0.0,
+          "path" : "docs/articles/sftp-rules-dr.md",
+          "source_chars" : 4130,
+          "source_type" : "article",
+          "source_utf16" : 4130,
+          "uncovered_chars" : 11,
+          "uncovered_other_chars" : 10,
+          "uncovered_trailing_newline_chars" : 1
+        }, {
+          "aligned_chunks" : 8,
+          "chunk_chars" : 16673,
+          "chunks" : 8,
+          "coverage" : 0.999101,
+          "covered_chars" : 16673,
+          "format" : "pdf",
+          "gaps" : 8,
+          "largest_gap_chars" : 2,
+          "largest_gap_lines" : [ 24, 25 ],
+          "overlap_chars" : 0,
+          "overlap_ratio" : 0.0,
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "source_chars" : 16688,
+          "source_type" : "pdf",
+          "source_utf16" : 16688,
+          "uncovered_chars" : 15,
+          "uncovered_other_chars" : 14,
+          "uncovered_trailing_newline_chars" : 1
+        }, {
+          "aligned_chunks" : 0,
+          "chunk_chars" : 0,
+          "chunks" : 0,
+          "coverage" : 0.0,
+          "covered_chars" : 0,
+          "format" : "bpmn",
+          "gaps" : 1,
+          "largest_gap_chars" : 5495,
+          "largest_gap_lines" : [ 1, 93 ],
+          "overlap_chars" : 0,
+          "overlap_ratio" : null,
+          "path" : "process/SftpFileDRInbound.bpmn",
+          "source_chars" : 5495,
+          "source_type" : "code",
+          "source_utf16" : 5495,
+          "uncovered_chars" : 5495,
+          "uncovered_other_chars" : 5495,
+          "uncovered_trailing_newline_chars" : 0
+        }, {
+          "aligned_chunks" : 0,
+          "chunk_chars" : 0,
+          "chunks" : 0,
+          "coverage" : 0.0,
+          "covered_chars" : 0,
+          "format" : "bpmn",
+          "gaps" : 1,
+          "largest_gap_chars" : 5486,
+          "largest_gap_lines" : [ 1, 93 ],
+          "overlap_chars" : 0,
+          "overlap_ratio" : null,
+          "path" : "process/SftpFileFInbound.bpmn",
+          "source_chars" : 5486,
+          "source_type" : "code",
+          "source_utf16" : 5486,
+          "uncovered_chars" : 5486,
+          "uncovered_other_chars" : 5486,
+          "uncovered_trailing_newline_chars" : 0
+        }, {
+          "aligned_chunks" : 13,
+          "chunk_chars" : 10175,
+          "chunks" : 13,
+          "coverage" : 0.871968,
+          "covered_chars" : 10175,
+          "format" : "java",
+          "gaps" : 14,
+          "largest_gap_chars" : 1467,
+          "largest_gap_lines" : [ 1, 36 ],
+          "overlap_chars" : 0,
+          "overlap_ratio" : 0.0,
+          "path" : "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+          "source_chars" : 11669,
+          "source_type" : "code",
+          "source_utf16" : 11669,
+          "uncovered_chars" : 1494,
+          "uncovered_other_chars" : 1494,
+          "uncovered_trailing_newline_chars" : 0
+        }, {
+          "aligned_chunks" : 20,
+          "chunk_chars" : 9775,
+          "chunks" : 20,
+          "coverage" : 0.896624,
+          "covered_chars" : 9775,
+          "format" : "java",
+          "gaps" : 21,
+          "largest_gap_chars" : 1034,
+          "largest_gap_lines" : [ 1, 33 ],
+          "overlap_chars" : 0,
+          "overlap_ratio" : 0.0,
+          "path" : "src/main/java/ru/a3lab/transport/config/sftp/SftpClient.java",
+          "source_chars" : 10902,
+          "source_type" : "code",
+          "source_utf16" : 10902,
+          "uncovered_chars" : 1127,
+          "uncovered_other_chars" : 1127,
+          "uncovered_trailing_newline_chars" : 0
+        }, {
+          "aligned_chunks" : 17,
+          "chunk_chars" : 4355,
+          "chunks" : 17,
+          "coverage" : 0.601769,
+          "covered_chars" : 4355,
+          "format" : "java",
+          "gaps" : 18,
+          "largest_gap_chars" : 2847,
+          "largest_gap_lines" : [ 1, 65 ],
+          "overlap_chars" : 0,
+          "overlap_ratio" : 0.0,
+          "path" : "src/main/java/ru/a3lab/transport/process/sftp/SftpInboundPaths.java",
+          "source_chars" : 7237,
+          "source_type" : "code",
+          "source_utf16" : 7237,
+          "uncovered_chars" : 2882,
+          "uncovered_other_chars" : 2882,
+          "uncovered_trailing_newline_chars" : 0
+        }, {
+          "aligned_chunks" : 4,
+          "chunk_chars" : 2266,
+          "chunks" : 4,
+          "coverage" : 0.722116,
+          "covered_chars" : 2266,
+          "format" : "java",
+          "gaps" : 5,
+          "largest_gap_chars" : 863,
+          "largest_gap_lines" : [ 1, 24 ],
+          "overlap_chars" : 0,
+          "overlap_ratio" : 0.0,
+          "path" : "src/main/java/ru/a3lab/transport/process/sftp/SftpInboundTransferService.java",
+          "source_chars" : 3138,
+          "source_type" : "code",
+          "source_utf16" : 3138,
+          "uncovered_chars" : 872,
+          "uncovered_other_chars" : 872,
+          "uncovered_trailing_newline_chars" : 0
+        } ],
+        "source_chars" : 74091,
+        "source_utf16" : 74091,
+        "uncovered_chars" : 17426,
+        "uncovered_other_chars" : 17422,
+        "uncovered_trailing_newline_chars" : 4
+      },
+      "diagnostics" : {
+        "alignment" : {
+          "ambiguous" : [ ],
+          "offset_inclusive" : [ ],
+          "synthetic" : 7,
+          "unaligned" : [ ],
+          "unresolved" : [ ]
+        },
+        "warnings" : [ ]
+      },
+      "duplication" : {
+        "groups" : 0,
+        "groups_detail" : [ ],
+        "largest_group" : 0,
+        "method" : "exact text SHA-256 across all chunk records (including synthetic)",
+        "records_in_groups" : 0
+      },
+      "histogram" : {
+        "buckets" : [ {
+          "count" : 19,
+          "hi" : 200,
+          "label" : "[0, 200)",
+          "lo" : 0
+        }, {
+          "count" : 26,
+          "hi" : 400,
+          "label" : "[200, 400)",
+          "lo" : 200
+        }, {
+          "count" : 13,
+          "hi" : 600,
+          "label" : "[400, 600)",
+          "lo" : 400
+        }, {
+          "count" : 13,
+          "hi" : 800,
+          "label" : "[600, 800)",
+          "lo" : 600
+        }, {
+          "count" : 9,
+          "hi" : 1000,
+          "label" : "[800, 1000)",
+          "lo" : 800
+        }, {
+          "count" : 3,
+          "hi" : 1200,
+          "label" : "[1000, 1200)",
+          "lo" : 1000
+        }, {
+          "count" : 6,
+          "hi" : 1600,
+          "label" : "[1200, 1600)",
+          "lo" : 1200
+        }, {
+          "count" : 3,
+          "hi" : 2000,
+          "label" : "[1600, 2000)",
+          "lo" : 1600
+        }, {
+          "count" : 5,
+          "hi" : 3000,
+          "label" : "[2000, 3000)",
+          "lo" : 2000
+        }, {
+          "count" : 1,
+          "hi" : 5000,
+          "label" : "[3000, 5000)",
+          "lo" : 3000
+        }, {
+          "count" : 0,
+          "hi" : 8000,
+          "label" : "[5000, 8000)",
+          "lo" : 5000
+        }, {
+          "count" : 0,
+          "hi" : null,
+          "label" : "[8000, +inf)",
+          "lo" : 8000
+        } ],
+        "edges" : [ 0, 200, 400, 600, 800, 1000, 1200, 1600, 2000, 3000, 5000, 8000 ],
+        "overflow" : 0,
+        "unit" : "code_points"
+      },
+      "index" : {
+        "available" : true,
+        "cross_check" : {
+          "chunk_ids" : 98,
+          "chunks_count_match" : true,
+          "dim_match" : true,
+          "dims" : [ 1024 ],
+          "extra_vectors" : [ ],
+          "extra_vectors_count" : 0,
+          "index_chunks_jsonl_records" : 98,
+          "meta_chunks" : 98,
+          "meta_dim" : 1024,
+          "missing_vectors" : [ ],
+          "missing_vectors_count" : 0,
+          "vector_ids" : 98
+        },
+        "dir" : "data/index-s1",
+        "meta" : {
+          "chunks" : 98,
+          "chunksFile" : "data/s1-chunks.jsonl",
+          "dim" : 1024,
+          "embedded" : 98,
+          "embedder" : "bge-m3",
+          "fromCache" : 0,
+          "maxTokens" : 512
+        },
+        "provided" : true,
+        "vectors" : {
+          "dims" : {
+            "1024" : 98
+          },
+          "duplicates" : [ ],
+          "non_finite" : [ ],
+          "parse_errors" : [ ],
+          "path" : "data/index-s1/vectors.jsonl",
+          "records" : 98,
+          "unique_ids" : 98
+        },
+        "vectors_source" : "vectors.jsonl",
+        "warnings" : [ ]
+      },
+      "inputs" : {
+        "chunks" : "data/s1-chunks.jsonl",
+        "chunks_sha256" : "da10ebf127c7c14a8473db39b3a17d6be28ed54be8a254a7d81da9f9106570cb"
+      },
+      "name" : "s1",
+      "semantic_context_loss" : {
+        "available" : true,
+        "below_threshold" : 0,
+        "below_threshold_ratio" : 0.0,
+        "chunks" : 91,
+        "cosine" : {
+          "count" : 91,
+          "max" : 0.9569627852178992,
+          "mean" : 0.883889,
+          "median" : 0.887003,
+          "min" : 0.753602619834306,
+          "p95" : 0.9402976107519592
+        },
+        "examples" : [ ],
+        "files" : 8,
+        "method" : "cosine(chunk vector, centroid of all chunk vectors of the same source file); files with fewer than 2 chunks are skipped",
+        "threshold" : 0.55
+      },
+      "sizes" : {
+        "code_points" : {
+          "count" : 98,
+          "max" : 3533,
+          "mean" : 683.918367,
+          "median" : 430.5,
+          "min" : 19,
+          "p95" : 2663
+        },
+        "utf16" : {
+          "count" : 98,
+          "max" : 3533,
+          "mean" : 683.918367,
+          "median" : 430.5,
+          "min" : 19,
+          "p95" : 2663
+        },
+        "words" : {
+          "count" : 98,
+          "max" : 427,
+          "mean" : 72.244898,
+          "median" : 39.0,
+          "min" : 3,
+          "p95" : 367
+        }
+      },
+      "strict_issues" : [ ]
+    },
+    "s2" : {
+      "boundaries" : {
+        "boundary_events" : 188,
+        "deduplicated_by_offset" : 0,
+        "kinds" : {
+          "java_method" : {
+            "breaks" : 60,
+            "chunks_with_break" : 37,
+            "constructs" : 53,
+            "eligible_boundaries" : 82,
+            "rate" : 0.731707
+          },
+          "markdown_list" : {
+            "breaks" : 13,
+            "chunks_with_break" : 12,
+            "constructs" : 35,
+            "eligible_boundaries" : 80,
+            "rate" : 0.1625
+          },
+          "markdown_table" : {
+            "breaks" : 4,
+            "chunks_with_break" : 4,
+            "constructs" : 3,
+            "eligible_boundaries" : 26,
+            "rate" : 0.153846
+          },
+          "sentence" : {
+            "breaks" : 55,
+            "chunks_with_break" : 39,
+            "constructs" : 0,
+            "eligible_boundaries" : 80,
+            "rate" : 0.6875
+          }
+        },
+        "method" : "boundaries are chunk start/end source offsets; identical offsets from overlapping chunks are deduplicated before classification",
+        "unique_boundaries" : 188,
+        "violations" : [ {
+          "boundary_line" : 14,
+          "boundary_offset" : 725,
+          "boundary_role" : "start",
+          "chunk_id" : "73a155f23fb7466c",
+          "chunk_start" : 725,
+          "context" : "inside a sentence",
+          "end_line" : 27,
+          "kind" : "sentence",
+          "path" : "README.md",
+          "start_line" : 14
+        }, {
+          "boundary_line" : 14,
+          "boundary_offset" : 725,
+          "boundary_role" : "start",
+          "chunk_id" : "73a155f23fb7466c",
+          "chunk_start" : 725,
+          "context" : "inside markdown table rows 10-20",
+          "end_line" : 27,
+          "kind" : "markdown_table",
+          "path" : "README.md",
+          "start_line" : 14
+        }, {
+          "boundary_line" : 16,
+          "boundary_offset" : 925,
+          "boundary_role" : "end",
+          "chunk_id" : "650061fd643fe001",
+          "chunk_start" : 0,
+          "context" : "inside markdown table rows 10-20",
+          "end_line" : 16,
+          "kind" : "markdown_table",
+          "path" : "README.md",
+          "start_line" : 1
+        }, {
+          "boundary_line" : 22,
+          "boundary_offset" : 1492,
+          "boundary_role" : "start",
+          "chunk_id" : "5c8dcba969cd0032",
+          "chunk_start" : 1492,
+          "context" : "inside a sentence",
+          "end_line" : 41,
+          "kind" : "sentence",
+          "path" : "README.md",
+          "start_line" : 22
+        }, {
+          "boundary_line" : 27,
+          "boundary_offset" : 1692,
+          "boundary_role" : "end",
+          "chunk_id" : "73a155f23fb7466c",
+          "chunk_start" : 725,
+          "context" : "inside a sentence",
+          "end_line" : 27,
+          "kind" : "sentence",
+          "path" : "README.md",
+          "start_line" : 14
+        }, {
+          "boundary_line" : 38,
+          "boundary_offset" : 2232,
+          "boundary_role" : "start",
+          "chunk_id" : "e1758e7e38b72bbc",
+          "chunk_start" : 2232,
+          "context" : "inside a sentence",
+          "end_line" : 60,
+          "kind" : "sentence",
+          "path" : "README.md",
+          "start_line" : 38
+        }, {
+          "boundary_line" : 38,
+          "boundary_offset" : 2232,
+          "boundary_role" : "start",
+          "chunk_id" : "e1758e7e38b72bbc",
+          "chunk_start" : 2232,
+          "context" : "inside markdown list lines 38-38",
+          "end_line" : 60,
+          "kind" : "markdown_list",
+          "path" : "README.md",
+          "start_line" : 38
+        }, {
+          "boundary_line" : 41,
+          "boundary_offset" : 2432,
+          "boundary_role" : "end",
+          "chunk_id" : "5c8dcba969cd0032",
+          "chunk_start" : 1492,
+          "context" : "inside markdown list lines 40-43",
+          "end_line" : 41,
+          "kind" : "markdown_list",
+          "path" : "README.md",
+          "start_line" : 22
+        }, {
+          "boundary_line" : 53,
+          "boundary_offset" : 2977,
+          "boundary_role" : "start",
+          "chunk_id" : "4b0177382f237730",
+          "chunk_start" : 2977,
+          "context" : "inside a sentence",
+          "end_line" : 78,
+          "kind" : "sentence",
+          "path" : "README.md",
+          "start_line" : 53
+        }, {
+          "boundary_line" : 53,
+          "boundary_offset" : 2977,
+          "boundary_role" : "start",
+          "chunk_id" : "4b0177382f237730",
+          "chunk_start" : 2977,
+          "context" : "inside markdown list lines 47-54",
+          "end_line" : 78,
+          "kind" : "markdown_list",
+          "path" : "README.md",
+          "start_line" : 53
+        }, {
+          "boundary_line" : 60,
+          "boundary_offset" : 3177,
+          "boundary_role" : "end",
+          "chunk_id" : "e1758e7e38b72bbc",
+          "chunk_start" : 2232,
+          "context" : "inside a sentence",
+          "end_line" : 60,
+          "kind" : "sentence",
+          "path" : "README.md",
+          "start_line" : 38
+        }, {
+          "boundary_line" : 76,
+          "boundary_offset" : 3751,
+          "boundary_role" : "start",
+          "chunk_id" : "adebd9bddceee446",
+          "chunk_start" : 3751,
+          "context" : "inside a sentence",
+          "end_line" : 79,
+          "kind" : "sentence",
+          "path" : "README.md",
+          "start_line" : 76
+        }, {
+          "boundary_line" : 78,
+          "boundary_offset" : 3951,
+          "boundary_role" : "end",
+          "chunk_id" : "4b0177382f237730",
+          "chunk_start" : 2977,
+          "context" : "inside a sentence",
+          "end_line" : 78,
+          "kind" : "sentence",
+          "path" : "README.md",
+          "start_line" : 53
+        }, {
+          "boundary_line" : 16,
+          "boundary_offset" : 761,
+          "boundary_role" : "start",
+          "chunk_id" : "b4dd91f6c8cb16ce",
+          "chunk_start" : 761,
+          "context" : "inside a sentence",
+          "end_line" : 28,
+          "kind" : "sentence",
+          "path" : "docs/articles/rc-robot-modules-overview.md",
+          "start_line" : 16
+        }, {
+          "boundary_line" : 16,
+          "boundary_offset" : 761,
+          "boundary_role" : "start",
+          "chunk_id" : "b4dd91f6c8cb16ce",
+          "chunk_start" : 761,
+          "context" : "inside markdown table rows 7-20",
+          "end_line" : 28,
+          "kind" : "markdown_table",
+          "path" : "docs/articles/rc-robot-modules-overview.md",
+          "start_line" : 16
+        }, {
+          "boundary_line" : 19,
+          "boundary_offset" : 961,
+          "boundary_role" : "end",
+          "chunk_id" : "63ad39e0a4c1edd4",
+          "chunk_start" : 0,
+          "context" : "inside markdown table rows 7-20",
+          "end_line" : 19,
+          "kind" : "markdown_table",
+          "path" : "docs/articles/rc-robot-modules-overview.md",
+          "start_line" : 1
+        }, {
+          "boundary_line" : 28,
+          "boundary_offset" : 1532,
+          "boundary_role" : "start",
+          "chunk_id" : "817dc593258de250",
+          "chunk_start" : 1532,
+          "context" : "inside a sentence",
+          "end_line" : 36,
+          "kind" : "sentence",
+          "path" : "docs/articles/rc-robot-modules-overview.md",
+          "start_line" : 28
+        }, {
+          "boundary_line" : 34,
+          "boundary_offset" : 2156,
+          "boundary_role" : "start",
+          "chunk_id" : "8e02700cd3ba4cea",
+          "chunk_start" : 2156,
+          "context" : "inside a sentence",
+          "end_line" : 42,
+          "kind" : "sentence",
+          "path" : "docs/articles/rc-robot-modules-overview.md",
+          "start_line" : 34
+        }, {
+          "boundary_line" : 40,
+          "boundary_offset" : 2812,
+          "boundary_role" : "start",
+          "chunk_id" : "cb3a3debbfa1f8c5",
+          "chunk_start" : 2812,
+          "context" : "inside a sentence",
+          "end_line" : 48,
+          "kind" : "sentence",
+          "path" : "docs/articles/rc-robot-modules-overview.md",
+          "start_line" : 40
+        }, {
+          "boundary_line" : 46,
+          "boundary_offset" : 3409,
+          "boundary_role" : "start",
+          "chunk_id" : "a9b3fa968acb2101",
+          "chunk_start" : 3409,
+          "context" : "inside a sentence",
+          "end_line" : 54,
+          "kind" : "sentence",
+          "path" : "docs/articles/rc-robot-modules-overview.md",
+          "start_line" : 46
+        }, {
+          "boundary_line" : 52,
+          "boundary_offset" : 3969,
+          "boundary_role" : "start",
+          "chunk_id" : "4a827084aa9a95b6",
+          "chunk_start" : 3969,
+          "context" : "inside a sentence",
+          "end_line" : 64,
+          "kind" : "sentence",
+          "path" : "docs/articles/rc-robot-modules-overview.md",
+          "start_line" : 52
+        }, {
+          "boundary_line" : 58,
+          "boundary_offset" : 4742,
+          "boundary_role" : "start",
+          "chunk_id" : "563ed386412a542c",
+          "chunk_start" : 4742,
+          "context" : "inside a sentence",
+          "end_line" : 68,
+          "kind" : "sentence",
+          "path" : "docs/articles/rc-robot-modules-overview.md",
+          "start_line" : 58
+        }, {
+          "boundary_line" : 64,
+          "boundary_offset" : 4942,
+          "boundary_role" : "end",
+          "chunk_id" : "4a827084aa9a95b6",
+          "chunk_start" : 3969,
+          "context" : "inside markdown list lines 64-68",
+          "end_line" : 64,
+          "kind" : "markdown_list",
+          "path" : "docs/articles/rc-robot-modules-overview.md",
+          "start_line" : 52
+        }, {
+          "boundary_line" : 15,
+          "boundary_offset" : 764,
+          "boundary_role" : "start",
+          "chunk_id" : "3b6f926e4fcd1216",
+          "chunk_start" : 764,
+          "context" : "inside a sentence",
+          "end_line" : 30,
+          "kind" : "sentence",
+          "path" : "docs/articles/sftp-rules-dr.md",
+          "start_line" : 15
+        }, {
+          "boundary_line" : 15,
+          "boundary_offset" : 764,
+          "boundary_role" : "start",
+          "chunk_id" : "3b6f926e4fcd1216",
+          "chunk_start" : 764,
+          "context" : "inside markdown list lines 12-23",
+          "end_line" : 30,
+          "kind" : "markdown_list",
+          "path" : "docs/articles/sftp-rules-dr.md",
+          "start_line" : 15
+        }, {
+          "boundary_line" : 17,
+          "boundary_offset" : 964,
+          "boundary_role" : "end",
+          "chunk_id" : "c97dadea76f6bc12",
+          "chunk_start" : 0,
+          "context" : "inside markdown list lines 12-23",
+          "end_line" : 17,
+          "kind" : "markdown_list",
+          "path" : "docs/articles/sftp-rules-dr.md",
+          "start_line" : 1
+        }, {
+          "boundary_line" : 28,
+          "boundary_offset" : 1514,
+          "boundary_role" : "start",
+          "chunk_id" : "439794468010a392",
+          "chunk_start" : 1514,
+          "context" : "inside a sentence",
+          "end_line" : 49,
+          "kind" : "sentence",
+          "path" : "docs/articles/sftp-rules-dr.md",
+          "start_line" : 28
+        }, {
+          "boundary_line" : 28,
+          "boundary_offset" : 1514,
+          "boundary_role" : "start",
+          "chunk_id" : "439794468010a392",
+          "chunk_start" : 1514,
+          "context" : "inside markdown list lines 27-34",
+          "end_line" : 49,
+          "kind" : "markdown_list",
+          "path" : "docs/articles/sftp-rules-dr.md",
+          "start_line" : 28
+        }, {
+          "boundary_line" : 30,
+          "boundary_offset" : 1714,
+          "boundary_role" : "end",
+          "chunk_id" : "3b6f926e4fcd1216",
+          "chunk_start" : 764,
+          "context" : "inside markdown list lines 27-34",
+          "end_line" : 30,
+          "kind" : "markdown_list",
+          "path" : "docs/articles/sftp-rules-dr.md",
+          "start_line" : 15
+        }, {
+          "boundary_line" : 45,
+          "boundary_offset" : 2274,
+          "boundary_role" : "start",
+          "chunk_id" : "d4fc2fdb0a28f808",
+          "chunk_start" : 2274,
+          "context" : "inside a sentence",
+          "end_line" : 75,
+          "kind" : "sentence",
+          "path" : "docs/articles/sftp-rules-dr.md",
+          "start_line" : 45
+        }, {
+          "boundary_line" : 70,
+          "boundary_offset" : 3066,
+          "boundary_role" : "start",
+          "chunk_id" : "2e45526f7c6c1ae2",
+          "chunk_start" : 3066,
+          "context" : "inside a sentence",
+          "end_line" : 92,
+          "kind" : "sentence",
+          "path" : "docs/articles/sftp-rules-dr.md",
+          "start_line" : 70
+        }, {
+          "boundary_line" : 90,
+          "boundary_offset" : 3846,
+          "boundary_role" : "start",
+          "chunk_id" : "f1c46c0c3f753bf1",
+          "chunk_start" : 3846,
+          "context" : "inside a sentence",
+          "end_line" : 93,
+          "kind" : "sentence",
+          "path" : "docs/articles/sftp-rules-dr.md",
+          "start_line" : 90
+        }, {
+          "boundary_line" : 90,
+          "boundary_offset" : 3846,
+          "boundary_role" : "start",
+          "chunk_id" : "f1c46c0c3f753bf1",
+          "chunk_start" : 3846,
+          "context" : "inside markdown list lines 86-93",
+          "end_line" : 93,
+          "kind" : "markdown_list",
+          "path" : "docs/articles/sftp-rules-dr.md",
+          "start_line" : 90
+        }, {
+          "boundary_line" : 92,
+          "boundary_offset" : 4046,
+          "boundary_role" : "end",
+          "chunk_id" : "2e45526f7c6c1ae2",
+          "chunk_start" : 3066,
+          "context" : "inside markdown list lines 86-93",
+          "end_line" : 92,
+          "kind" : "markdown_list",
+          "path" : "docs/articles/sftp-rules-dr.md",
+          "start_line" : 70
+        }, {
+          "boundary_line" : 12,
+          "boundary_offset" : 772,
+          "boundary_role" : "start",
+          "chunk_id" : "37c32486b0e3071d",
+          "chunk_start" : 772,
+          "context" : "inside a sentence",
+          "end_line" : 28,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 12
+        }, {
+          "boundary_line" : 14,
+          "boundary_offset" : 972,
+          "boundary_role" : "end",
+          "chunk_id" : "850830d003eb7add",
+          "chunk_start" : 0,
+          "context" : "inside a sentence",
+          "end_line" : 14,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 1
+        }, {
+          "boundary_line" : 22,
+          "boundary_offset" : 1565,
+          "boundary_role" : "start",
+          "chunk_id" : "35ca7cac3b2d5e87",
+          "chunk_start" : 1565,
+          "context" : "inside a sentence",
+          "end_line" : 36,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 22
+        }, {
+          "boundary_line" : 28,
+          "boundary_offset" : 1765,
+          "boundary_role" : "end",
+          "chunk_id" : "37c32486b0e3071d",
+          "chunk_start" : 772,
+          "context" : "inside a sentence",
+          "end_line" : 28,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 12
+        }, {
+          "boundary_line" : 34,
+          "boundary_offset" : 2290,
+          "boundary_role" : "start",
+          "chunk_id" : "38085ae1a77a3dd2",
+          "chunk_start" : 2290,
+          "context" : "inside a sentence",
+          "end_line" : 46,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 34
+        }, {
+          "boundary_line" : 36,
+          "boundary_offset" : 2490,
+          "boundary_role" : "end",
+          "chunk_id" : "35ca7cac3b2d5e87",
+          "chunk_start" : 1565,
+          "context" : "inside a sentence",
+          "end_line" : 36,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 22
+        }, {
+          "boundary_line" : 44,
+          "boundary_offset" : 3044,
+          "boundary_role" : "start",
+          "chunk_id" : "66a996f744f2f453",
+          "chunk_start" : 3044,
+          "context" : "inside a sentence",
+          "end_line" : 55,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 44
+        }, {
+          "boundary_line" : 46,
+          "boundary_offset" : 3244,
+          "boundary_role" : "end",
+          "chunk_id" : "38085ae1a77a3dd2",
+          "chunk_start" : 2290,
+          "context" : "inside a sentence",
+          "end_line" : 46,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 34
+        }, {
+          "boundary_line" : 53,
+          "boundary_offset" : 3832,
+          "boundary_role" : "start",
+          "chunk_id" : "d7f2534cc303bde6",
+          "chunk_start" : 3832,
+          "context" : "inside a sentence",
+          "end_line" : 71,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 53
+        }, {
+          "boundary_line" : 55,
+          "boundary_offset" : 4032,
+          "boundary_role" : "end",
+          "chunk_id" : "66a996f744f2f453",
+          "chunk_start" : 3044,
+          "context" : "inside a sentence",
+          "end_line" : 55,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 44
+        }, {
+          "boundary_line" : 67,
+          "boundary_offset" : 4577,
+          "boundary_role" : "start",
+          "chunk_id" : "58193d1de512bea7",
+          "chunk_start" : 4577,
+          "context" : "inside a sentence",
+          "end_line" : 85,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 67
+        }, {
+          "boundary_line" : 67,
+          "boundary_offset" : 4577,
+          "boundary_role" : "start",
+          "chunk_id" : "58193d1de512bea7",
+          "chunk_start" : 4577,
+          "context" : "inside markdown list lines 66-68",
+          "end_line" : 85,
+          "kind" : "markdown_list",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 67
+        }, {
+          "boundary_line" : 81,
+          "boundary_offset" : 5327,
+          "boundary_role" : "start",
+          "chunk_id" : "51cf4a87afbbe0a6",
+          "chunk_start" : 5327,
+          "context" : "inside a sentence",
+          "end_line" : 98,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 81
+        }, {
+          "boundary_line" : 96,
+          "boundary_offset" : 6119,
+          "boundary_role" : "start",
+          "chunk_id" : "893d5db77c82482b",
+          "chunk_start" : 6119,
+          "context" : "inside a sentence",
+          "end_line" : 110,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 96
+        }, {
+          "boundary_line" : 108,
+          "boundary_offset" : 6844,
+          "boundary_role" : "start",
+          "chunk_id" : "7943ced7b4c18a82",
+          "chunk_start" : 6844,
+          "context" : "inside a sentence",
+          "end_line" : 124,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 108
+        }, {
+          "boundary_line" : 110,
+          "boundary_offset" : 7044,
+          "boundary_role" : "end",
+          "chunk_id" : "893d5db77c82482b",
+          "chunk_start" : 6119,
+          "context" : "inside a sentence",
+          "end_line" : 110,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 96
+        }, {
+          "boundary_line" : 122,
+          "boundary_offset" : 7620,
+          "boundary_role" : "start",
+          "chunk_id" : "22c14141748ff3a3",
+          "chunk_start" : 7620,
+          "context" : "inside a sentence",
+          "end_line" : 135,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 122
+        }, {
+          "boundary_line" : 124,
+          "boundary_offset" : 7820,
+          "boundary_role" : "end",
+          "chunk_id" : "7943ced7b4c18a82",
+          "chunk_start" : 6844,
+          "context" : "inside a sentence",
+          "end_line" : 124,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 108
+        }, {
+          "boundary_line" : 133,
+          "boundary_offset" : 8347,
+          "boundary_role" : "start",
+          "chunk_id" : "9f83eaa39ecc767d",
+          "chunk_start" : 8347,
+          "context" : "inside a sentence",
+          "end_line" : 149,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 133
+        }, {
+          "boundary_line" : 133,
+          "boundary_offset" : 8347,
+          "boundary_role" : "start",
+          "chunk_id" : "9f83eaa39ecc767d",
+          "chunk_start" : 8347,
+          "context" : "inside markdown list lines 131-133",
+          "end_line" : 149,
+          "kind" : "markdown_list",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 133
+        }, {
+          "boundary_line" : 135,
+          "boundary_offset" : 8547,
+          "boundary_role" : "end",
+          "chunk_id" : "22c14141748ff3a3",
+          "chunk_start" : 7620,
+          "context" : "inside a sentence",
+          "end_line" : 135,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 122
+        }, {
+          "boundary_line" : 145,
+          "boundary_offset" : 9083,
+          "boundary_role" : "start",
+          "chunk_id" : "263e2f8b92117bfb",
+          "chunk_start" : 9083,
+          "context" : "inside a sentence",
+          "end_line" : 162,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 145
+        }, {
+          "boundary_line" : 158,
+          "boundary_offset" : 9848,
+          "boundary_role" : "start",
+          "chunk_id" : "ef18c92763e04dd6",
+          "chunk_start" : 9848,
+          "context" : "inside a sentence",
+          "end_line" : 176,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 158
+        }, {
+          "boundary_line" : 162,
+          "boundary_offset" : 10048,
+          "boundary_role" : "end",
+          "chunk_id" : "263e2f8b92117bfb",
+          "chunk_start" : 9083,
+          "context" : "inside markdown list lines 161-163",
+          "end_line" : 162,
+          "kind" : "markdown_list",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 145
+        }, {
+          "boundary_line" : 174,
+          "boundary_offset" : 10618,
+          "boundary_role" : "start",
+          "chunk_id" : "6f90a81dd52870e3",
+          "chunk_start" : 10618,
+          "context" : "inside a sentence",
+          "end_line" : 187,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 174
+        }, {
+          "boundary_line" : 185,
+          "boundary_offset" : 11405,
+          "boundary_role" : "start",
+          "chunk_id" : "9fb00e9d4be1f56b",
+          "chunk_start" : 11405,
+          "context" : "inside a sentence",
+          "end_line" : 208,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 185
+        }, {
+          "boundary_line" : 187,
+          "boundary_offset" : 11605,
+          "boundary_role" : "end",
+          "chunk_id" : "6f90a81dd52870e3",
+          "chunk_start" : 10618,
+          "context" : "inside a sentence",
+          "end_line" : 187,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 174
+        }, {
+          "boundary_line" : 204,
+          "boundary_offset" : 12129,
+          "boundary_role" : "start",
+          "chunk_id" : "919d2739599f681c",
+          "chunk_start" : 12129,
+          "context" : "inside a sentence",
+          "end_line" : 217,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 204
+        }, {
+          "boundary_line" : 208,
+          "boundary_offset" : 12329,
+          "boundary_role" : "end",
+          "chunk_id" : "9fb00e9d4be1f56b",
+          "chunk_start" : 11405,
+          "context" : "inside a sentence",
+          "end_line" : 208,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 185
+        }, {
+          "boundary_line" : 215,
+          "boundary_offset" : 12908,
+          "boundary_role" : "start",
+          "chunk_id" : "f0485f6324fec657",
+          "chunk_start" : 12908,
+          "context" : "inside a sentence",
+          "end_line" : 230,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 215
+        }, {
+          "boundary_line" : 217,
+          "boundary_offset" : 13108,
+          "boundary_role" : "end",
+          "chunk_id" : "919d2739599f681c",
+          "chunk_start" : 12129,
+          "context" : "inside a sentence",
+          "end_line" : 217,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 204
+        }, {
+          "boundary_line" : 228,
+          "boundary_offset" : 13698,
+          "boundary_role" : "start",
+          "chunk_id" : "e1afafe0bbbc4b9c",
+          "chunk_start" : 13698,
+          "context" : "inside a sentence",
+          "end_line" : 241,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 228
+        }, {
+          "boundary_line" : 230,
+          "boundary_offset" : 13898,
+          "boundary_role" : "end",
+          "chunk_id" : "f0485f6324fec657",
+          "chunk_start" : 12908,
+          "context" : "inside a sentence",
+          "end_line" : 230,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 215
+        }, {
+          "boundary_line" : 237,
+          "boundary_offset" : 14479,
+          "boundary_role" : "start",
+          "chunk_id" : "5e011713c69f5403",
+          "chunk_start" : 14479,
+          "context" : "inside a sentence",
+          "end_line" : 250,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 237
+        }, {
+          "boundary_line" : 241,
+          "boundary_offset" : 14679,
+          "boundary_role" : "end",
+          "chunk_id" : "e1afafe0bbbc4b9c",
+          "chunk_start" : 13698,
+          "context" : "inside a sentence",
+          "end_line" : 241,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 228
+        }, {
+          "boundary_line" : 247,
+          "boundary_offset" : 15203,
+          "boundary_role" : "start",
+          "chunk_id" : "35df1a4d0cc99651",
+          "chunk_start" : 15203,
+          "context" : "inside a sentence",
+          "end_line" : 261,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 247
+        }, {
+          "boundary_line" : 256,
+          "boundary_offset" : 15940,
+          "boundary_role" : "start",
+          "chunk_id" : "ba49d3c7378c5332",
+          "chunk_start" : 15940,
+          "context" : "inside a sentence",
+          "end_line" : 269,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 256
+        }, {
+          "boundary_line" : 261,
+          "boundary_offset" : 16140,
+          "boundary_role" : "end",
+          "chunk_id" : "35df1a4d0cc99651",
+          "chunk_start" : 15203,
+          "context" : "inside a sentence",
+          "end_line" : 261,
+          "kind" : "sentence",
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "start_line" : 247
+        }, {
+          "boundary_line" : 38,
+          "boundary_offset" : 1580,
+          "boundary_role" : "start",
+          "chunk_id" : "c291caa4a7eeed37",
+          "chunk_start" : 1580,
+          "context" : "inside Java method body (lines 37-39)",
+          "end_line" : 63,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+          "start_line" : 38
+        }, {
+          "boundary_line" : 43,
+          "boundary_offset" : 1780,
+          "boundary_role" : "end",
+          "chunk_id" : "a1c04941a01aab0b",
+          "chunk_start" : 785,
+          "context" : "inside Java method body (lines 41-61)",
+          "end_line" : 43,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+          "start_line" : 16
+        }, {
+          "boundary_line" : 59,
+          "boundary_offset" : 2351,
+          "boundary_role" : "start",
+          "chunk_id" : "3b49550d86c79422",
+          "chunk_start" : 2351,
+          "context" : "inside Java method body (lines 41-61)",
+          "end_line" : 80,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+          "start_line" : 59
+        }, {
+          "boundary_line" : 63,
+          "boundary_offset" : 2551,
+          "boundary_role" : "end",
+          "chunk_id" : "c291caa4a7eeed37",
+          "chunk_start" : 1580,
+          "context" : "inside Java method body (lines 63-83)",
+          "end_line" : 63,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+          "start_line" : 38
+        }, {
+          "boundary_line" : 77,
+          "boundary_offset" : 3100,
+          "boundary_role" : "start",
+          "chunk_id" : "691497f34887753d",
+          "chunk_start" : 3100,
+          "context" : "inside Java method body (lines 63-83)",
+          "end_line" : 99,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+          "start_line" : 77
+        }, {
+          "boundary_line" : 80,
+          "boundary_offset" : 3300,
+          "boundary_role" : "end",
+          "chunk_id" : "3b49550d86c79422",
+          "chunk_start" : 2351,
+          "context" : "inside Java method body (lines 63-83)",
+          "end_line" : 80,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+          "start_line" : 59
+        }, {
+          "boundary_line" : 95,
+          "boundary_offset" : 3873,
+          "boundary_role" : "start",
+          "chunk_id" : "6eb0b90c81466c9b",
+          "chunk_start" : 3873,
+          "context" : "inside Java method body (lines 85-102)",
+          "end_line" : 119,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+          "start_line" : 95
+        }, {
+          "boundary_line" : 99,
+          "boundary_offset" : 4073,
+          "boundary_role" : "end",
+          "chunk_id" : "691497f34887753d",
+          "chunk_start" : 3100,
+          "context" : "inside Java method body (lines 85-102)",
+          "end_line" : 99,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+          "start_line" : 77
+        }, {
+          "boundary_line" : 114,
+          "boundary_offset" : 4605,
+          "boundary_role" : "start",
+          "chunk_id" : "3b835758a4046e59",
+          "chunk_start" : 4605,
+          "context" : "inside Java method body (lines 104-124)",
+          "end_line" : 139,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+          "start_line" : 114
+        }, {
+          "boundary_line" : 119,
+          "boundary_offset" : 4805,
+          "boundary_role" : "end",
+          "chunk_id" : "6eb0b90c81466c9b",
+          "chunk_start" : 3873,
+          "context" : "inside Java method body (lines 104-124)",
+          "end_line" : 119,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+          "start_line" : 95
+        }, {
+          "boundary_line" : 135,
+          "boundary_offset" : 5402,
+          "boundary_role" : "start",
+          "chunk_id" : "7461bf1268226fd5",
+          "chunk_start" : 5402,
+          "context" : "inside Java method body (lines 126-153)",
+          "end_line" : 157,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+          "start_line" : 135
+        }, {
+          "boundary_line" : 139,
+          "boundary_offset" : 5602,
+          "boundary_role" : "end",
+          "chunk_id" : "3b835758a4046e59",
+          "chunk_start" : 4605,
+          "context" : "inside Java method body (lines 126-153)",
+          "end_line" : 139,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+          "start_line" : 114
+        }, {
+          "boundary_line" : 153,
+          "boundary_offset" : 6191,
+          "boundary_role" : "start",
+          "chunk_id" : "135d15284611e6e2",
+          "chunk_start" : 6191,
+          "context" : "inside Java method body (lines 126-153)",
+          "end_line" : 178,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+          "start_line" : 153
+        }, {
+          "boundary_line" : 157,
+          "boundary_offset" : 6391,
+          "boundary_role" : "end",
+          "chunk_id" : "7461bf1268226fd5",
+          "chunk_start" : 5402,
+          "context" : "inside Java method body (lines 155-173)",
+          "end_line" : 157,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+          "start_line" : 135
+        }, {
+          "boundary_line" : 175,
+          "boundary_offset" : 6937,
+          "boundary_role" : "start",
+          "chunk_id" : "e705cd750add4040",
+          "chunk_start" : 6937,
+          "context" : "inside Java method body (lines 175-220)",
+          "end_line" : 197,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+          "start_line" : 175
+        }, {
+          "boundary_line" : 178,
+          "boundary_offset" : 7137,
+          "boundary_role" : "end",
+          "chunk_id" : "135d15284611e6e2",
+          "chunk_start" : 6191,
+          "context" : "inside Java method body (lines 175-220)",
+          "end_line" : 178,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+          "start_line" : 153
+        }, {
+          "boundary_line" : 194,
+          "boundary_offset" : 7709,
+          "boundary_role" : "start",
+          "chunk_id" : "3f840fabafe1d67b",
+          "chunk_start" : 7709,
+          "context" : "inside Java method body (lines 175-220)",
+          "end_line" : 215,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+          "start_line" : 194
+        }, {
+          "boundary_line" : 197,
+          "boundary_offset" : 7909,
+          "boundary_role" : "end",
+          "chunk_id" : "e705cd750add4040",
+          "chunk_start" : 6937,
+          "context" : "inside Java method body (lines 175-220)",
+          "end_line" : 197,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+          "start_line" : 175
+        }, {
+          "boundary_line" : 211,
+          "boundary_offset" : 8490,
+          "boundary_role" : "start",
+          "chunk_id" : "b878f45f9dea83ac",
+          "chunk_start" : 8490,
+          "context" : "inside Java method body (lines 175-220)",
+          "end_line" : 236,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+          "start_line" : 211
+        }, {
+          "boundary_line" : 215,
+          "boundary_offset" : 8690,
+          "boundary_role" : "end",
+          "chunk_id" : "3f840fabafe1d67b",
+          "chunk_start" : 7709,
+          "context" : "inside Java method body (lines 175-220)",
+          "end_line" : 215,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+          "start_line" : 194
+        }, {
+          "boundary_line" : 232,
+          "boundary_offset" : 9276,
+          "boundary_role" : "start",
+          "chunk_id" : "63145c7097c63edb",
+          "chunk_start" : 9276,
+          "context" : "inside Java method body (lines 222-244)",
+          "end_line" : 254,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+          "start_line" : 232
+        }, {
+          "boundary_line" : 236,
+          "boundary_offset" : 9476,
+          "boundary_role" : "end",
+          "chunk_id" : "b878f45f9dea83ac",
+          "chunk_start" : 8490,
+          "context" : "inside Java method body (lines 222-244)",
+          "end_line" : 236,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+          "start_line" : 211
+        }, {
+          "boundary_line" : 250,
+          "boundary_offset" : 10017,
+          "boundary_role" : "start",
+          "chunk_id" : "e9854cde543bc607",
+          "chunk_start" : 10017,
+          "context" : "inside Java method body (lines 246-254)",
+          "end_line" : 276,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+          "start_line" : 250
+        }, {
+          "boundary_line" : 272,
+          "boundary_offset" : 10796,
+          "boundary_role" : "start",
+          "chunk_id" : "7ae04cb81c4ec591",
+          "chunk_start" : 10796,
+          "context" : "inside Java method body (lines 272-279)",
+          "end_line" : 297,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+          "start_line" : 272
+        }, {
+          "boundary_line" : 276,
+          "boundary_offset" : 10996,
+          "boundary_role" : "end",
+          "chunk_id" : "e9854cde543bc607",
+          "chunk_start" : 10017,
+          "context" : "inside Java method body (lines 272-279)",
+          "end_line" : 276,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+          "start_line" : 250
+        }, {
+          "boundary_line" : 49,
+          "boundary_offset" : 1584,
+          "boundary_role" : "start",
+          "chunk_id" : "cf3b970d5df0fa23",
+          "chunk_start" : 1584,
+          "context" : "inside Java method body (lines 49-71)",
+          "end_line" : 71,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/sftp/SftpClient.java",
+          "start_line" : 49
+        }, {
+          "boundary_line" : 51,
+          "boundary_offset" : 1784,
+          "boundary_role" : "end",
+          "chunk_id" : "14f5768f8ffaea8a",
+          "chunk_start" : 795,
+          "context" : "inside Java method body (lines 49-71)",
+          "end_line" : 51,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/sftp/SftpClient.java",
+          "start_line" : 24
+        }, {
+          "boundary_line" : 64,
+          "boundary_offset" : 2373,
+          "boundary_role" : "start",
+          "chunk_id" : "85ac5d90340b7da5",
+          "chunk_start" : 2373,
+          "context" : "inside Java method body (lines 49-71)",
+          "end_line" : 91,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/sftp/SftpClient.java",
+          "start_line" : 64
+        }, {
+          "boundary_line" : 85,
+          "boundary_offset" : 3152,
+          "boundary_role" : "start",
+          "chunk_id" : "3f869f1732b7e86e",
+          "chunk_start" : 3152,
+          "context" : "inside Java method body (lines 73-91)",
+          "end_line" : 108,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/sftp/SftpClient.java",
+          "start_line" : 85
+        }, {
+          "boundary_line" : 104,
+          "boundary_offset" : 3913,
+          "boundary_role" : "start",
+          "chunk_id" : "2b0ce0f7d5f6a08a",
+          "chunk_start" : 3913,
+          "context" : "inside Java method body (lines 93-114)",
+          "end_line" : 127,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/sftp/SftpClient.java",
+          "start_line" : 104
+        }, {
+          "boundary_line" : 108,
+          "boundary_offset" : 4113,
+          "boundary_role" : "end",
+          "chunk_id" : "3f869f1732b7e86e",
+          "chunk_start" : 3152,
+          "context" : "inside Java method body (lines 93-114)",
+          "end_line" : 108,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/sftp/SftpClient.java",
+          "start_line" : 85
+        }, {
+          "boundary_line" : 123,
+          "boundary_offset" : 4708,
+          "boundary_role" : "start",
+          "chunk_id" : "97ba7d1139929e3f",
+          "chunk_start" : 4708,
+          "context" : "inside Java method body (lines 116-130)",
+          "end_line" : 147,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/sftp/SftpClient.java",
+          "start_line" : 123
+        }, {
+          "boundary_line" : 127,
+          "boundary_offset" : 4908,
+          "boundary_role" : "end",
+          "chunk_id" : "2b0ce0f7d5f6a08a",
+          "chunk_start" : 3913,
+          "context" : "inside Java method body (lines 116-130)",
+          "end_line" : 127,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/sftp/SftpClient.java",
+          "start_line" : 104
+        }, {
+          "boundary_line" : 141,
+          "boundary_offset" : 5456,
+          "boundary_role" : "start",
+          "chunk_id" : "f736554311080219",
+          "chunk_start" : 5456,
+          "context" : "inside Java method body (lines 132-145)",
+          "end_line" : 168,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/sftp/SftpClient.java",
+          "start_line" : 141
+        }, {
+          "boundary_line" : 147,
+          "boundary_offset" : 5656,
+          "boundary_role" : "end",
+          "chunk_id" : "97ba7d1139929e3f",
+          "chunk_start" : 4708,
+          "context" : "inside Java method body (lines 147-159)",
+          "end_line" : 147,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/sftp/SftpClient.java",
+          "start_line" : 123
+        }, {
+          "boundary_line" : 162,
+          "boundary_offset" : 6168,
+          "boundary_role" : "start",
+          "chunk_id" : "36cf3319098b7b6d",
+          "chunk_start" : 6168,
+          "context" : "inside Java method body (lines 161-189)",
+          "end_line" : 185,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/sftp/SftpClient.java",
+          "start_line" : 162
+        }, {
+          "boundary_line" : 168,
+          "boundary_offset" : 6368,
+          "boundary_role" : "end",
+          "chunk_id" : "f736554311080219",
+          "chunk_start" : 5456,
+          "context" : "inside Java method body (lines 161-189)",
+          "end_line" : 168,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/sftp/SftpClient.java",
+          "start_line" : 141
+        }, {
+          "boundary_line" : 181,
+          "boundary_offset" : 6966,
+          "boundary_role" : "start",
+          "chunk_id" : "5d3d5c11f3ff2ec2",
+          "chunk_start" : 6966,
+          "context" : "inside Java method body (lines 161-189)",
+          "end_line" : 210,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/sftp/SftpClient.java",
+          "start_line" : 181
+        }, {
+          "boundary_line" : 185,
+          "boundary_offset" : 7166,
+          "boundary_role" : "end",
+          "chunk_id" : "36cf3319098b7b6d",
+          "chunk_start" : 6168,
+          "context" : "inside Java method body (lines 161-189)",
+          "end_line" : 185,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/sftp/SftpClient.java",
+          "start_line" : 162
+        }, {
+          "boundary_line" : 200,
+          "boundary_offset" : 7721,
+          "boundary_role" : "start",
+          "chunk_id" : "ffc50462d60f8778",
+          "chunk_start" : 7721,
+          "context" : "inside Java method body (lines 191-204)",
+          "end_line" : 230,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/sftp/SftpClient.java",
+          "start_line" : 200
+        }, {
+          "boundary_line" : 210,
+          "boundary_offset" : 7921,
+          "boundary_role" : "end",
+          "chunk_id" : "5d3d5c11f3ff2ec2",
+          "chunk_start" : 6966,
+          "context" : "inside Java method body (lines 206-213)",
+          "end_line" : 210,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/sftp/SftpClient.java",
+          "start_line" : 181
+        }, {
+          "boundary_line" : 226,
+          "boundary_offset" : 8508,
+          "boundary_role" : "start",
+          "chunk_id" : "658bfb02e1235335",
+          "chunk_start" : 8508,
+          "context" : "inside Java method body (lines 215-227)",
+          "end_line" : 254,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/sftp/SftpClient.java",
+          "start_line" : 226
+        }, {
+          "boundary_line" : 230,
+          "boundary_offset" : 8708,
+          "boundary_role" : "end",
+          "chunk_id" : "ffc50462d60f8778",
+          "chunk_start" : 7721,
+          "context" : "inside Java method body (lines 229-240)",
+          "end_line" : 230,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/sftp/SftpClient.java",
+          "start_line" : 200
+        }, {
+          "boundary_line" : 250,
+          "boundary_offset" : 9290,
+          "boundary_role" : "start",
+          "chunk_id" : "858ca5dba2b6fb6b",
+          "chunk_start" : 9290,
+          "context" : "inside Java method body (lines 250-264)",
+          "end_line" : 271,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/sftp/SftpClient.java",
+          "start_line" : 250
+        }, {
+          "boundary_line" : 254,
+          "boundary_offset" : 9490,
+          "boundary_role" : "end",
+          "chunk_id" : "658bfb02e1235335",
+          "chunk_start" : 8508,
+          "context" : "inside Java method body (lines 250-264)",
+          "end_line" : 254,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/sftp/SftpClient.java",
+          "start_line" : 226
+        }, {
+          "boundary_line" : 267,
+          "boundary_offset" : 10030,
+          "boundary_role" : "start",
+          "chunk_id" : "bf9c5494a71c9491",
+          "chunk_start" : 10030,
+          "context" : "inside Java method body (lines 266-275)",
+          "end_line" : 291,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/sftp/SftpClient.java",
+          "start_line" : 267
+        }, {
+          "boundary_line" : 271,
+          "boundary_offset" : 10230,
+          "boundary_role" : "end",
+          "chunk_id" : "858ca5dba2b6fb6b",
+          "chunk_start" : 9290,
+          "context" : "inside Java method body (lines 266-275)",
+          "end_line" : 271,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/config/sftp/SftpClient.java",
+          "start_line" : 250
+        }, {
+          "boundary_line" : 70,
+          "boundary_offset" : 3063,
+          "boundary_role" : "start",
+          "chunk_id" : "f9e50c72960a47ae",
+          "chunk_start" : 3063,
+          "context" : "inside Java method body (lines 70-72)",
+          "end_line" : 99,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/process/sftp/SftpInboundPaths.java",
+          "start_line" : 70
+        }, {
+          "boundary_line" : 92,
+          "boundary_offset" : 3788,
+          "boundary_role" : "start",
+          "chunk_id" : "b43c2f31376ae4ba",
+          "chunk_start" : 3788,
+          "context" : "inside Java method body (lines 90-93)",
+          "end_line" : 114,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/process/sftp/SftpInboundPaths.java",
+          "start_line" : 92
+        }, {
+          "boundary_line" : 114,
+          "boundary_offset" : 4717,
+          "boundary_role" : "end",
+          "chunk_id" : "b43c2f31376ae4ba",
+          "chunk_start" : 3788,
+          "context" : "inside Java method body (lines 113-116)",
+          "end_line" : 114,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/process/sftp/SftpInboundPaths.java",
+          "start_line" : 92
+        }, {
+          "boundary_line" : 127,
+          "boundary_offset" : 5251,
+          "boundary_role" : "start",
+          "chunk_id" : "437256461e87907e",
+          "chunk_start" : 5251,
+          "context" : "inside Java method body (lines 123-146)",
+          "end_line" : 150,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/process/sftp/SftpInboundPaths.java",
+          "start_line" : 127
+        }, {
+          "boundary_line" : 131,
+          "boundary_offset" : 5451,
+          "boundary_role" : "end",
+          "chunk_id" : "0b7106de89a4f6b3",
+          "chunk_start" : 4517,
+          "context" : "inside Java method body (lines 123-146)",
+          "end_line" : 131,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/process/sftp/SftpInboundPaths.java",
+          "start_line" : 110
+        }, {
+          "boundary_line" : 145,
+          "boundary_offset" : 5992,
+          "boundary_role" : "start",
+          "chunk_id" : "bb20039bb73d3573",
+          "chunk_start" : 5992,
+          "context" : "inside Java method body (lines 123-146)",
+          "end_line" : 173,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/process/sftp/SftpInboundPaths.java",
+          "start_line" : 145
+        }, {
+          "boundary_line" : 169,
+          "boundary_offset" : 6751,
+          "boundary_role" : "start",
+          "chunk_id" : "76f9828e2507c7b0",
+          "chunk_start" : 6751,
+          "context" : "inside Java method body (lines 169-171)",
+          "end_line" : 179,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/process/sftp/SftpInboundPaths.java",
+          "start_line" : 169
+        }, {
+          "boundary_line" : 173,
+          "boundary_offset" : 6951,
+          "boundary_role" : "end",
+          "chunk_id" : "bb20039bb73d3573",
+          "chunk_start" : 5992,
+          "context" : "inside Java method body (lines 173-178)",
+          "end_line" : 173,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/process/sftp/SftpInboundPaths.java",
+          "start_line" : 145
+        }, {
+          "boundary_line" : 26,
+          "boundary_offset" : 968,
+          "boundary_role" : "end",
+          "chunk_id" : "a7772b3061ee3d17",
+          "chunk_start" : 0,
+          "context" : "inside Java method body (lines 25-33)",
+          "end_line" : 26,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/process/sftp/SftpInboundTransferService.java",
+          "start_line" : 1
+        }, {
+          "boundary_line" : 41,
+          "boundary_offset" : 1553,
+          "boundary_role" : "start",
+          "chunk_id" : "a200ac8a76b03c0b",
+          "chunk_start" : 1553,
+          "context" : "inside Java method body (lines 35-51)",
+          "end_line" : 58,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/process/sftp/SftpInboundTransferService.java",
+          "start_line" : 41
+        }, {
+          "boundary_line" : 43,
+          "boundary_offset" : 1753,
+          "boundary_role" : "end",
+          "chunk_id" : "6797709e02a23144",
+          "chunk_start" : 768,
+          "context" : "inside Java method body (lines 35-51)",
+          "end_line" : 43,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/process/sftp/SftpInboundTransferService.java",
+          "start_line" : 22
+        }, {
+          "boundary_line" : 53,
+          "boundary_offset" : 2331,
+          "boundary_role" : "start",
+          "chunk_id" : "88ab6b8d8f12d962",
+          "chunk_start" : 2331,
+          "context" : "inside Java method body (lines 53-56)",
+          "end_line" : 76,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/process/sftp/SftpInboundTransferService.java",
+          "start_line" : 53
+        }, {
+          "boundary_line" : 58,
+          "boundary_offset" : 2531,
+          "boundary_role" : "end",
+          "chunk_id" : "a200ac8a76b03c0b",
+          "chunk_start" : 1553,
+          "context" : "inside Java method body (lines 58-75)",
+          "end_line" : 58,
+          "kind" : "java_method",
+          "path" : "src/main/java/ru/a3lab/transport/process/sftp/SftpInboundTransferService.java",
+          "start_line" : 41
+        } ]
+      },
+      "chars_field_semantics" : {
+        "absent" : 0,
+        "code_points" : 0,
+        "mismatch" : 0,
+        "utf16" : 99
+      },
+      "context_loss" : {
+        "code" : {
+          "declaration_compensated" : 0,
+          "declaration_missing" : 35,
+          "effective_loss" : 35,
+          "effective_loss_ratio" : 0.813953,
+          "eligible" : 43,
+          "text_loss" : 35,
+          "text_loss_ratio" : 0.813953
+        },
+        "compensated_chunks" : 1,
+        "doc" : {
+          "effective_loss" : 38,
+          "effective_loss_ratio" : 0.904762,
+          "eligible" : 42,
+          "heading_compensated" : 24,
+          "heading_missing" : 24,
+          "sentence_start_missing" : 38,
+          "text_loss" : 39,
+          "text_loss_ratio" : 0.928571
+        },
+        "effective_loss" : {
+          "chunks" : 73,
+          "ratio" : 0.858824
+        },
+        "eligible_chunks" : 85,
+        "excluded_synthetic" : 0,
+        "method" : "text loss: document chunk missing a Markdown heading, or starting mid-sentence, or Java chunk not starting at a declaration; effective loss additionally credits metadata (title/section for docs, symbol/fqn for Java) that restores the missing context",
+        "text_loss" : {
+          "chunks" : 74,
+          "ratio" : 0.870588
+        }
+      },
+      "counts" : {
+        "aligned" : 99,
+        "ambiguous" : 0,
+        "duplicate_ids" : [ ],
+        "records" : 99,
+        "synthetic" : 0,
+        "unaligned" : 0,
+        "unique_ids" : 99,
+        "unresolved" : 0
+      },
+      "coverage" : {
+        "chunk_chars" : 91881,
+        "coverage" : 0.999865,
+        "coverage_display" : "99.99%",
+        "coverage_pct" : 99.9865,
+        "covered_chars" : 74081,
+        "documents_covered" : 10,
+        "documents_total" : 10,
+        "documents_with_aligned_chunks" : 10,
+        "manifest_chars" : 73938,
+        "method" : "union of exact source slices from aligned, non-synthetic chunks",
+        "overlap_chars" : 17800,
+        "overlap_ratio" : 0.193729,
+        "page_marker_chars" : 153,
+        "page_markers" : 9,
+        "per_document" : [ {
+          "aligned_chunks" : 6,
+          "chunk_chars" : 4987,
+          "chunks" : 6,
+          "coverage" : 0.999749,
+          "covered_chars" : 3987,
+          "format" : "markdown",
+          "gaps" : 1,
+          "largest_gap_chars" : 1,
+          "largest_gap_lines" : [ 79, 79 ],
+          "overlap_chars" : 1000,
+          "overlap_ratio" : 0.200521,
+          "path" : "README.md",
+          "source_chars" : 3988,
+          "source_type" : "readme",
+          "source_utf16" : 3988,
+          "uncovered_chars" : 1,
+          "uncovered_other_chars" : 0,
+          "uncovered_trailing_newline_chars" : 1
+        }, {
+          "aligned_chunks" : 8,
+          "chunk_chars" : 6757,
+          "chunks" : 8,
+          "coverage" : 0.999813,
+          "covered_chars" : 5357,
+          "format" : "markdown",
+          "gaps" : 1,
+          "largest_gap_chars" : 1,
+          "largest_gap_lines" : [ 68, 68 ],
+          "overlap_chars" : 1400,
+          "overlap_ratio" : 0.207193,
+          "path" : "docs/articles/rc-robot-modules-overview.md",
+          "source_chars" : 5358,
+          "source_type" : "article",
+          "source_utf16" : 5358,
+          "uncovered_chars" : 1,
+          "uncovered_other_chars" : 0,
+          "uncovered_trailing_newline_chars" : 1
+        }, {
+          "aligned_chunks" : 6,
+          "chunk_chars" : 5129,
+          "chunks" : 6,
+          "coverage" : 0.999758,
+          "covered_chars" : 4129,
+          "format" : "markdown",
+          "gaps" : 1,
+          "largest_gap_chars" : 1,
+          "largest_gap_lines" : [ 93, 93 ],
+          "overlap_chars" : 1000,
+          "overlap_ratio" : 0.19497,
+          "path" : "docs/articles/sftp-rules-dr.md",
+          "source_chars" : 4130,
+          "source_type" : "article",
+          "source_utf16" : 4130,
+          "uncovered_chars" : 1,
+          "uncovered_other_chars" : 0,
+          "uncovered_trailing_newline_chars" : 1
+        }, {
+          "aligned_chunks" : 22,
+          "chunk_chars" : 20887,
+          "chunks" : 22,
+          "coverage" : 0.99994,
+          "covered_chars" : 16687,
+          "format" : "pdf",
+          "gaps" : 1,
+          "largest_gap_chars" : 1,
+          "largest_gap_lines" : [ 269, 269 ],
+          "overlap_chars" : 4200,
+          "overlap_ratio" : 0.201082,
+          "path" : "docs/pdf/rag-chunk-size-controlled-study.md",
+          "source_chars" : 16688,
+          "source_type" : "pdf",
+          "source_utf16" : 16688,
+          "uncovered_chars" : 1,
+          "uncovered_other_chars" : 0,
+          "uncovered_trailing_newline_chars" : 1
+        }, {
+          "aligned_chunks" : 7,
+          "chunk_chars" : 6694,
+          "chunks" : 7,
+          "coverage" : 0.999818,
+          "covered_chars" : 5494,
+          "format" : "bpmn",
+          "gaps" : 1,
+          "largest_gap_chars" : 1,
+          "largest_gap_lines" : [ 93, 93 ],
+          "overlap_chars" : 1200,
+          "overlap_ratio" : 0.179265,
+          "path" : "process/SftpFileDRInbound.bpmn",
+          "source_chars" : 5495,
+          "source_type" : "code",
+          "source_utf16" : 5495,
+          "uncovered_chars" : 1,
+          "uncovered_other_chars" : 0,
+          "uncovered_trailing_newline_chars" : 1
+        }, {
+          "aligned_chunks" : 7,
+          "chunk_chars" : 6685,
+          "chunks" : 7,
+          "coverage" : 0.999818,
+          "covered_chars" : 5485,
+          "format" : "bpmn",
+          "gaps" : 1,
+          "largest_gap_chars" : 1,
+          "largest_gap_lines" : [ 93, 93 ],
+          "overlap_chars" : 1200,
+          "overlap_ratio" : 0.179506,
+          "path" : "process/SftpFileFInbound.bpmn",
+          "source_chars" : 5486,
+          "source_type" : "code",
+          "source_utf16" : 5486,
+          "uncovered_chars" : 1,
+          "uncovered_other_chars" : 0,
+          "uncovered_trailing_newline_chars" : 1
+        }, {
+          "aligned_chunks" : 15,
+          "chunk_chars" : 14468,
+          "chunks" : 15,
+          "coverage" : 0.999914,
+          "covered_chars" : 11668,
+          "format" : "java",
+          "gaps" : 1,
+          "largest_gap_chars" : 1,
+          "largest_gap_lines" : [ 297, 297 ],
+          "overlap_chars" : 2800,
+          "overlap_ratio" : 0.193531,
+          "path" : "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+          "source_chars" : 11669,
+          "source_type" : "code",
+          "source_utf16" : 11669,
+          "uncovered_chars" : 1,
+          "uncovered_other_chars" : 0,
+          "uncovered_trailing_newline_chars" : 1
+        }, {
+          "aligned_chunks" : 14,
+          "chunk_chars" : 13501,
+          "chunks" : 14,
+          "coverage" : 0.999908,
+          "covered_chars" : 10901,
+          "format" : "java",
+          "gaps" : 1,
+          "largest_gap_chars" : 1,
+          "largest_gap_lines" : [ 291, 291 ],
+          "overlap_chars" : 2600,
+          "overlap_ratio" : 0.192578,
+          "path" : "src/main/java/ru/a3lab/transport/config/sftp/SftpClient.java",
+          "source_chars" : 10902,
+          "source_type" : "code",
+          "source_utf16" : 10902,
+          "uncovered_chars" : 1,
+          "uncovered_other_chars" : 0,
+          "uncovered_trailing_newline_chars" : 1
+        }, {
+          "aligned_chunks" : 10,
+          "chunk_chars" : 9036,
+          "chunks" : 10,
+          "coverage" : 0.999862,
+          "covered_chars" : 7236,
+          "format" : "java",
+          "gaps" : 1,
+          "largest_gap_chars" : 1,
+          "largest_gap_lines" : [ 179, 179 ],
+          "overlap_chars" : 1800,
+          "overlap_ratio" : 0.199203,
+          "path" : "src/main/java/ru/a3lab/transport/process/sftp/SftpInboundPaths.java",
+          "source_chars" : 7237,
+          "source_type" : "code",
+          "source_utf16" : 7237,
+          "uncovered_chars" : 1,
+          "uncovered_other_chars" : 0,
+          "uncovered_trailing_newline_chars" : 1
+        }, {
+          "aligned_chunks" : 4,
+          "chunk_chars" : 3737,
+          "chunks" : 4,
+          "coverage" : 0.999681,
+          "covered_chars" : 3137,
+          "format" : "java",
+          "gaps" : 1,
+          "largest_gap_chars" : 1,
+          "largest_gap_lines" : [ 76, 76 ],
+          "overlap_chars" : 600,
+          "overlap_ratio" : 0.160557,
+          "path" : "src/main/java/ru/a3lab/transport/process/sftp/SftpInboundTransferService.java",
+          "source_chars" : 3138,
+          "source_type" : "code",
+          "source_utf16" : 3138,
+          "uncovered_chars" : 1,
+          "uncovered_other_chars" : 0,
+          "uncovered_trailing_newline_chars" : 1
+        } ],
+        "source_chars" : 74091,
+        "source_utf16" : 74091,
+        "uncovered_chars" : 10,
+        "uncovered_other_chars" : 0,
+        "uncovered_trailing_newline_chars" : 10
+      },
+      "diagnostics" : {
+        "alignment" : {
+          "ambiguous" : [ ],
+          "offset_inclusive" : [ ],
+          "synthetic" : 0,
+          "unaligned" : [ ],
+          "unresolved" : [ ]
+        },
+        "warnings" : [ ]
+      },
+      "duplication" : {
+        "groups" : 2,
+        "groups_detail" : [ {
+          "chars" : 968,
+          "chunk_ids" : [ "ccd07d8f341e837f", "25d4b1b72f539e1a" ],
+          "count" : 2,
+          "paths" : [ "process/SftpFileDRInbound.bpmn", "process/SftpFileFInbound.bpmn" ],
+          "text_sha256" : "5d7f8987ac0fe16d8ddf49d3f6ab5ebd145752dafc85f846f3be7a7bafc6ac00"
+        }, {
+          "chars" : 999,
+          "chunk_ids" : [ "b45ce07bd764d3d2", "7782b229052289e6" ],
+          "count" : 2,
+          "paths" : [ "process/SftpFileDRInbound.bpmn", "process/SftpFileFInbound.bpmn" ],
+          "text_sha256" : "775dd6d41b16d6c42037ecfca79e07266bcb3f0ade3eabd7fe9e7923007d56d2"
+        } ],
+        "largest_group" : 2,
+        "method" : "exact text SHA-256 across all chunk records (including synthetic)",
+        "records_in_groups" : 4
+      },
+      "histogram" : {
+        "buckets" : [ {
+          "count" : 0,
+          "hi" : 200,
+          "label" : "[0, 200)",
+          "lo" : 0
+        }, {
+          "count" : 2,
+          "hi" : 400,
+          "label" : "[200, 400)",
+          "lo" : 200
+        }, {
+          "count" : 1,
+          "hi" : 600,
+          "label" : "[400, 600)",
+          "lo" : 400
+        }, {
+          "count" : 4,
+          "hi" : 800,
+          "label" : "[600, 800)",
+          "lo" : 600
+        }, {
+          "count" : 92,
+          "hi" : 1000,
+          "label" : "[800, 1000)",
+          "lo" : 800
+        }, {
+          "count" : 0,
+          "hi" : 1200,
+          "label" : "[1000, 1200)",
+          "lo" : 1000
+        }, {
+          "count" : 0,
+          "hi" : 1600,
+          "label" : "[1200, 1600)",
+          "lo" : 1200
+        }, {
+          "count" : 0,
+          "hi" : 2000,
+          "label" : "[1600, 2000)",
+          "lo" : 1600
+        }, {
+          "count" : 0,
+          "hi" : 3000,
+          "label" : "[2000, 3000)",
+          "lo" : 2000
+        }, {
+          "count" : 0,
+          "hi" : 5000,
+          "label" : "[3000, 5000)",
+          "lo" : 3000
+        }, {
+          "count" : 0,
+          "hi" : 8000,
+          "label" : "[5000, 8000)",
+          "lo" : 5000
+        }, {
+          "count" : 0,
+          "hi" : null,
+          "label" : "[8000, +inf)",
+          "lo" : 8000
+        } ],
+        "edges" : [ 0, 200, 400, 600, 800, 1000, 1200, 1600, 2000, 3000, 5000, 8000 ],
+        "overflow" : 0,
+        "unit" : "code_points"
+      },
+      "index" : {
+        "available" : true,
+        "cross_check" : {
+          "chunk_ids" : 99,
+          "chunks_count_match" : true,
+          "dim_match" : true,
+          "dims" : [ 1024 ],
+          "extra_vectors" : [ ],
+          "extra_vectors_count" : 0,
+          "index_chunks_jsonl_records" : 99,
+          "meta_chunks" : 99,
+          "meta_dim" : 1024,
+          "missing_vectors" : [ ],
+          "missing_vectors_count" : 0,
+          "vector_ids" : 99
+        },
+        "dir" : "data/index-s2",
+        "meta" : {
+          "chunks" : 99,
+          "chunksFile" : "data/s2-chunks.jsonl",
+          "dim" : 1024,
+          "embedded" : 99,
+          "embedder" : "bge-m3",
+          "fromCache" : 0,
+          "maxTokens" : 512
+        },
+        "provided" : true,
+        "vectors" : {
+          "dims" : {
+            "1024" : 99
+          },
+          "duplicates" : [ ],
+          "non_finite" : [ ],
+          "parse_errors" : [ ],
+          "path" : "data/index-s2/vectors.jsonl",
+          "records" : 99,
+          "unique_ids" : 99
+        },
+        "vectors_source" : "vectors.jsonl",
+        "warnings" : [ ]
+      },
+      "inputs" : {
+        "chunks" : "data/s2-chunks.jsonl",
+        "chunks_sha256" : "f14952736539733922bf5686f242e9362a278291f714aaad955431ec5c2332a5"
+      },
+      "name" : "s2",
+      "semantic_context_loss" : {
+        "available" : true,
+        "below_threshold" : 0,
+        "below_threshold_ratio" : 0.0,
+        "chunks" : 99,
+        "cosine" : {
+          "count" : 99,
+          "max" : 0.9648480660672776,
+          "mean" : 0.924857,
+          "median" : 0.931714,
+          "min" : 0.8022987797625776,
+          "p95" : 0.9576232682575059
+        },
+        "examples" : [ ],
+        "files" : 10,
+        "method" : "cosine(chunk vector, centroid of all chunk vectors of the same source file); files with fewer than 2 chunks are skipped",
+        "threshold" : 0.55
+      },
+      "sizes" : {
+        "code_points" : {
+          "count" : 99,
+          "max" : 999,
+          "mean" : 928.090909,
+          "median" : 960.0,
+          "min" : 236,
+          "p95" : 995
+        },
+        "utf16" : {
+          "count" : 99,
+          "max" : 999,
+          "mean" : 928.090909,
+          "median" : 960.0,
+          "min" : 236,
+          "p95" : 995
+        },
+        "words" : {
+          "count" : 99,
+          "max" : 158,
+          "mean" : 89.838384,
+          "median" : 82.0,
+          "min" : 29,
+          "p95" : 151
+        }
+      },
+      "strict_issues" : [ ]
+    }
+  },
+  "tool" : "java:analysis.CompareCommand",
+  "version" : "1.0"
+}

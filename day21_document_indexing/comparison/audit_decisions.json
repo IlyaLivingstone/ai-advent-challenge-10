@@ -1,0 +1,184 @@
+{
+  "decisions": {
+    "s2-java_method-0001": {
+      "boundary_offset": 1580,
+      "boundary_role": "start",
+      "chunk_id": "c291caa4a7eeed37",
+      "is_false_positive": "false",
+      "kind": "java_method",
+      "manual_verdict": "true_break",
+      "notes": "chunk starts at a return statement inside getBucket() body"
+    },
+    "s2-java_method-0002": {
+      "boundary_offset": 1780,
+      "boundary_role": "end",
+      "chunk_id": "a1c04941a01aab0b",
+      "is_false_positive": "false",
+      "kind": "java_method",
+      "manual_verdict": "true_break",
+      "notes": "chunk ends in the middle of upload(Path,String) body"
+    },
+    "s2-java_method-0015": {
+      "boundary_offset": 6937,
+      "boundary_role": "start",
+      "chunk_id": "e705cd750add4040",
+      "is_false_positive": "true",
+      "kind": "java_method",
+      "manual_verdict": "false_positive",
+      "notes": "chunk starts exactly at the deleteFolder(...) declaration; the whole method is intact"
+    },
+    "s2-java_method-0026": {
+      "boundary_offset": 1584,
+      "boundary_role": "start",
+      "chunk_id": "cf3b970d5df0fa23",
+      "is_false_positive": "true",
+      "kind": "java_method",
+      "manual_verdict": "false_positive",
+      "notes": "chunk starts exactly at the upload(...) declaration of SftpClient; method body is included"
+    },
+    "s2-java_method-0048": {
+      "boundary_offset": 3063,
+      "boundary_role": "start",
+      "chunk_id": "f9e50c72960a47ae",
+      "is_false_positive": "true",
+      "kind": "java_method",
+      "manual_verdict": "false_positive",
+      "notes": "chunk starts exactly at remoteFolder(...) declaration; method is intact"
+    },
+    "s2-markdown_list-0001": {
+      "boundary_offset": 2232,
+      "boundary_role": "start",
+      "chunk_id": "e1758e7e38b72bbc",
+      "is_false_positive": "false",
+      "kind": "markdown_list",
+      "manual_verdict": "true_break",
+      "notes": "chunk starts inside the SHA-256 code span of a list item (cuts the hash token)"
+    },
+    "s2-markdown_list-0003": {
+      "boundary_offset": 2977,
+      "boundary_role": "start",
+      "chunk_id": "4b0177382f237730",
+      "is_false_positive": "false",
+      "kind": "markdown_list",
+      "manual_verdict": "true_break",
+      "notes": "chunk starts inside a word of a wrapped list item ('пустые | строки')"
+    },
+    "s2-markdown_list-0004": {
+      "boundary_offset": 4942,
+      "boundary_role": "end",
+      "chunk_id": "4a827084aa9a95b6",
+      "is_false_positive": "false",
+      "kind": "markdown_list",
+      "manual_verdict": "true_break",
+      "notes": "chunk ends exactly between two numbered list items; list is split but each item stays intact"
+    },
+    "s2-markdown_list-0005": {
+      "boundary_offset": 764,
+      "boundary_role": "start",
+      "chunk_id": "3b6f926e4fcd1216",
+      "is_false_positive": "false",
+      "kind": "markdown_list",
+      "manual_verdict": "true_break",
+      "notes": "chunk starts inside a list item after a code span"
+    },
+    "s2-markdown_table-0001": {
+      "boundary_offset": 725,
+      "boundary_role": "start",
+      "chunk_id": "73a155f23fb7466c",
+      "is_false_positive": "false",
+      "kind": "markdown_table",
+      "manual_verdict": "true_break",
+      "notes": "chunk starts at a cell boundary inside a table row; the row is split between columns"
+    },
+    "s2-markdown_table-0002": {
+      "boundary_offset": 925,
+      "boundary_role": "end",
+      "chunk_id": "650061fd643fe001",
+      "is_false_positive": "false",
+      "kind": "markdown_table",
+      "manual_verdict": "true_break",
+      "notes": "chunk ends after a complete row; table continues in the next chunk, header context is separated"
+    },
+    "s2-markdown_table-0003": {
+      "boundary_offset": 761,
+      "boundary_role": "start",
+      "chunk_id": "b4dd91f6c8cb16ce",
+      "is_false_positive": "false",
+      "kind": "markdown_table",
+      "manual_verdict": "true_break",
+      "notes": "chunk starts mid-cell between two columns of a module table row"
+    },
+    "s2-markdown_table-0004": {
+      "boundary_offset": 961,
+      "boundary_role": "end",
+      "chunk_id": "63ad39e0a4c1edd4",
+      "is_false_positive": "false",
+      "kind": "markdown_table",
+      "manual_verdict": "true_break",
+      "notes": "chunk ends after a complete row; remaining rows are in the next chunk"
+    },
+    "s2-sentence-0001": {
+      "boundary_offset": 725,
+      "boundary_role": "start",
+      "chunk_id": "73a155f23fb7466c",
+      "is_false_positive": "false",
+      "kind": "sentence",
+      "manual_verdict": "true_break",
+      "notes": "chunk starts at a cell boundary inside a Markdown table row; sentence heuristic label is imprecise, row split is real"
+    },
+    "s2-sentence-0002": {
+      "boundary_offset": 1492,
+      "boundary_role": "start",
+      "chunk_id": "5c8dcba969cd0032",
+      "is_false_positive": "false",
+      "kind": "sentence",
+      "manual_verdict": "true_break",
+      "notes": "chunk starts inside the word 'документов' right after the bold totals label"
+    },
+    "s2-sentence-0003": {
+      "boundary_offset": 1692,
+      "boundary_role": "end",
+      "chunk_id": "73a155f23fb7466c",
+      "is_false_positive": "false",
+      "kind": "sentence",
+      "manual_verdict": "true_break",
+      "notes": "chunk ends mid-sentence before a wrapped continuation line"
+    },
+    "s2-sentence-0004": {
+      "boundary_offset": 2232,
+      "boundary_role": "start",
+      "chunk_id": "e1758e7e38b72bbc",
+      "is_false_positive": "false",
+      "kind": "sentence",
+      "manual_verdict": "true_break",
+      "notes": "chunk starts inside the SHA-256 code span of a list item"
+    },
+    "s2-sentence-0005": {
+      "boundary_offset": 2977,
+      "boundary_role": "start",
+      "chunk_id": "4b0177382f237730",
+      "is_false_positive": "false",
+      "kind": "sentence",
+      "manual_verdict": "true_break",
+      "notes": "chunk starts inside a word of a wrapped list continuation ('пустые | строки')"
+    },
+    "s2-sentence-0006": {
+      "boundary_offset": 3177,
+      "boundary_role": "end",
+      "chunk_id": "e1758e7e38b72bbc",
+      "is_false_positive": "true",
+      "kind": "sentence",
+      "manual_verdict": "false_positive",
+      "notes": "chunk ends at a line break inside the layout code block; no sentence is cut, sentence heuristic misfires"
+    },
+    "s2-sentence-0055": {
+      "boundary_offset": 16140,
+      "boundary_role": "end",
+      "chunk_id": "35df1a4d0cc99651",
+      "is_false_positive": "true",
+      "kind": "sentence",
+      "manual_verdict": "false_positive",
+      "notes": "chunk ends exactly after the \"References\" heading; heading/list boundary is structurally clean, sentence heuristic misfires on a heading without punctuation"
+    }
+  }
+}

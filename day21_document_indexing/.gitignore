@@ -1,0 +1,38 @@
+# --- OS / IDE ---------------------------------------------------------------
+.DS_Store
+.idea/
+
+# --- Generated private corpus and derived artifacts (never commit) ---------
+# The corpus is built from private rc-robot sources; raw copies, extracted
+# text, chunks and indexes stay local. The Java pipeline writes corpus-java/,
+# data/ and logs/.
+/corpus/
+/corpus-java/
+/data/
+/logs/
+*.log
+
+# --- Comparison examples contain source excerpts ---------------------------
+/comparison/examples/
+/examples/
+/vectors.jsonl
+
+# --- Embedding model (~2.7 GB, supplied via EMBEDDING_MODEL_PATH) ----------
+/models/
+*.onnx
+*.onnx_data
+
+# --- Build output -----------------------------------------------------------
+/target/
+*.class
+
+# --- Project-local Maven repository (read-only shared ~/.m2 workaround) ----
+/.m2-local/
+
+# --- Secrets ----------------------------------------------------------------
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx

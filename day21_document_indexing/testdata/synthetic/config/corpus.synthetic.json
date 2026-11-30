@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "corpus": {
+    "root": "corpus",
+    "unit": "rc-robot/course-corpus",
+    "raw": "raw",
+    "git_marker": true
+  },
+  "sources": {
+    "transport": {
+      "kind": "plain-directory",
+      "repo": "synthetic-service",
+      "env": "RC_ROBOT_TRANSPORT_ROOT",
+      "default": null
+    },
+    "rc_robot_docs": {
+      "kind": "plain-directory",
+      "repo": "synthetic-rc-robot-docs",
+      "env": "RC_ROBOT_ROOT",
+      "default": null,
+      "derive": "transport_parent"
+    }
+  },
+  "page_equivalent": {
+    "chars_per_page": 1800,
+    "counting": "normalized_chars_without_page_markers",
+    "target_min": 0,
+    "target_range": [0, 100],
+    "enforce_min": false
+  },
+  "normalization": {
+    "unicode_form": "NFC",
+    "newline": "LF",
+    "strip_trailing_whitespace": true,
+    "max_blank_lines": 1
+  },
+  "exclude_patterns": [
+    "target/**",
+    "src/test/**",
+    "src/main/resources/**",
+    "files/**",
+    "**/node_modules/**",
+    ".env*",
+    "**/*.pem",
+    "**/*.key",
+    "**/*.p12"
+  ],
+  "documents": [
+    {
+      "source": "rc_robot_docs",
+      "path": "docs/MODULES-OVERVIEW.md",
+      "dest": "docs/articles/rc-robot-modules-overview.md",
+      "source_type": "article",
+      "format": "markdown",
+      "profile": "verbatim",
+      "title": "Synthetic rc-robot module overview"
+    },
+    {
+      "source": "transport",
+      "path": "docs/sample-service.md",
+      "dest": "docs/articles/sample-service.md",
+      "source_type": "article",
+      "format": "markdown",
+      "profile": "verbatim",
+      "title": "Synthetic sample service"
+    },
+    {
+      "source": "transport",
+      "path": "process/SampleFlow.bpmn",
+      "dest": "process/SampleFlow.bpmn",
+      "source_type": "code",
+      "format": "bpmn",
+      "profile": "verbatim",
+      "title": "Synthetic sample process"
+    },
+    {
+      "source": "transport",
+      "path": "src/main/java/com/example/Sample.java",
+      "dest": "src/main/java/com/example/Sample.java",
+      "source_type": "code",
+      "format": "java",
+      "profile": "verbatim",
+      "title": "Sample"
+    }
+  ],
+  "pdfs": [
+    {
+      "dest": "docs/pdf/synthetic-sample.md",
+      "raw": "pdf/synthetic-sample.pdf",
+      "source_type": "pdf",
+      "format": "pdf",
+      "file": "../pdf/synthetic-sample.pdf",
+      "title": "Synthetic two-page PDF fixture",
+      "origin_url": "https://example.invalid/synthetic-sample.pdf",
+      "license": "CC0-1.0",
+      "retrieved_at": "2026-01-01",
+      "sha256_raw": "29279a27cb886270b50ca47286891d0e51301709482538f1d327b582be828e69",
+      "bytes_raw": 1075
+    }
+  ],
+  "generated_readme": {
+    "enabled": true,
+    "dest": "README.md",
+    "source_type": "readme",
+    "title": "Synthetic corpus README"
+  },
+  "require_source_types": ["readme", "article", "pdf", "code"]
+}

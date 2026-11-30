@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "strategy": "fixed",
+  "window_chars": 1000,
+  "overlap_chars": 200,
+  "chars_unit": "unicode-code-points",
+  "newline_alignment": true,
+  "newline_alignment_fraction": 0.5,
+  "corpus": {
+    "manifest": "corpus-java/manifest.json"
+  },
+  "output": "data/s2-raw.jsonl",
+  "require_exact_slice": true,
+  "forbid_synthetic": true
+}

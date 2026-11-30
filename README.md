@@ -157,3 +157,12 @@ Spring Boot-сервис поверх Дня 18: локальные инстру
 
 - [Код и инструкция](day20_orchestration_mcp/README.md)
 - Отдельный сервис: `http://localhost:8098/`
+
+### Задание 21. Индексация документов
+
+Самодостаточный Java 21/Maven-проект: корпус из приватного `rc-robot-transport-srv` (10 документов, 73 938 символов, 41.08 стр. экв.: README, 2 статьи, PDF на 9 страниц, 4 Java-файла, 2 BPMN) собирается Java ingest без donor JAR и `SUFLER_HOME`. Две стратегии нарезки — structure-aware (Markdown H1–H3, Java AST через JDK compiler API, BPMN-сводки; 98 чанков, 7 synthetic, 91 точный срез) и fixed-size 1000 code points с overlap 200 и выравниванием по `\n` (99 чанков, покрытие 99.99%). Метаданные (`source/title/file/section/chunk_id`, offsets, synthetic-пометки), `--same-files`-валидация, два раздельных Lucene-индекса одной моделью bge-m3 (dim 1024, `maxTokens=512`, `batch=8`, `embeddingContext=path+symbol+fqn+title+section-v1`), детерминированный `vectors.jsonl` (`--strict`, SHA-256, L2) и независимый `verify-index` (38 проверок: stored-поля, документы, кэш, векторы Lucene, matchAll/BM25/kNN) выполнены на Java. `run.sh` вызывает только `mvn test` и `mvn exec:java`; модель передаётся через `EMBEDDING_MODEL_PATH`. Детерминированный отчёт сравнивает размеры, покрытие/overlap, разрывы предложений/Java-методов/таблиц/списков и context-loss; ручной аудит — 20 из 132 границ (15 истинных, 5 ложных). 143 JUnit-теста без модели / 149 с моделью; устаревший Python-слой удалён, synthetic fixtures сохранены. Видеодемонстрация — `demo21.mov` (3 мин 04 с), сценарий — `VIDEO_SCRIPT.md`.
+
+- [Код и инструкция](day21_document_indexing/README.md)
+- [Отчёт сравнения](day21_document_indexing/comparison/report.md)
+- [Видеодемонстрация](day21_document_indexing/demo21.mov)
+- [Сценарий записи](day21_document_indexing/VIDEO_SCRIPT.md)

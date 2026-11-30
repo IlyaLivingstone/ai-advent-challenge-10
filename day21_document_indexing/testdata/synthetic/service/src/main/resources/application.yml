@@ -1,0 +1,10 @@
+# Synthetic service configuration (fixture, no real values).
+spring:
+  application:
+    name: synthetic-sample-service
+server:
+  port: 8080
+transport:
+  endpoint:
+    host: example.invalid
+    port: 22
