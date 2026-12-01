@@ -166,3 +166,14 @@ Spring Boot-сервис поверх Дня 18: локальные инстру
 - [Отчёт сравнения](day21_document_indexing/comparison/report.md)
 - [Видеодемонстрация](day21_document_indexing/demo21.mov)
 - [Сценарий записи](day21_document_indexing/VIDEO_SCRIPT.md)
+
+### Задание 22. Первый RAG-запрос
+
+Самодостаточный Java 21/Maven-проект поверх готовых индексов Дня 21: для 10 контрольных вопросов выполняется гибридный retrieval (BM25 + kNN bge-m3 + RRF, S1, top-k=5), затем одна и та же модель (`deepseek-chat`; провайдер фактически вернул `deepseek-flash`) отвечает дважды — с контекстом (`rag`) и без него (`no-rag`), temperature=0, max_tokens=1024, context=6000 символов. Ответы размечены по `required_facts`; ошибки взаимоисключающие (`none` > `retrieval_miss` > `generation_miss` > `correct`), LLM-as-judge не используется как вердикт. Фактический прогон 2026-12-01: hit@1/3/5 = 6/8/9 из 10, coverage@1/3/5 = **4/8/9**, MRR 0.725, ручное попадание в top-5 10/10 с `gold_gap=q06`. RAG: **factual_correct 6**, 4 partial, 0 incorrect, 0 none; strict `correct_category` 5, retrieval_miss 1 (q06: required-чанк rank 6 при диагностическом top-k=6, но evidence есть в соседнем top-5 rank4), generation_miss 4 (q07 — неполнота фактов f2; q08–q10 — неполнота фактов), citations_valid **10/10** после исправления parser. Флаг `correct_without_required_gold_in_prompt=2` (q04, q06): required gold не попал в prompt (q04 — лимит context, q06 — rank 6), но ответы поддержаны альтернативным контекстом (q04 rank2, q06 top-5 rank4); prompt_evidence@5=8/10. no-RAG: 0 factual_correct, 1 partial, 9 отказов. delta factual_correct +6 (rag_only 6, no_rag_only 0), delta strict +5. q07 S1 gold исправлен: required `d061ec4d851d012b` + `4c904a1ec4c957a8` (ranks 1 и 3), исходный required сохранён, `required_facts` не менялись; поэтому coverage@1 снизился с 5/10 до 4/10, а hit@5/MRR не подгонялись. В prompt q04/q05/q06/q07 вошло 2/2/3/3 блока из 5 из-за лимита 6000 символов — ограничение бюджета, отражённое в отчёте. `run.sh --offline` (synthetic fixture hash-256 + fake LLM, 3×2) не требует модели/сети/ключа; `--live` читает `DEEPSEEK_API_KEY` только из env и использует `--resume`, чтобы не оплачивать сохранённые ответы повторно. 131 JUnit-тест без модели (1 ONNX skip); с `EMBEDDING_MODEL_PATH` — те же 131, 0 skip; raw prompts/answers, индексы и модель остаются git-ignored. Видеодемонстрация — `demo22.mp4` (3 мин 13 с), сценарий — `VIDEO_SCRIPT.md`.
+
+- [Код и инструкция](day22_rag_query/README.md)
+- [Агрегированный отчёт](day22_rag_query/reports/summary.md)
+- [Машинные результаты](day22_rag_query/reports/results.json)
+- [Ручная проверка ответов](day22_rag_query/reports/manual_review.md)
+- [Видеодемонстрация](day22_rag_query/demo22.mp4)
+- [Сценарий записи](day22_rag_query/VIDEO_SCRIPT.md)

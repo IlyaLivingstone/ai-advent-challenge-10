@@ -145,8 +145,8 @@ n=10, поэтому это абсолютные числа, а не стати�
 - **Ответы провайдера фактически пришли от `deepseek-flash`** при
   параметре `deepseek-chat`; фактические имена моделей записаны в
   `reports/results.json` (`response_models`).
-- **Видео не записано.** Сценарий записи — [VIDEO_SCRIPT.md](VIDEO_SCRIPT.md);
-  выдуманной ссылки на видео нет.
+- **Видеодемонстрация:** [demo22.mp4](demo22.mp4) (3 мин 13 с); сценарий —
+  [VIDEO_SCRIPT.md](VIDEO_SCRIPT.md).
 - **Ручной rubric субъективен.** Вердикты поставлены по локальным исходникам
   и `required_facts`; LLM-as-judge не использовался как вердикт. Полные
   rationale — [reports/manual_review.md](reports/manual_review.md).
