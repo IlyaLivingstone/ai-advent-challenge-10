@@ -1,0 +1,56 @@
+# --- OS / IDE ---------------------------------------------------------------
+.DS_Store
+.idea/
+
+# --- Runtime inputs: Day 21 indexes copied or linked locally ----------------
+# The indexes are git-ignored in day21_document_indexing. Day 22 receives a
+# ready index via --index / RAG_INDEX_DIR; the default local copy is ignored.
+/data/
+/data/index-s1/
+/data/index-s2/
+/index/
+/indices/
+
+# --- Embedding model (~2.7 GB, supplied via EMBEDDING_MODEL_PATH) ----------
+/models/
+*.onnx
+*.onnx_data
+
+# --- Raw experiment evidence: prompts, answers, retrieved private text -----
+/reports/raw/
+/reports/**/raw/
+/reports/*.raw.jsonl
+/reports/*.raw.json
+/reports/examples/
+# review.md = те же карточки, что в stdout, но с полными ответами → локально
+/reports/review.md
+/reports/**/review.md
+/logs/
+*.log
+
+# --- Local questions/rubric overrides that may quote private sources -------
+/questions.local.json
+/questions.*.local.json
+/rubric.local.json
+/rubric.*.local.*
+/testdata/private/
+/secrets/
+*.local.json
+
+# --- Build output -----------------------------------------------------------
+/target/
+*.class
+
+# --- Project-local Maven repository (only if -Dmaven.repo.local=.m2-local) --
+/.m2-local/
+
+# --- Secrets ----------------------------------------------------------------
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# --- Local demo recording: 217 MB, GitHub rejects files >100 MB ------------
+/demo22.mov

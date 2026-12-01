@@ -1,0 +1,6 @@
+{"question_id":"s01","mode":"rag","answer":"Fixture corpus хранит raw evidence 14 дней; агрегированные отчёты не содержат исходного текста [1].","citations":[1],"finish_reason":"stop"}
+{"question_id":"s01","mode":"no-rag","answer":"Не знаю.","citations":[],"finish_reason":"stop"}
+{"question_id":"s02","mode":"rag","answer":"Retrieval возвращает top-3 чанка [1].","citations":[1],"finish_reason":"stop"}
+{"question_id":"s02","mode":"no-rag","answer":"Не знаю.","citations":[],"finish_reason":"stop"}
+{"question_id":"s03","mode":"rag","answer":"","citations":[],"finish_reason":"length"}
+{"question_id":"s03","mode":"no-rag","answer":"Не знаю.","citations":[],"finish_reason":"stop"}

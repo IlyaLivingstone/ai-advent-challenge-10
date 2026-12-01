@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "id": "day22-rag-query-synthetic-gold-set-v1",
+  "synthetic": true,
+  "corpus": {
+    "name": "synthetic-fixture",
+    "chunk_path_base": "testdata/synthetic",
+    "manifest_sha256": null,
+    "manifest_documents": 2,
+    "note": "Полностью синтетический набор для offline CI. Не содержит приватного текста и не используется в приёмочном эксперименте."
+  },
+  "default_index": "fixture",
+  "indexes": {
+    "fixture": {
+      "strategy": "structured",
+      "chunks": 6,
+      "embedder": "hash-256",
+      "dim": 256
+    }
+  },
+  "questions": [
+    {
+      "id": "s01",
+      "type": "synthetic_fact",
+      "difficulty": "easy",
+      "question": "Сколько дней fixture corpus хранит raw evidence и что содержат агрегированные отчёты?",
+      "expected_answer": "Raw evidence хранится 14 дней; агрегированные отчёты не содержат исходного текста.",
+      "required_facts": [
+        "Raw evidence хранится 14 дней",
+        "Агрегированные отчёты не содержат исходного текста"
+      ],
+      "answer_documents": [
+        "docs/fixture-guide.md"
+      ],
+      "locator": {
+        "path": "docs/fixture-guide.md",
+        "start_line": 5,
+        "end_line": 7
+      },
+      "gold": {
+        "fixture": {
+          "chunk_ids": [
+            "0000000000000002"
+          ],
+          "required_chunk_ids": [
+            "0000000000000002"
+          ]
+        }
+      },
+      "source_check": "Синтетический факт из testdata/synthetic/chunks.jsonl."
+    },
+    {
+      "id": "s02",
+      "type": "synthetic_fact",
+      "difficulty": "easy",
+      "question": "Сколько чанков возвращает retrieval и как генератор должен ссылаться на источники?",
+      "expected_answer": "Retrieval возвращает top-5 чанков; генератор получает нумерованные источники и обязан ссылаться на них как [n].",
+      "required_facts": [
+        "Retrieval возвращает top-5 чанков",
+        "Ссылки на источники оформляются как [n]"
+      ],
+      "answer_documents": [
+        "docs/fixture-pipeline.md"
+      ],
+      "locator": {
+        "path": "docs/fixture-pipeline.md",
+        "start_line": 1,
+        "end_line": 3
+      },
+      "gold": {
+        "fixture": {
+          "chunk_ids": [
+            "0000000000000004"
+          ],
+          "required_chunk_ids": [
+            "0000000000000004"
+          ]
+        }
+      },
+      "source_check": "Синтетический факт из testdata/synthetic/chunks.jsonl."
+    },
+    {
+      "id": "s03",
+      "type": "synthetic_fact",
+      "difficulty": "easy",
+      "question": "Как классифицируется вопрос, если нужный чанк отсутствует в top-k, и чем это отличается от generation_miss?",
+      "expected_answer": "Если нужного чанка нет в top-k — это retrieval_miss; generation_miss — когда evidence есть, но ответ неверный.",
+      "required_facts": [
+        "Нужного чанка нет в top-k — retrieval_miss",
+        "Evidence есть, но ответ неверный — generation_miss"
+      ],
+      "answer_documents": [
+        "docs/fixture-pipeline.md"
+      ],
+      "locator": {
+        "path": "docs/fixture-pipeline.md",
+        "start_line": 5,
+        "end_line": 7
+      },
+      "gold": {
+        "fixture": {
+          "chunk_ids": [
+            "0000000000000005"
+          ],
+          "required_chunk_ids": [
+            "0000000000000005"
+          ]
+        }
+      },
+      "source_check": "Синтетический факт из testdata/synthetic/chunks.jsonl."
+    }
+  ]
+}

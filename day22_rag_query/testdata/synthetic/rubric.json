@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "dataset": "synthetic",
+  "note": "Ожидаемые вердикты для offline end-to-end. Это не приёмочный результат: fixture полностью синтетический.",
+  "retrieval": {
+    "index": "fixture",
+    "top_k": 5,
+    "questions": {
+      "s01": {
+        "hit_at_5": true,
+        "coverage_at_5": true,
+        "required_chunk_ids": [
+          "0000000000000002"
+        ]
+      },
+      "s02": {
+        "hit_at_5": true,
+        "coverage_at_5": true,
+        "required_chunk_ids": [
+          "0000000000000004"
+        ]
+      },
+      "s03": {
+        "hit_at_5": true,
+        "coverage_at_5": true,
+        "required_chunk_ids": [
+          "0000000000000005"
+        ]
+      }
+    }
+  },
+  "answers": [
+    {
+      "question_id": "s01",
+      "mode": "rag",
+      "correctness": "correct",
+      "error_category": "correct",
+      "citations_valid": true,
+      "facts_hit": [
+        "Raw evidence хранится 14 дней",
+        "Агрегированные отчёты не содержат исходного текста"
+      ]
+    },
+    {
+      "question_id": "s01",
+      "mode": "no-rag",
+      "correctness": "none",
+      "error_category": "none",
+      "citations_valid": true,
+      "facts_hit": []
+    },
+    {
+      "question_id": "s02",
+      "mode": "rag",
+      "correctness": "incorrect",
+      "error_category": "generation_miss",
+      "citations_valid": true,
+      "facts_hit": []
+    },
+    {
+      "question_id": "s02",
+      "mode": "no-rag",
+      "correctness": "none",
+      "error_category": "none",
+      "citations_valid": true,
+      "facts_hit": []
+    },
+    {
+      "question_id": "s03",
+      "mode": "rag",
+      "correctness": "none",
+      "error_category": "none",
+      "citations_valid": true,
+      "facts_hit": []
+    },
+    {
+      "question_id": "s03",
+      "mode": "no-rag",
+      "correctness": "none",
+      "error_category": "none",
+      "citations_valid": true,
+      "facts_hit": []
+    }
+  ],
+  "expected_summary": {
+    "questions": 3,
+    "retrieval_hit_at_5": "3/3",
+    "retrieval_coverage_at_5": "3/3",
+    "rag_correct": "1/3",
+    "rag_retrieval_miss": "0/3",
+    "rag_generation_miss": "1/3",
+    "rag_none": "1/3",
+    "no_rag_correct": "0/3",
+    "no_rag_none": "3/3",
+    "citations_valid": "2/2 answers with citations"
+  }
+}

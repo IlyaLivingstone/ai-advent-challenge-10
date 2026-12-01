@@ -1,0 +1,319 @@
+{
+  "schema_version": 1,
+  "dataset": "live",
+  "experiment_id": "2026-12-01-live-s1-k5",
+  "index": "s1",
+  "top_k": 5,
+  "model": "deepseek-chat",
+  "temperature": 0.0,
+  "retrieval": {
+    "note": "Ручная содержательная проверка top-5 по локальным исходникам; rationale без цитат.",
+    "questions": {
+      "q01": {
+        "manual_hit": "yes",
+        "rationale": "Нужный раздел README найден на rank 1."
+      },
+      "q02": {
+        "manual_hit": "yes",
+        "rationale": "Описание модуля найдено на rank 1."
+      },
+      "q03": {
+        "manual_hit": "yes",
+        "rationale": "Сводная таблица найдена на rank 2."
+      },
+      "q04": {
+        "manual_hit": "yes",
+        "rationale": "Required rank4 не вошёл в prompt (лимит), но факты дублируются в rank2."
+      },
+      "q05": {
+        "manual_hit": "yes",
+        "rationale": "Таблица результатов найдена на rank 2."
+      },
+      "q06": {
+        "manual_hit": "yes",
+        "rationale": "Required rank6 вне top5/prompt; те же ограничения есть в top5 rank4."
+      },
+      "q07": {
+        "manual_hit": "yes",
+        "rationale": "Метод rank1 и константы rank3; оба required в prompt."
+      },
+      "q08": {
+        "manual_hit": "yes",
+        "rationale": "Обе перегрузки upload найдены на rank 1–2."
+      },
+      "q09": {
+        "manual_hit": "yes",
+        "rationale": "Сводка процесса найдена на rank 1."
+      },
+      "q10": {
+        "manual_hit": "yes",
+        "rationale": "Раздел правила найден на rank 1."
+      }
+    }
+  },
+  "answers": [
+    {
+      "question_id": "q01",
+      "mode": "rag",
+      "facts_hit": [
+        "q01.f1",
+        "q01.f2",
+        "q01.f3"
+      ],
+      "correctness": "correct",
+      "error_category": "correct",
+      "citations_valid": true,
+      "unsupported_by_context": false,
+      "rationale": "Формула, минимум 30 и диапазон 35–45 названы верно; ссылка валидна.",
+      "correct_without_required_gold_in_prompt": false
+    },
+    {
+      "question_id": "q01",
+      "mode": "no-rag",
+      "facts_hit": [],
+      "correctness": "none",
+      "error_category": "none",
+      "citations_valid": true,
+      "unsupported_by_context": false,
+      "rationale": "Отказ: модель не знает внутреннюю методику, фактов нет.",
+      "correct_without_required_gold_in_prompt": false
+    },
+    {
+      "question_id": "q02",
+      "mode": "rag",
+      "facts_hit": [
+        "q02.f1",
+        "q02.f2",
+        "q02.f3"
+      ],
+      "correctness": "correct",
+      "error_category": "correct",
+      "citations_valid": true,
+      "unsupported_by_context": false,
+      "rationale": "Модуль и оба Kafka-топика названы верно.",
+      "correct_without_required_gold_in_prompt": false
+    },
+    {
+      "question_id": "q02",
+      "mode": "no-rag",
+      "facts_hit": [],
+      "correctness": "none",
+      "error_category": "none",
+      "citations_valid": true,
+      "unsupported_by_context": false,
+      "rationale": "Отказ без фактов.",
+      "correct_without_required_gold_in_prompt": false
+    },
+    {
+      "question_id": "q03",
+      "mode": "rag",
+      "facts_hit": [
+        "q03.f1",
+        "q03.f2"
+      ],
+      "correctness": "correct",
+      "error_category": "correct",
+      "citations_valid": true,
+      "unsupported_by_context": false,
+      "rationale": "Оба HTTP- и management-порта совпадают с таблицей.",
+      "correct_without_required_gold_in_prompt": false
+    },
+    {
+      "question_id": "q03",
+      "mode": "no-rag",
+      "facts_hit": [],
+      "correctness": "none",
+      "error_category": "none",
+      "citations_valid": true,
+      "unsupported_by_context": false,
+      "rationale": "Отказ без фактов.",
+      "correct_without_required_gold_in_prompt": false
+    },
+    {
+      "question_id": "q04",
+      "mode": "rag",
+      "facts_hit": [
+        "q04.f1",
+        "q04.f2",
+        "q04.f3"
+      ],
+      "correctness": "correct",
+      "error_category": "correct",
+      "citations_valid": true,
+      "unsupported_by_context": false,
+      "rationale": "Факты верны; required rank4 не вошёл в prompt (лимит), но те же факты дублируются в rank2; ответ поддержан.",
+      "correct_without_required_gold_in_prompt": true
+    },
+    {
+      "question_id": "q04",
+      "mode": "no-rag",
+      "facts_hit": [],
+      "correctness": "none",
+      "error_category": "none",
+      "citations_valid": true,
+      "unsupported_by_context": false,
+      "rationale": "Отказ без фактов.",
+      "correct_without_required_gold_in_prompt": false
+    },
+    {
+      "question_id": "q05",
+      "mode": "rag",
+      "facts_hit": [
+        "q05.f1",
+        "q05.f2",
+        "q05.f3",
+        "q05.f4"
+      ],
+      "correctness": "correct",
+      "error_category": "correct",
+      "citations_valid": true,
+      "unsupported_by_context": false,
+      "rationale": "Все три значения и вывод про k=1 верны.",
+      "correct_without_required_gold_in_prompt": false
+    },
+    {
+      "question_id": "q05",
+      "mode": "no-rag",
+      "facts_hit": [],
+      "correctness": "none",
+      "error_category": "none",
+      "citations_valid": true,
+      "unsupported_by_context": false,
+      "rationale": "Отказ без фактов.",
+      "correct_without_required_gold_in_prompt": false
+    },
+    {
+      "question_id": "q06",
+      "mode": "rag",
+      "facts_hit": [
+        "q06.f1",
+        "q06.f2",
+        "q06.f3",
+        "q06.f4"
+      ],
+      "correctness": "correct",
+      "error_category": "retrieval_miss",
+      "citations_valid": true,
+      "unsupported_by_context": false,
+      "rationale": "Факты верны; required rank6 вне top5/prompt, но те же ограничения есть в top5 rank4; strict retrieval_miss.",
+      "correct_without_required_gold_in_prompt": true
+    },
+    {
+      "question_id": "q06",
+      "mode": "no-rag",
+      "facts_hit": [
+        "q06.f1",
+        "q06.f2",
+        "q06.f3"
+      ],
+      "correctness": "partial",
+      "error_category": "generation_miss",
+      "citations_valid": true,
+      "unsupported_by_context": false,
+      "rationale": "Домены, chunking и метрика верны; про выборочный индекс не сказано.",
+      "correct_without_required_gold_in_prompt": false
+    },
+    {
+      "question_id": "q07",
+      "mode": "rag",
+      "facts_hit": [
+        "q07.f1",
+        "q07.f3",
+        "q07.f4"
+      ],
+      "correctness": "partial",
+      "error_category": "generation_miss",
+      "citations_valid": true,
+      "unsupported_by_context": false,
+      "rationale": "f2 не засчитан: не названы RC/A3 и yyyyMMdd; citations после parser [1,3] валидны.",
+      "correct_without_required_gold_in_prompt": false
+    },
+    {
+      "question_id": "q07",
+      "mode": "no-rag",
+      "facts_hit": [],
+      "correctness": "none",
+      "error_category": "none",
+      "citations_valid": true,
+      "unsupported_by_context": false,
+      "rationale": "Отказ без фактов.",
+      "correct_without_required_gold_in_prompt": false
+    },
+    {
+      "question_id": "q08",
+      "mode": "rag",
+      "facts_hit": [
+        "q08.f1",
+        "q08.f2"
+      ],
+      "correctness": "partial",
+      "error_category": "generation_miss",
+      "citations_valid": true,
+      "unsupported_by_context": false,
+      "rationale": "Обе перегрузки и readAllBytes/fromInputStream верны; S3Exception не названа.",
+      "correct_without_required_gold_in_prompt": false
+    },
+    {
+      "question_id": "q08",
+      "mode": "no-rag",
+      "facts_hit": [],
+      "correctness": "none",
+      "error_category": "none",
+      "citations_valid": true,
+      "unsupported_by_context": false,
+      "rationale": "Модель отказалась от конкретики класса; фактов нет.",
+      "correct_without_required_gold_in_prompt": false
+    },
+    {
+      "question_id": "q09",
+      "mode": "rag",
+      "facts_hit": [
+        "q09.f1"
+      ],
+      "correctness": "partial",
+      "error_category": "generation_miss",
+      "citations_valid": true,
+      "unsupported_by_context": false,
+      "rationale": "Путь и условия верны, delegate-имена sftpInbound*Process не названы.",
+      "correct_without_required_gold_in_prompt": false
+    },
+    {
+      "question_id": "q09",
+      "mode": "no-rag",
+      "facts_hit": [],
+      "correctness": "none",
+      "error_category": "none",
+      "citations_valid": true,
+      "unsupported_by_context": false,
+      "rationale": "Отказ без фактов.",
+      "correct_without_required_gold_in_prompt": false
+    },
+    {
+      "question_id": "q10",
+      "mode": "rag",
+      "facts_hit": [
+        "q10.f1",
+        "q10.f2",
+        "q10.f3",
+        "q10.f5"
+      ],
+      "correctness": "partial",
+      "error_category": "generation_miss",
+      "citations_valid": true,
+      "unsupported_by_context": false,
+      "rationale": "Маска, S3, Kafka и out-of-scope верны; журнал transport.transport_journal не назван.",
+      "correct_without_required_gold_in_prompt": false
+    },
+    {
+      "question_id": "q10",
+      "mode": "no-rag",
+      "facts_hit": [],
+      "correctness": "none",
+      "error_category": "none",
+      "citations_valid": true,
+      "unsupported_by_context": false,
+      "rationale": "Отказ без фактов.",
+      "correct_without_required_gold_in_prompt": false
+    }
+  ]
+}
