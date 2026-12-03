@@ -61,6 +61,13 @@ export EMBEDDING_MODEL_PATH="$HOME/project/sufler-rc-robot/models/bge-m3"
 PORT=3084 ./scripts/dev.sh
 ```
 
+LLM credentials — стандартная настройка DSH-провайдера, а не часть проекта.
+Ключ настраивается в DSH для изолированного профиля и не коммитится в Git.
+Он нужен для ручного LLM-чата и V4 query rewrite; для retrieval-only матрицы
+V1–V3 не требуется. Если deployment передаёт ключ через окружение, DSH может
+прочитать стандартный `DEEPSEEK_API_KEY`, но проект его не требует и не хранит.
+Для V4 дополнительно нужен `RERANK_ALLOW_LIVE_LLM=1`.
+
 `dev.sh` поднимает отдельный Web GUI на `http://127.0.0.1:3084` со своим
 `DSH_HOME=.dsh-home`, чтобы не конфликтовать с основным DSH `:3080`.
 
@@ -115,6 +122,7 @@ matrix summary, `reports/` или Git.
 | `RERANK_INDEX_DIR_S1` | `<project>/data/index-s1` |
 | `RERANK_INDEX_DIR_S2` | `<project>/data/index-s2` |
 | `EMBEDDING_MODEL_PATH` | обязателен для vector/hybrid |
+| LLM credentials | стандартная настройка DSH-провайдера; вне проекта и Git |
 | `RERANK_ALLOW_LIVE_LLM` | `0`; `1` разрешает live query rewrite |
 | `RERANK_REWRITE_PROVIDER` | `deepseek-official` |
 | `RERANK_REWRITE_MODEL` | `deepseek-flash` |
