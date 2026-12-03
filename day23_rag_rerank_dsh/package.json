@@ -1,0 +1,10 @@
+{
+  "name": "day23-rag-rerank-dsh",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test packages/*/test/*.test.js",
+    "check": "node --check packages/dsh-rerank-lab/src/client.js && node --check packages/dsh-rerank-lab/src/index.js && node --check packages/dsh-rerank-lab/src/api.js && node --check packages/dsh-rerank-lab/src/service.js && node --check packages/dsh-rerank-lab/src/state.js && node --check packages/dsh-rerank-lab/src/session.js && node --check packages/dsh-rerank-lab/src/questions.js && node --check packages/dsh-rerank-lab/src/indexes.js && node --check packages/dsh-rerank-lab/src/aggregate.js && node --check packages/dsh-rerank-lab/src/rewrite.js && node --check packages/dsh-rerank-lab/src/retrieval.js && node --check packages/dsh-rerank-lab/src/run.js && node --check packages/dsh-rerank-lab/src/errors.js && node --check packages/dsh-rerank-chat/src/index.js"
+  }
+}

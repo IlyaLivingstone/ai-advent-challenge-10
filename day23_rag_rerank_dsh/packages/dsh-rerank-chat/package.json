@@ -1,0 +1,19 @@
+{
+  "name": "@ilyalivingstone/dsh-rerank-chat",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Scoped DSH chat tool that applies the current Rerank Lab panel settings",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "dsh": ">=0.2.1-rc.3 <0.3.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.0.5"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "id": "day23-test-fixture",
+  "corpus": {
+    "name": "test-corpus",
+    "note": "offline fixture; no corpus text"
+  },
+  "default_index": "s1",
+  "indexes": {
+    "s1": { "strategy": "structured", "chunks": 2, "embedder": "hash-256", "dim": 8 },
+    "s2": { "strategy": "fixed", "chunks": 2, "embedder": "hash-256", "dim": 8 }
+  },
+  "questions": [
+    {
+      "id": "q01",
+      "type": "readme_fact",
+      "difficulty": "easy",
+      "question": "СЕКРЕТНЫЙ_ТЕКСТ_ВОПРОСА q01?",
+      "expected_answer": "СЕКРЕТНЫЙ_ОТВЕТ_01",
+      "required_facts": ["факт q01"],
+      "answer_documents": ["README.md"],
+      "locator": { "path": "README.md", "start_line": 1, "end_line": 2 },
+      "gold": {
+        "s1": {
+          "chunk_ids": ["aaaaaaaaaaaaaaaa"],
+          "required_chunk_ids": ["aaaaaaaaaaaaaaaa"]
+        },
+        "s2": {
+          "chunk_ids": ["bbbbbbbbbbbbbbbb", "cccccccccccccccc"],
+          "required_chunk_ids": ["bbbbbbbbbbbbbbbb"]
+        }
+      }
+    },
+    {
+      "id": "q02",
+      "type": "code_fact",
+      "difficulty": "medium",
+      "question": "СЕКРЕТНЫЙ_ТЕКСТ_ВОПРОСА q02?",
+      "expected_answer": "СЕКРЕТНЫЙ_ОТВЕТ_02",
+      "required_facts": ["факт q02"],
+      "answer_documents": ["Source.java"],
+      "locator": { "path": "Source.java", "start_line": 3, "end_line": 4 },
+      "gold": {
+        "s1": {
+          "chunk_ids": ["dddddddddddddddd"],
+          "required_chunk_ids": ["dddddddddddddddd"]
+        },
+        "s2": {
+          "chunk_ids": ["eeeeeeeeeeeeeeee", "ffffffffffffffff"],
+          "required_chunk_ids": ["eeeeeeeeeeeeeeee", "ffffffffffffffff"]
+        }
+      }
+    }
+  ]
+}

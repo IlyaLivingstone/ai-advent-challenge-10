@@ -1,0 +1,448 @@
+{
+  "schema_version": 1,
+  "id": "day22-rag-query-gold-set-v1",
+  "corpus": {
+    "name": "rc-robot-day21",
+    "chunk_path_base": "rc-robot/course-corpus",
+    "manifest_sha256": "c950b38ececd46b23d440eee301681193a3ab4dca942b174efb702883bbe4e5b",
+    "manifest_documents": 10,
+    "note": "answer_documents и locator.path заданы относительно корня корпуса, как поле path в chunks.jsonl дня 21. Приватный текст корпуса в этот файл не входит."
+  },
+  "default_index": "s1",
+  "indexes": {
+    "s1": {
+      "strategy": "structured",
+      "chunks": 98,
+      "embedder": "bge-m3",
+      "dim": 1024
+    },
+    "s2": {
+      "strategy": "fixed",
+      "chunks": 99,
+      "embedder": "bge-m3",
+      "dim": 1024
+    }
+  },
+  "questions": [
+    {
+      "id": "q01",
+      "type": "readme_fact",
+      "difficulty": "easy",
+      "question": "Какая формула page-equivalent и какие обязательный минимум и целевой диапазон установлены для корпуса?",
+      "expected_answer": "pages_equivalent = chars / 1800, где chars — длина нормализованного текста без строк-маркеров страниц; обязательный минимум — 30 стр. экв., целевой диапазон — 35–45 стр. экв.",
+      "required_facts": [
+        "Формула: pages_equivalent = chars / 1800",
+        "Обязательный минимум: 30 страниц-эквивалентов",
+        "Целевой диапазон: 35–45 страниц-эквивалентов"
+      ],
+      "answer_documents": [
+        "README.md"
+      ],
+      "locator": {
+        "path": "README.md",
+        "start_line": 25,
+        "end_line": 29
+      },
+      "gold": {
+        "s1": {
+          "chunk_ids": [
+            "4fca291c14204662"
+          ],
+          "required_chunk_ids": [
+            "4fca291c14204662"
+          ]
+        },
+        "s2": {
+          "chunk_ids": [
+            "73a155f23fb7466c",
+            "5c8dcba969cd0032"
+          ],
+          "required_chunk_ids": [
+            "5c8dcba969cd0032"
+          ]
+        }
+      },
+      "source_check": "Сверено с README корпуса, раздел «Формула page-equivalent»."
+    },
+    {
+      "id": "q02",
+      "type": "article_fact",
+      "difficulty": "medium",
+      "question": "Какой модуль отвечает за этап 4 (сценарии → JE) и какие Kafka-топики он потребляет и публикует?",
+      "expected_answer": "rc-robot-scenario-srv: этап 4, применяет активные сценарии SQL-агрегацией и формирует реестр проводок JE; вход — registry.ready.for.scenario, выход — registry.ready.for.output.control.",
+      "required_facts": [
+        "Модуль rc-robot-scenario-srv, этап 4",
+        "Входной топик registry.ready.for.scenario",
+        "Выходной топик registry.ready.for.output.control"
+      ],
+      "answer_documents": [
+        "docs/articles/rc-robot-modules-overview.md"
+      ],
+      "locator": {
+        "path": "docs/articles/rc-robot-modules-overview.md",
+        "start_line": 36,
+        "end_line": 37
+      },
+      "gold": {
+        "s1": {
+          "chunk_ids": [
+            "79ec336dcf585c9e"
+          ],
+          "required_chunk_ids": [
+            "79ec336dcf585c9e"
+          ]
+        },
+        "s2": {
+          "chunk_ids": [
+            "8e02700cd3ba4cea"
+          ],
+          "required_chunk_ids": [
+            "8e02700cd3ba4cea"
+          ]
+        }
+      },
+      "source_check": "Сверено с описанием модуля rc-robot-scenario-srv в обзоре модулей."
+    },
+    {
+      "id": "q03",
+      "type": "article_table_multi",
+      "difficulty": "easy",
+      "question": "Какие HTTP-порт и management-порт указаны в сводной таблице для rc-robot-core-srv и rc-robot-output-control-srv?",
+      "expected_answer": "rc-robot-core-srv — HTTP 8081, management 8088; rc-robot-output-control-srv — HTTP 8083, management 8090.",
+      "required_facts": [
+        "rc-robot-core-srv: HTTP 8081, management 8088",
+        "rc-robot-output-control-srv: HTTP 8083, management 8090"
+      ],
+      "answer_documents": [
+        "docs/articles/rc-robot-modules-overview.md"
+      ],
+      "locator": {
+        "path": "docs/articles/rc-robot-modules-overview.md",
+        "start_line": 5,
+        "end_line": 20
+      },
+      "gold": {
+        "s1": {
+          "chunk_ids": [
+            "10c650e9eb39dac2"
+          ],
+          "required_chunk_ids": [
+            "10c650e9eb39dac2"
+          ]
+        },
+        "s2": {
+          "chunk_ids": [
+            "63ad39e0a4c1edd4",
+            "b4dd91f6c8cb16ce"
+          ],
+          "required_chunk_ids": [
+            "63ad39e0a4c1edd4"
+          ]
+        }
+      },
+      "source_check": "Сверено со сводной таблицей модулей (столбцы HTTP-порт и management-порт)."
+    },
+    {
+      "id": "q04",
+      "type": "pdf_method_multi",
+      "difficulty": "medium",
+      "question": "Какая модель эмбеддингов, какой индекс и какая метрика использованы в controlled study?",
+      "expected_answer": "Эмбеддинги — Sentence-Transformers all-MiniLM-L6-v2, float32 с L2-нормализацией; индекс — FAISS IndexFlatIP (inner product = cosine); метрика — Answer-in-Context@k (Grounded@k) для k ∈ {1, 2, 4}: доля запросов, где нормализованный gold answer встречается подстрокой в контексте top-k.",
+      "required_facts": [
+        "Модель эмбеддингов: all-MiniLM-L6-v2",
+        "Индекс: FAISS IndexFlatIP по L2-нормализованным векторам (cosine)",
+        "Метрика: Answer-in-Context@k (Grounded@k) для k ∈ {1, 2, 4}"
+      ],
+      "answer_documents": [
+        "docs/pdf/rag-chunk-size-controlled-study.md"
+      ],
+      "locator": {
+        "path": "docs/pdf/rag-chunk-size-controlled-study.md",
+        "start_line": 140,
+        "end_line": 171
+      },
+      "gold": {
+        "s1": {
+          "chunk_ids": [
+            "1517e69033b75d0c"
+          ],
+          "required_chunk_ids": [
+            "1517e69033b75d0c"
+          ]
+        },
+        "s2": {
+          "chunk_ids": [
+            "9f83eaa39ecc767d",
+            "263e2f8b92117bfb"
+          ],
+          "required_chunk_ids": [
+            "9f83eaa39ecc767d",
+            "263e2f8b92117bfb"
+          ]
+        }
+      },
+      "source_check": "Сверено с разделами 3.3–3.5 PDF (embeddings/indexing, retrieval setup, metric)."
+    },
+    {
+      "id": "q05",
+      "type": "pdf_results_multi",
+      "difficulty": "medium",
+      "question": "Какие значения Grounded@1, Grounded@2 и Grounded@4 получены и какой вывод сделан?",
+      "expected_answer": "Grounded@1: large 84.7%, small и medium по 84.3%; Grounded@2 = 91.0% и Grounded@4 = 95.0% у всех стратегий. Вывод: размер чанка влияет в основном при k = 1, при k ≥ 2 различия исчезают; практичнее увеличивать k в пределах бюджета, чем тонко настраивать размер.",
+      "required_facts": [
+        "Grounded@1: large 84.7%, small и medium по 84.3%",
+        "Grounded@2 = 91.0% для всех стратегий",
+        "Grounded@4 = 95.0% для всех стратегий",
+        "Вывод: чувствительность к размеру чанка проявляется только при k = 1"
+      ],
+      "answer_documents": [
+        "docs/pdf/rag-chunk-size-controlled-study.md"
+      ],
+      "locator": {
+        "path": "docs/pdf/rag-chunk-size-controlled-study.md",
+        "start_line": 185,
+        "end_line": 205
+      },
+      "gold": {
+        "s1": {
+          "chunk_ids": [
+            "7a58a7a11db227e9"
+          ],
+          "required_chunk_ids": [
+            "7a58a7a11db227e9"
+          ]
+        },
+        "s2": {
+          "chunk_ids": [
+            "6f90a81dd52870e3",
+            "9fb00e9d4be1f56b",
+            "919d2739599f681c"
+          ],
+          "required_chunk_ids": [
+            "9fb00e9d4be1f56b",
+            "919d2739599f681c"
+          ]
+        }
+      },
+      "source_check": "Сверено с Table 1 и разделом Discussion (значения и вывод)."
+    },
+    {
+      "id": "q06",
+      "type": "pdf_limitations_multi",
+      "difficulty": "hard",
+      "question": "Какие ограничения исследования chunk size на SQuAD не позволяют обобщить выводы на другие корпуса и стратегии нарезки?",
+      "expected_answer": "Один домен — SQuAD v1.1 с короткими контекстами; только fixed-size word-based chunking без sentence/semantic/structure-aware/PDF-layout; groundedness измеряется answer-string containment и не отражает faithfulness/правильность генерации; индекс построен по выборочным контекстам, а не по большому разнородному корпусу с дистракторами.",
+      "required_facts": [
+        "Единственный домен — SQuAD v1.1 с короткими контекстами",
+        "Только fixed-size word-based chunking",
+        "Answer-string containment не измеряет качество генерации",
+        "Индекс из выборочных контекстов, без большого разнородного корпуса"
+      ],
+      "answer_documents": [
+        "docs/pdf/rag-chunk-size-controlled-study.md"
+      ],
+      "locator": {
+        "path": "docs/pdf/rag-chunk-size-controlled-study.md",
+        "start_line": 223,
+        "end_line": 237
+      },
+      "gold": {
+        "s1": {
+          "chunk_ids": [
+            "55908077f9019232"
+          ],
+          "required_chunk_ids": [
+            "55908077f9019232"
+          ]
+        },
+        "s2": {
+          "chunk_ids": [
+            "f0485f6324fec657",
+            "e1afafe0bbbc4b9c"
+          ],
+          "required_chunk_ids": [
+            "f0485f6324fec657",
+            "e1afafe0bbbc4b9c"
+          ]
+        }
+      },
+      "source_check": "Сверено с разделом 6 Limitations (четыре ограничения)."
+    },
+    {
+      "id": "q07",
+      "type": "java_behavior",
+      "difficulty": "hard",
+      "question": "Как SftpInboundPaths.typeTokenOf разбирает имя файла, какие части проверяет и что вернёт для типа DX?",
+      "expected_answer": "Берёт basename (после '/' или '\\'), требует расширение .csv без учёта регистра, отбрасывает расширение и делит имя по '_' с сохранением пустых частей; нужно минимум 5 непустых частей; проверяет префикс RC или A3, дату yyyyMMdd во второй части и направление I/O в третьей; тип — первая часть, возвращается только для A, R, F, DR, D, D1, DC, D0; для DX вернёт null.",
+      "required_facts": [
+        "Минимум 5 непустых частей после split по '_'",
+        "Проверки: префикс RC/A3, дата yyyyMMdd, направление I/O",
+        "Допустимые типы: A, R, F, DR, D, D1, DC, D0",
+        "Для типа DX возвращается null"
+      ],
+      "answer_documents": [
+        "src/main/java/ru/a3lab/transport/process/sftp/SftpInboundPaths.java"
+      ],
+      "locator": {
+        "path": "src/main/java/ru/a3lab/transport/process/sftp/SftpInboundPaths.java",
+        "start_line": 118,
+        "end_line": 146
+      },
+      "gold": {
+        "s1": {
+          "chunk_ids": [
+            "d061ec4d851d012b",
+            "4c904a1ec4c957a8"
+          ],
+          "required_chunk_ids": [
+            "d061ec4d851d012b",
+            "4c904a1ec4c957a8"
+          ]
+        },
+        "s2": {
+          "chunk_ids": [
+            "0b7106de89a4f6b3",
+            "437256461e87907e"
+          ],
+          "required_chunk_ids": [
+            "0b7106de89a4f6b3",
+            "437256461e87907e"
+          ]
+        }
+      },
+      "source_check": "Сверено с методом typeTokenOf, его javadoc и константами класса; константы (KNOWN_FILE_TYPE_TOKENS, префиксы, формат даты) покрывает отдельный S1-чанк 4c904a1ec4c957a8."
+    },
+    {
+      "id": "q08",
+      "type": "java_multi",
+      "difficulty": "medium",
+      "question": "Чем отличаются перегрузки S3StorageClient.upload(InputStream, ...) и какая из них читает поток целиком в память?",
+      "expected_answer": "upload(InputStream, String) вызывает readAllBytes() и отправляет RequestBody.fromBytes(), то есть держит весь поток в памяти; upload(InputStream, long, String) использует RequestBody.fromInputStream(content, contentLength) и передаёт поток с известной длиной. Обе вызывают ensureBucketExists() и оборачивают ошибки в S3Exception.",
+      "required_facts": [
+        "upload(InputStream, String): readAllBytes + fromBytes, поток целиком в памяти",
+        "upload(InputStream, long, String): fromInputStream с contentLength",
+        "Обе вызывают ensureBucketExists и бросают S3Exception"
+      ],
+      "answer_documents": [
+        "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java"
+      ],
+      "locator": {
+        "path": "src/main/java/ru/a3lab/transport/config/s3/S3StorageClient.java",
+        "start_line": 63,
+        "end_line": 102
+      },
+      "gold": {
+        "s1": {
+          "chunk_ids": [
+            "bdc1903d388f2858",
+            "cd453acd7590a201"
+          ],
+          "required_chunk_ids": [
+            "bdc1903d388f2858",
+            "cd453acd7590a201"
+          ]
+        },
+        "s2": {
+          "chunk_ids": [
+            "3b49550d86c79422",
+            "691497f34887753d",
+            "6eb0b90c81466c9b"
+          ],
+          "required_chunk_ids": [
+            "3b49550d86c79422",
+            "691497f34887753d"
+          ]
+        }
+      },
+      "source_check": "Сверено с двумя перегрузками upload(InputStream, ...) и их обработкой ошибок."
+    },
+    {
+      "id": "q09",
+      "type": "bpmn_process",
+      "difficulty": "medium",
+      "question": "Какой основной путь BPMN-процесса SftpFileDRInbound и при каком условии он уходит в ветку неуспеха?",
+      "expected_answer": "StartEvent_1 → Загрузка DR файлов (делегат sftpUploadFileDRInboundProcess) → Gateway_ready; при ready == \"true\" → Отправка уведомления для обработки (sftpInboundRegistrySendProcess) → Event_1cyqydw; при ready == \"false\" → Неуспешный ответ (sftpInboundErrorProcess) → Event_1cyqydw.",
+      "required_facts": [
+        "StartEvent_1 → Загрузка DR файлов (sftpUploadFileDRInboundProcess) → Gateway_ready",
+        "ready == true → sftpInboundRegistrySendProcess → Event_1cyqydw",
+        "ready == false → sftpInboundErrorProcess → Event_1cyqydw"
+      ],
+      "answer_documents": [
+        "process/SftpFileDRInbound.bpmn"
+      ],
+      "locator": {
+        "path": "process/SftpFileDRInbound.bpmn",
+        "start_line": 3,
+        "end_line": 38
+      },
+      "gold": {
+        "s1": {
+          "chunk_ids": [
+            "7e3713b7016c4bb8"
+          ],
+          "required_chunk_ids": [
+            "7e3713b7016c4bb8"
+          ]
+        },
+        "s2": {
+          "chunk_ids": [
+            "5925502042b79a24",
+            "cef788de2af10e56",
+            "7f7924476e2219c0",
+            "221176662e308181"
+          ],
+          "required_chunk_ids": [
+            "5925502042b79a24",
+            "cef788de2af10e56",
+            "7f7924476e2219c0",
+            "221176662e308181"
+          ]
+        }
+      },
+      "source_check": "Сверено с sequenceFlow, условиями Gateway_ready и delegateExpression в BPMN."
+    },
+    {
+      "id": "q10",
+      "type": "process_rule_multi",
+      "difficulty": "hard",
+      "question": "Какие файлы принимает правило SftpFileDRInbound, куда кладёт оригинал и в какой Kafka-топик публикует?",
+      "expected_answer": "Только имена RC_DR_<yyyyMMdd>_<I|O>_<sendNo>[_<version>].csv с точным типом DR; оригинал — в S3 по префиксу DR_yyyy_MM_dd/<fileId>; журнал — transport.transport_journal; событие — в существующий Kafka-топик transport.file.transaction.registry; D/D1/DC/D0 распознаются как out-of-scope, получают WARN и метрику и не забираются.",
+      "required_facts": [
+        "Маска RC_DR_<yyyyMMdd>_<I|O>_<sendNo>[_<version>].csv, точный тип DR",
+        "S3-префикс DR_yyyy_MM_dd/<fileId>",
+        "Kafka-топик transport.file.transaction.registry",
+        "Журнал transport.transport_journal",
+        "D/D1/DC/D0 — out-of-scope: WARN и метрика, не забираются"
+      ],
+      "answer_documents": [
+        "docs/articles/sftp-rules-dr.md"
+      ],
+      "locator": {
+        "path": "docs/articles/sftp-rules-dr.md",
+        "start_line": 10,
+        "end_line": 23
+      },
+      "gold": {
+        "s1": {
+          "chunk_ids": [
+            "a8dd29c8d9109ad3"
+          ],
+          "required_chunk_ids": [
+            "a8dd29c8d9109ad3"
+          ]
+        },
+        "s2": {
+          "chunk_ids": [
+            "c97dadea76f6bc12",
+            "3b6f926e4fcd1216"
+          ],
+          "required_chunk_ids": [
+            "c97dadea76f6bc12",
+            "3b6f926e4fcd1216"
+          ]
+        }
+      },
+      "source_check": "Сверено с разделом «Что делает правило» и предпосылками (точный тип DR, S3, Kafka, журнал)."
+    }
+  ]
+}

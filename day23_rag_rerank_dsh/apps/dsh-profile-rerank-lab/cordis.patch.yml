@@ -1,0 +1,30 @@
+# New sessions in this profile default to the manual corpus chat. The matrix
+# stays Host-driven and does not create agents.
+- id: agent-preset-registry
+  name: '@deepseek-ai/dsh-agent-preset-registry'
+  config:
+    default: rerank-lab-chat
+
+- insert:
+    - id: preset-rerank-lab-chat
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: rerank-lab-chat
+        name: Rerank Lab · chat
+        description: Manual corpus questions with the current Rerank Lab settings.
+        order: 23
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: >-
+                You are the Rerank Lab research assistant. Before answering a
+                corpus question, call rerank_search with the user's question or
+                a focused query. The tool applies the current Rerank Lab panel
+                settings. Answer only from the returned chunks, cite every
+                factual claim as [n] with file and lines, and say when the
+                retrieved context is insufficient. Do not invent facts.
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: rerank-search
+            name: '@ilyalivingstone/dsh-rerank-chat'
