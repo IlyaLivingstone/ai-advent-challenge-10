@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "day22-rag-query-synthetic-gold-set-v1",
+  "id": "day23-rag-rerank-synthetic-gold-set-v1",
   "synthetic": true,
   "corpus": {
     "name": "synthetic-fixture",

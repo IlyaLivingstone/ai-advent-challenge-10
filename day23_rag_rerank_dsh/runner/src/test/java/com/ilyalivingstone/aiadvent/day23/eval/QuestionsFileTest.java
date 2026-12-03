@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Проверяет, что скопированный gold-набор Day 22 не повреждён и содержит оба индекса. */
+/** Проверяет, что фиксированный gold-набор Day 23 не повреждён и содержит оба индекса. */
 class QuestionsFileTest {
 
     private static final Pattern HEX = Pattern.compile("^[0-9a-f]{16}$");

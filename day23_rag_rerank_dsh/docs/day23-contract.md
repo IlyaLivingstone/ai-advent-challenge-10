@@ -13,30 +13,11 @@ Day 23 — **retrieval-only** эксперимент: сравниваем не 
 Новый проект `day23_rag_rerank_dsh`:
 
 - отдельное DSH-приложение (профиль `rerank-lab`, вкладка **Rerank Lab** в
-  правой панели), скопированное из `day22_rag_query_dsh` **на уровне исходников**;
-- не зависит от `day22_rag_query` и `day22_rag_query_dsh` во время работы:
-  Java-код, `pom.xml`, `questions.json`, профиль и бандлы копируются внутрь
-  нового проекта; ссылок на каталоги day22 в коде нет;
-- `day22_rag_query_dsh` и остальные существующие проекты **только читаются**,
-  не изменяются;
+  правой панели);
+- самодостаточное: Java-код, `pom.xml`, `questions.json`, профиль и бандлы
+  находятся внутри проекта; ссылок на внешние каталоги в коде нет;
 - runtime/private data (`.dsh-home`, `data/`, модели, credentials, сырые
   prompt'ы/ответы, `target/`, Maven-кэш) в Git не попадают.
-
-Что именно копируется и переименовывается:
-
-| Day 22 | Day 23 |
-|---|---|
-| профиль `rag-lab` | профиль `rerank-lab`, пакет `dsh-profile-rerank-lab` |
-| пакет `@ilyalivingstone/dsh-rag-lab` | `@ilyalivingstone/dsh-rerank-lab` |
-| Java пакет `...aiadvent.day22` | `...aiadvent.day23`, артефакт `day23-rag-rerank` |
-| API `/rag-lab/api` | `/rerank-lab/api` |
-| порт Web GUI `3082` | `3084` (переопределяется `PORT`) |
-| `RAG_*` env | `RERANK_*` env (см. 3.3) |
-
-Из day22 **не переносится** то, что не нужно Day 23: chat-runner, два
-agent-preset'а, `rag_search` tool, judge, генерация ответов, `AskService`,
-prompt builder, отчёты по ответам. Java-часть Day 23 — это retrieval и матрица,
-а не LLM-пайплайн.
 
 ## 2. Git: что коммитится, что нет
 
@@ -46,7 +27,7 @@ prompt builder, отчёты по ответам. Java-часть Day 23 — э�
 - `README.md`, `package.json`, `pnpm-workspace.yaml`, `scripts/`, `apps/`,
   `packages/**/src`, `packages/**/test`;
 - `runner/pom.xml`, `runner/src/**`, `runner/testdata/synthetic/**`,
-  `runner/questions.json` — фиксированный gold-набор Day 22 (в нём нет текста
+  `runner/questions.json` — фиксированный gold-набор Day 23 (в нём нет текста
   чанков корпуса, только вопросы/ожидания и chunk id);
 - `reports/day23-comparison.md`, `reports/day23-results.json` — **только
   агрегаты, chunk id, коды ошибок**; без текста чанков, expected answer и
@@ -60,7 +41,7 @@ prompt builder, отчёты по ответам. Java-часть Day 23 — э�
   корпуса;
 - сырые prompt'ы, сырые ответы модели, переформулированные запросы, тексты
   чанков, приватный текст корпуса;
-- любые изменения в `day22_rag_query_dsh` и других проектах.
+- любые изменения за пределами `day23_rag_rerank_dsh`.
 
 `.gitignore` нового проекта обязателен и должен покрывать минимум:
 `.dsh-home/`, `data/`, `node_modules/`, `dist/`, `runner/target/`,
@@ -150,7 +131,7 @@ Host держит не более одного тёплого Java-процес�
 ### 4.1 Вопросы
 
 Единственный источник вопросов и gold — `runner/questions.json` (копия
-калиброванного набора Day 22, `schema_version: 1`, 10 вопросов, `q01`…`q10`).
+калиброванного набора Day 23, `schema_version: 1`, 10 вопросов, `q01`…`q10`).
 Файл не редактируется: вопросы, `required_facts`, `expected_answer`,
 `answer_documents`, `gold.s1`/`gold.s2` фиксированы.
 
@@ -182,7 +163,7 @@ Gold задан **отдельно для S1 и S2**, потому что стр
    - `vector`, `vector-filter-rerank`, `vector-rewrite` — Lucene kNN по
      эмбеддингу эффективного запроса;
    - `hybrid-bm25` — BM25 по полям Day 21 (`title`, `symbol`, `fqn`, `path`,
-     `section`, `text`, `text_ru` с весами Day 22) + kNN, затем RRF
+     `section`, `text`, `text_ru` с фиксированными весами) + kNN, затем RRF
      `1/(rrfK + rank)`; порядок: `rrfScore desc`, затем `bm25Score desc`,
      `vectorScore desc`, `chunkId asc`.
 2. **preTopK** — первые `preTopK` кандидатов («top-K до реранка/фильтра»).
@@ -227,12 +208,12 @@ rerank; `vector-rewrite` не применяет фильтр/реранк, чт
   фактически `vectorScore desc` → `chunkId asc`.
 - Никаких per-question параметров и ручного выбора чанков.
 
-## 5. Первый этап retrieval (наследуется от Day 22)
+## 5. Первый этап retrieval
 
 - Индекс — готовый Lucene-индекс Day 21: поля `s_chunk_id`, `s_file`,
   `s_title`, `s_section`, `s_start_line`, `s_end_line`, `s_text`,
   `s_synthetic`, вектор `vector`.
-- Проверка целостности как в Day 22: `index-meta.json` (`schemaVersion`,
+- Проверка целостности: `index-meta.json` (`schemaVersion`,
   `dim`, `chunks`, `chunksSha256`, `embedder`, `normalize`), `chunks.jsonl`
   копия, SHA-256, число документов Lucene, совпадение `embedder` и размерности.
 - Вектор — bge-m3, L2-нормализация (`index-meta.normalize == "l2"`), поле
@@ -247,7 +228,7 @@ rerank; `vector-rewrite` не применяет фильтр/реранк, чт
 - Сервис сообщает `score_semantics: "lucene-cosine"`; если
   `index-meta.normalize != "l2"` — batch отклоняется (`409`,
   `unsupported_index_similarity`), чтобы не публиковать некорректный threshold.
-- BM25: анализаторы Day 22 (`CodeAnalyzer` + `RussianAnalyzer` для `text_ru`),
+- BM25: анализаторы `CodeAnalyzer` + `RussianAnalyzer` для `text_ru`),
   веса полей из `Fields.QUERY_BOOSTS`. `allowFixtureIndex` допустим только для
   offline-тестов (`hash-*` индекс).
 - Текст чанка нужен только для heuristic rerank внутри Java и **никогда не
@@ -401,7 +382,7 @@ S1 (structured) или S2 (fixed), а не вариант.
 Общие правила: только loopback (иначе `403 loopback_only`), JSON с
 `content-type: application/json` для POST (иначе `415`), неизвестный route —
 `404`, неверный метод — `405` с `allow`. Все успешные ответы содержат `ok:true`
-и версию схемы: Host API — `schemaVersion: 1` (camelCase, как в Day 22),
+и версию схемы: Host API — `schemaVersion: 1` (camelCase),
 Java-сервис — `schema_version: 1` (snake_case). Ошибки — `ok:false` и `error`.
 В ответах **нет** текста чанков, `expected_answer`, `required_facts`,
 сырых prompt'ов и переформулированных запросов; вопросы отдаются только
@@ -668,7 +649,7 @@ run переходит в `cancelled` с частичными агрегатам
 
 ### 10.3 Персистентность и изоляция сессий
 
-- Конфиг — `$DSH_HOME/rerank-lab/config.json` (атомарная запись как в Day 22).
+- Конфиг — `$DSH_HOME/rerank-lab/config.json` (атомарная запись).
 - Run summary — только при терминальном статусе:
   `$DSH_HOME/rerank-lab/runs/<runId>.json` с полями `schemaVersion, runId,
   startedAt, finishedAt, status, config, progress, aggregates, winner,
@@ -700,7 +681,7 @@ run переходит в `cancelled` с частичными агрегатам
 - Live-статистика во время run: прогресс `completed/total`, текущий
   variant/index, таблица `variant × index` со столбцами `hit@postK`,
   `coverage@postK`, `MRR`, `noise`, `errors`, и блок «ИТОГО» (моноширинный,
-  как в Day 22) с победителями per-variant и overall chunking-стратегией.
+  с победителями per-variant и overall chunking-стратегией.
 - Ошибки: баннер с кодом и понятным текстом; кнопка запуска разблокируется
   после терминального статуса.
 - Запрещено: показывать текст вопросов, expected answer, текст чанков,
@@ -809,8 +790,8 @@ Query rewrite live — **только после явного разрешени
 
 ## 16. Чек-лист приёмки (для t2/t3/t4/t5)
 
-- [ ] проект не импортирует и не запускает код из `day22_rag_query_dsh`/`day22_rag_query`;
-- [ ] `day22_rag_query_dsh` и другие проекты не изменены;
+- [ ] проект не импортирует и не запускает код из внешних каталогов;
+- [ ] изменения не выходят за пределы `day23_rag_rerank_dsh`;
 - [ ] конфиг/параметры валидируются по разделу 3.2, инвариант top-K соблюдён;
 - [ ] четыре варианта семантически разделены по 4.3, без gold-подгонки;
 - [ ] threshold применяется к `vector_similarity = 2*score-1`, а не к сырому score;

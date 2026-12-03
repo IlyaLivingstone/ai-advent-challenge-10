@@ -13,9 +13,8 @@
     <description>Day 23: retrieval variants (vector, filter+rerank, hybrid RRF, rewritten query) and matrix service</description>
 
     <!--
-      Self-contained Day 23 retrieval runner. It does not depend on day22 or
-      day23 sibling projects: only support classes for the Day 21 Lucene index
-      format are copied into src/main/java. Indices and bge-m3 are runtime
+      Self-contained Day 23 retrieval runner. Support classes for the Day 21
+      Lucene index format live in src/main/java. Indices and bge-m3 are runtime
       inputs (env/CLI), never part of this repository.
     -->
     <properties>

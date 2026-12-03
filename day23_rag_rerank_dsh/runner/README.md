@@ -1,9 +1,8 @@
 # Day 23 — Java retrieval runner
 
-Self-contained retrieval layer for Day 23 «Реранкинг и фильтрация». It does
-**not** import or run anything from `day22_rag_query_dsh` / `day22_rag_query`:
-the support classes for the Day 21 Lucene index (`index`, `embed`, `model`,
-`io`) are copied into `src/main/java` and renamed to `…aiadvent.day23`.
+Self-contained retrieval layer for Day 23 «Реранкинг и фильтрация». Support
+classes for the Day 21 Lucene index (`index`, `embed`, `model`, `io`) live in
+`src/main/java` under the `…aiadvent.day23` package.
 
 The runner is retrieval-only: no LLM, no network calls, no answer generation.
 Query rewrite is performed by the DSH Host (`ctx.llm`) and arrives as the
@@ -13,7 +12,7 @@ Query rewrite is performed by the DSH Host (`ctx.llm`) and arrives as the
 
 ```text
 runner/
-  questions.json                 fixed Day 22 gold set (10 questions, s1+s2), not edited
+  questions.json                 fixed Day 23 gold set (10 questions, s1+s2), not edited
   testdata/synthetic/            safe offline fixture (chunks, meta, questions)
   src/main/java/.../day23/
     Day23Cli.java                serve | search | batch
@@ -45,8 +44,8 @@ mvn test       # first run: resolve Maven dependencies into runner/.m2-local
 mvn -o test    # offline repeat
 ```
 
-The project has no dependency on Day 22: `runner/.m2-local` is a normal Maven
-cache created by Maven, never copied from another project and never committed.
+`runner/.m2-local` is a normal Maven cache created locally by Maven and never
+committed.
 
 ## Persistent service
 

@@ -38,7 +38,7 @@ mvn -o test
 
 Результат: `Tests run: 43, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`
 (~8.9 s). Maven работает offline из локального `runner/.m2-local` (git-ignored,
-создан Maven, не скопирован из Day 22). Тесты используют synthetic Lucene-индекс
+создан Maven). Тесты используют synthetic Lucene-индекс
 с `hash-256`; `EMBEDDING_MODEL_PATH`, сеть и DeepSeek API не нужны.
 
 ## 3. Offline synthetic-матрица
@@ -163,11 +163,10 @@ git check-ignore -v day23_rag_rerank_dsh/.dsh-home/... \
   '\.dsh-home|\.m2-local|/target/|/data/|\.env|\.onnx|credentials|\.log'` → **0**.
 - `git ls-files day23_rag_rerank_dsh` → **0** (каталог untracked, ничего не
   добавлялось в индекс).
-- HEAD остался `9f910db Add Day 22 demo video and update course index`;
+- HEAD остался `9f910db`;
   `git status -sb` — `main...origin/main` без ahead; `git commit`/`git push`
   не выполнялись.
-- `day22_rag_query_dsh` и `day22_rag_query`: файлов новее старта Day 23
-  (2026-12-03 01:27) — **0**; содержимое не менялось.
+- файлов вне проекта новее старта Day 23 (2026-12-03 01:27) — **0**; содержимое не менялось.
 - DSH boot создал в git-ignored `.dsh-home/` локальный `.credentials.yaml`
   (161 B) и `.anonymous-user-id`; в Git candidates они не попадают.
   После проверки `.dsh-home` удалён, чтобы не оставлять credentials и runtime
