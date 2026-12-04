@@ -1,0 +1,13 @@
+.dsh-home/
+data/
+node_modules/
+dist/
+runner/target/
+runner/.m2-local/
+.m2-local/
+target/
+*.log
+.env
+.env.*
+.DS_Store
+*.tmp

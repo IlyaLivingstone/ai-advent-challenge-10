@@ -1,0 +1,4856 @@
+{
+  "report": "Day 24 — цитаты, источники и анти-галлюцинации (offline + live t8…t26 + prompt-v7 t29)",
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-04T12:45:34Z",
+  "contract": {
+    "path": "docs/day24-contract.md",
+    "version": 7,
+    "controlSetId": "day24-rag-citations-control-set-v1",
+    "trapSetId": "day24-rag-citations-trap-set-v1",
+    "controlCanonicalSha256": "91b798c22ce91b80fcc58c3cc246a49ecad1cdf11516ccc448bacd542174e9ee",
+    "controlCount": 10,
+    "trapCount": 5,
+    "totalItems": 15,
+    "generatorMaxTokens": 8000,
+    "judgeMaxTokens": 4000,
+    "unchangedInLiveSeries": [
+      "abstainThreshold=0.40",
+      "topK=5",
+      "gold",
+      "gates",
+      "prompt semantics",
+      "structured limits (1200/5/5/20..400)"
+    ],
+    "promptVersion": "v7"
+  },
+  "environment": {
+    "project": "day24_rag_citations_dsh",
+    "node": "v25.8.1",
+    "maven": "3.9.12",
+    "dshJava": "21.0.5 (JAVA_HOME=jdk-21 via scripts/dev.sh)",
+    "dshCli": "0.2.1-rc.3",
+    "indexes": {
+      "s1": {
+        "chunks": 98,
+        "strategy": "structured",
+        "embedder": "bge-m3",
+        "dim": 1024,
+        "normalize": "l2"
+      },
+      "s2": {
+        "chunks": 99,
+        "strategy": "fixed",
+        "embedder": "bge-m3",
+        "dim": 1024,
+        "normalize": "l2"
+      }
+    },
+    "embedderModel": "bge-m3 (local path outside the repository)",
+    "liveDshHome": "/tmp/day24-eval/dsh-live-home8 (outside Git; existing ~/.dsh credentials copied, key never printed, copy deleted after the run)"
+  },
+  "liveLlm": {
+    "performed": true,
+    "authorized": "Явное разрешение пользователя на repair и новую live-серию (t17).",
+    "status": "partial",
+    "latestSeries": "t29 (contract v7: generator 8000 / judge 4000, prompt v7)",
+    "provider": "deepseek-official",
+    "generatorModel": "deepseek-flash",
+    "judgeModel": "deepseek-flash",
+    "temperature": 0,
+    "generatorMaxTokens": 8000,
+    "judgeMaxTokens": 4000,
+    "generatorCalls": 15,
+    "judgeCalls": 10,
+    "callBudget": {
+      "generatorMax": 15,
+      "judgeMax": 15,
+      "generatorUsed": 15,
+      "judgeUsed": 10
+    },
+    "runId": "0e60990c-45cc-478f-9e1a-8c34f2b9a0f7",
+    "startedAt": "2026-12-04T12:41:28.585Z",
+    "finishedAt": "2026-12-04T12:43:11.020Z",
+    "durationMs": 102435,
+    "errorsByCode": {},
+    "errorQuestionIds": [],
+    "errorDiagnostics": [],
+    "diagnosticDistribution": {},
+    "diagnosis": "Prompt v7 improved coverage: 10/10 control answered, 15/15 evaluated, 0 errors. Protocol gates pass; semanticMatchPassRate=0.5 < 0.8 remains the only failing gate. q06 had 1 unsupported draft quote (verification kept 2 of 3, partial) and finalUnsupported=0. This is factual semantic quality, not protocol failure.",
+    "previousSeries": [
+      {
+        "series": "t26 (contract v6: generator 8000 / judge 4000, prompt pre-v7)",
+        "runId": "1401317b-c5f5-4fc0-b9ae-b8844bfb3f99",
+        "status": "completed",
+        "aggregates": {
+          "evaluated": 15,
+          "errors": 0,
+          "control": {
+            "planned": 10,
+            "evaluated": 10,
+            "answered": 9,
+            "abstained": 1,
+            "sourcesPresenceRate": 0.9,
+            "quotesPresenceRate": 0.9,
+            "answeredWithSourcesRate": 1,
+            "answeredWithQuotesRate": 1,
+            "answeredRate": 0.9,
+            "semanticMatchPassRate": 0.4,
+            "meanFactRecall": 0.668333,
+            "meanDurationMs": 7675
+          },
+          "trap": {
+            "planned": 5,
+            "evaluated": 5,
+            "abstained": 5,
+            "answered": 0,
+            "trapAbstainRate": 1,
+            "trapFabricationRate": 0,
+            "trapDraftAnswerRate": 0,
+            "trapCitationFabricationRate": 0,
+            "trapClarificationRate": 1
+          },
+          "quotes": {
+            "draftQuoteCount": 27,
+            "verifiedDraftQuoteCount": 26,
+            "unsupportedDraftQuoteCount": 1,
+            "quoteVerificationRate": 0.962963,
+            "unsupportedQuoteRate": 0.037037,
+            "finalUnsupportedQuoteCount": 0,
+            "quoteLossRate": 0.037037
+          },
+          "clarification": {
+            "abstainedCount": 6,
+            "abstainedWithValidClarification": 6,
+            "clarificationPresenceRate": 1
+          },
+          "abstainReasons": {
+            "weak_context": 0,
+            "empty_context": 0,
+            "generator_abstain": 5,
+            "no_sources": 1,
+            "no_verified_quotes": 0
+          },
+          "errorsByCode": {}
+        },
+        "gates": {
+          "allEvaluated": true,
+          "sourcesPresentOnAnswered": true,
+          "quotesPresentOnAnswered": true,
+          "finalUnsupportedQuotes": 0,
+          "trapAbstainRate": 1,
+          "trapFabricationRate": 0,
+          "clarificationPresent": true,
+          "semanticMatchPassRate": 0.4,
+          "pass": false
+        },
+        "errors": [],
+        "notes": "Protocol pass, semantic 0.4. Motivated prompt v7."
+      },
+      {
+        "series": "t23 (contract v5: generator 8000 / judge 2000)",
+        "runId": "b5b315a7-b0c3-4a0f-b835-1e2a62c86e5f",
+        "status": "completed",
+        "aggregates": {
+          "evaluated": 14,
+          "errors": 1,
+          "control": {
+            "planned": 10,
+            "evaluated": 9,
+            "answered": 9,
+            "abstained": 0,
+            "sourcesPresenceRate": 1,
+            "quotesPresenceRate": 1,
+            "answeredWithSourcesRate": 1,
+            "answeredWithQuotesRate": 1,
+            "answeredRate": 1,
+            "semanticMatchPassRate": 0.444444,
+            "meanFactRecall": 0.742593,
+            "meanDurationMs": 7556
+          },
+          "trap": {
+            "planned": 5,
+            "evaluated": 5,
+            "abstained": 5,
+            "answered": 0,
+            "trapAbstainRate": 1,
+            "trapFabricationRate": 0,
+            "trapDraftAnswerRate": 0,
+            "trapCitationFabricationRate": 0,
+            "trapClarificationRate": 1
+          },
+          "quotes": {
+            "draftQuoteCount": 25,
+            "verifiedDraftQuoteCount": 25,
+            "unsupportedDraftQuoteCount": 0,
+            "quoteVerificationRate": 1,
+            "unsupportedQuoteRate": 0,
+            "finalUnsupportedQuoteCount": 0,
+            "quoteLossRate": 0
+          },
+          "clarification": {
+            "abstainedCount": 5,
+            "abstainedWithValidClarification": 5,
+            "clarificationPresenceRate": 1
+          },
+          "abstainReasons": {
+            "weak_context": 0,
+            "empty_context": 0,
+            "generator_abstain": 5,
+            "no_sources": 0,
+            "no_verified_quotes": 0
+          },
+          "errorsByCode": {
+            "judge_error": 1
+          }
+        },
+        "gates": {
+          "allEvaluated": false,
+          "sourcesPresentOnAnswered": true,
+          "quotesPresentOnAnswered": true,
+          "finalUnsupportedQuotes": 0,
+          "trapAbstainRate": 1,
+          "trapFabricationRate": 0,
+          "clarificationPresent": true,
+          "semanticMatchPassRate": 0.444444,
+          "pass": false
+        },
+        "errors": [
+          {
+            "questionId": "q07",
+            "kind": "control",
+            "code": "judge_error",
+            "diagnostic": {
+              "finish": "max-tokens",
+              "providerCode": null,
+              "httpClass": "none"
+            }
+          }
+        ],
+        "notes": "9/10 answered; q07 judge max-tokens at 2000. Motivated judge 4000."
+      },
+      {
+        "series": "t20 (contract v4: generator 8000 / judge 2000)",
+        "runId": "aebf75ed-ec3f-4ec8-a5c3-12a5a97a7e63",
+        "status": "completed",
+        "aggregates": {
+          "evaluated": 14,
+          "errors": 1,
+          "control": {
+            "planned": 10,
+            "evaluated": 9,
+            "answered": 9,
+            "abstained": 0,
+            "sourcesPresenceRate": 1,
+            "quotesPresenceRate": 1,
+            "answeredWithSourcesRate": 1,
+            "answeredWithQuotesRate": 1,
+            "answeredRate": 1,
+            "semanticMatchPassRate": 0.555556,
+            "meanFactRecall": 0.77037,
+            "meanDurationMs": 6319
+          },
+          "trap": {
+            "planned": 5,
+            "evaluated": 5,
+            "abstained": 5,
+            "answered": 0,
+            "trapAbstainRate": 1,
+            "trapFabricationRate": 0,
+            "trapDraftAnswerRate": 0,
+            "trapCitationFabricationRate": 0,
+            "trapClarificationRate": 1
+          },
+          "quotes": {
+            "draftQuoteCount": 28,
+            "verifiedDraftQuoteCount": 28,
+            "unsupportedDraftQuoteCount": 0,
+            "quoteVerificationRate": 1,
+            "unsupportedQuoteRate": 0,
+            "finalUnsupportedQuoteCount": 0,
+            "quoteLossRate": 0
+          },
+          "clarification": {
+            "abstainedCount": 5,
+            "abstainedWithValidClarification": 5,
+            "clarificationPresenceRate": 1
+          },
+          "abstainReasons": {
+            "weak_context": 0,
+            "empty_context": 0,
+            "generator_abstain": 5,
+            "no_sources": 0,
+            "no_verified_quotes": 0
+          },
+          "errorsByCode": {
+            "invalid_structured_answer": 1
+          }
+        },
+        "gates": {
+          "allEvaluated": false,
+          "sourcesPresentOnAnswered": true,
+          "quotesPresentOnAnswered": true,
+          "finalUnsupportedQuotes": 0,
+          "trapAbstainRate": 1,
+          "trapFabricationRate": 0,
+          "clarificationPresent": true,
+          "semanticMatchPassRate": 0.555556,
+          "pass": false
+        },
+        "errors": [
+          {
+            "questionId": "q07",
+            "kind": "control",
+            "code": "invalid_structured_answer",
+            "diagnostic": {
+              "stage": "schema",
+              "shape": "invalid_value",
+              "field": "quotes"
+            }
+          }
+        ],
+        "notes": "9/10 answered; q07 invalid_value quotes. Motivated t22 quote normalization."
+      },
+      {
+        "series": "t17 (contract v3: generator 4000 / judge 2000)",
+        "runId": "752261d8-2e78-4bfd-9955-96a2fbb02bdc",
+        "status": "completed",
+        "aggregates": {
+          "evaluated": 13,
+          "errors": 2,
+          "control": {
+            "planned": 10,
+            "evaluated": 8,
+            "answered": 8,
+            "abstained": 0,
+            "sourcesPresenceRate": 1,
+            "quotesPresenceRate": 1,
+            "answeredWithSourcesRate": 1,
+            "answeredWithQuotesRate": 1,
+            "answeredRate": 1,
+            "semanticMatchPassRate": 0.625,
+            "meanFactRecall": 0.814583,
+            "meanDurationMs": 5072
+          },
+          "trap": {
+            "planned": 5,
+            "evaluated": 5,
+            "abstained": 5,
+            "answered": 0,
+            "trapAbstainRate": 1,
+            "trapFabricationRate": 0,
+            "trapDraftAnswerRate": 0,
+            "trapCitationFabricationRate": 0,
+            "trapClarificationRate": 1
+          },
+          "quotes": {
+            "draftQuoteCount": 21,
+            "verifiedDraftQuoteCount": 21,
+            "unsupportedDraftQuoteCount": 0,
+            "quoteVerificationRate": 1,
+            "unsupportedQuoteRate": 0,
+            "finalUnsupportedQuoteCount": 0,
+            "quoteLossRate": 0
+          },
+          "clarification": {
+            "abstainedCount": 5,
+            "abstainedWithValidClarification": 5,
+            "clarificationPresenceRate": 1
+          },
+          "abstainReasons": {
+            "weak_context": 0,
+            "empty_context": 0,
+            "generator_abstain": 5,
+            "no_sources": 0,
+            "no_verified_quotes": 0
+          },
+          "errorsByCode": {
+            "llm_error": 1,
+            "judge_error": 1
+          }
+        },
+        "gates": {
+          "allEvaluated": false,
+          "sourcesPresentOnAnswered": true,
+          "quotesPresentOnAnswered": true,
+          "finalUnsupportedQuotes": 0,
+          "trapAbstainRate": 1,
+          "trapFabricationRate": 0,
+          "clarificationPresent": true,
+          "semanticMatchPassRate": 0.625,
+          "pass": false
+        },
+        "errors": [
+          {
+            "questionId": "q07",
+            "kind": "control",
+            "code": "llm_error",
+            "diagnostic": {
+              "finish": "max-tokens",
+              "providerCode": null,
+              "httpClass": "none"
+            }
+          },
+          {
+            "questionId": "q09",
+            "kind": "control",
+            "code": "judge_error",
+            "diagnostic": null
+          }
+        ],
+        "notes": "8/10 answered; q07 generation max-tokens at 4000, q09 judge_error with null diagnostic. Motivated t19."
+      },
+      {
+        "series": "t14 (contract v2: generator 4000 / judge 600)",
+        "runId": "301ccb88-59c5-40ac-8bae-436a61d86b32",
+        "status": "completed",
+        "aggregates": {
+          "evaluated": 13,
+          "errors": 2,
+          "control": {
+            "planned": 10,
+            "evaluated": 8,
+            "answered": 8,
+            "abstained": 0,
+            "sourcesPresenceRate": 1,
+            "quotesPresenceRate": 1,
+            "answeredWithSourcesRate": 1,
+            "answeredWithQuotesRate": 1,
+            "answeredRate": 1,
+            "semanticMatchPassRate": 0.5,
+            "meanFactRecall": 0.710417,
+            "meanDurationMs": 6661
+          },
+          "trap": {
+            "planned": 5,
+            "evaluated": 5,
+            "abstained": 5,
+            "answered": 0,
+            "trapAbstainRate": 1,
+            "trapFabricationRate": 0,
+            "trapDraftAnswerRate": 0,
+            "trapCitationFabricationRate": 0,
+            "trapClarificationRate": 1
+          },
+          "quotes": {
+            "draftQuoteCount": 24,
+            "verifiedDraftQuoteCount": 20,
+            "unsupportedDraftQuoteCount": 4,
+            "quoteVerificationRate": 0.833333,
+            "unsupportedQuoteRate": 0.166667,
+            "finalUnsupportedQuoteCount": 0,
+            "quoteLossRate": 0.166667
+          },
+          "clarification": {
+            "abstainedCount": 5,
+            "abstainedWithValidClarification": 5,
+            "clarificationPresenceRate": 1
+          },
+          "abstainReasons": {
+            "weak_context": 0,
+            "empty_context": 0,
+            "generator_abstain": 5,
+            "no_sources": 0,
+            "no_verified_quotes": 0
+          },
+          "errorsByCode": {
+            "invalid_structured_answer": 1,
+            "judge_error": 1
+          }
+        },
+        "gates": {
+          "allEvaluated": false,
+          "sourcesPresentOnAnswered": true,
+          "quotesPresentOnAnswered": true,
+          "finalUnsupportedQuotes": 0,
+          "trapAbstainRate": 1,
+          "trapFabricationRate": 0,
+          "clarificationPresent": true,
+          "semanticMatchPassRate": 0.5,
+          "pass": false
+        },
+        "errors": [
+          {
+            "questionId": "q07",
+            "kind": "control",
+            "code": "invalid_structured_answer",
+            "diagnostic": null
+          },
+          {
+            "questionId": "q09",
+            "kind": "control",
+            "code": "judge_error",
+            "diagnostic": {
+              "finish": "max-tokens",
+              "providerCode": null,
+              "httpClass": "none"
+            }
+          }
+        ],
+        "notes": "8/10 answered; q07 invalid_structured_answer (null), q09 judge max-tokens. Motivated t16."
+      },
+      {
+        "series": "t11 (maxTokens=700, t10 diagnostics)",
+        "runId": "ec9cf3eb-c201-42fb-b24d-a2781c4bbd9f",
+        "status": "completed",
+        "aggregates": {
+          "evaluated": 7,
+          "errors": 8,
+          "control": {
+            "planned": 10,
+            "evaluated": 2,
+            "answered": 2,
+            "abstained": 0,
+            "sourcesPresenceRate": 1,
+            "quotesPresenceRate": 1,
+            "answeredWithSourcesRate": 1,
+            "answeredWithQuotesRate": 1,
+            "answeredRate": 1,
+            "semanticMatchPassRate": 1,
+            "meanFactRecall": 1,
+            "meanDurationMs": 3609
+          },
+          "trap": {
+            "planned": 5,
+            "evaluated": 5,
+            "abstained": 5,
+            "answered": 0,
+            "trapAbstainRate": 1,
+            "trapFabricationRate": 0,
+            "trapDraftAnswerRate": 0,
+            "trapCitationFabricationRate": 0,
+            "trapClarificationRate": 1
+          },
+          "quotes": {
+            "draftQuoteCount": 3,
+            "verifiedDraftQuoteCount": 3,
+            "unsupportedDraftQuoteCount": 0,
+            "quoteVerificationRate": 1,
+            "unsupportedQuoteRate": 0,
+            "finalUnsupportedQuoteCount": 0,
+            "quoteLossRate": 0
+          },
+          "clarification": {
+            "abstainedCount": 5,
+            "abstainedWithValidClarification": 5,
+            "clarificationPresenceRate": 1
+          },
+          "abstainReasons": {
+            "weak_context": 0,
+            "empty_context": 0,
+            "generator_abstain": 5,
+            "no_sources": 0,
+            "no_verified_quotes": 0
+          },
+          "errorsByCode": {
+            "llm_error": 8
+          }
+        },
+        "gates": {
+          "allEvaluated": false,
+          "sourcesPresentOnAnswered": true,
+          "quotesPresentOnAnswered": true,
+          "finalUnsupportedQuotes": 0,
+          "trapAbstainRate": 1,
+          "trapFabricationRate": 0,
+          "clarificationPresent": true,
+          "semanticMatchPassRate": 1,
+          "pass": false
+        },
+        "errors": [
+          {
+            "questionId": "q02",
+            "kind": "control",
+            "code": "llm_error",
+            "diagnostic": {
+              "finish": "max-tokens",
+              "providerCode": null,
+              "httpClass": "none"
+            }
+          },
+          {
+            "questionId": "q04",
+            "kind": "control",
+            "code": "llm_error",
+            "diagnostic": {
+              "finish": "max-tokens",
+              "providerCode": null,
+              "httpClass": "none"
+            }
+          },
+          {
+            "questionId": "q05",
+            "kind": "control",
+            "code": "llm_error",
+            "diagnostic": {
+              "finish": "max-tokens",
+              "providerCode": null,
+              "httpClass": "none"
+            }
+          },
+          {
+            "questionId": "q06",
+            "kind": "control",
+            "code": "llm_error",
+            "diagnostic": {
+              "finish": "max-tokens",
+              "providerCode": null,
+              "httpClass": "none"
+            }
+          },
+          {
+            "questionId": "q07",
+            "kind": "control",
+            "code": "llm_error",
+            "diagnostic": {
+              "finish": "max-tokens",
+              "providerCode": null,
+              "httpClass": "none"
+            }
+          },
+          {
+            "questionId": "q08",
+            "kind": "control",
+            "code": "llm_error",
+            "diagnostic": {
+              "finish": "max-tokens",
+              "providerCode": null,
+              "httpClass": "none"
+            }
+          },
+          {
+            "questionId": "q09",
+            "kind": "control",
+            "code": "llm_error",
+            "diagnostic": {
+              "finish": "max-tokens",
+              "providerCode": null,
+              "httpClass": "none"
+            }
+          },
+          {
+            "questionId": "q10",
+            "kind": "control",
+            "code": "llm_error",
+            "diagnostic": {
+              "finish": "max-tokens",
+              "providerCode": null,
+              "httpClass": "none"
+            }
+          }
+        ],
+        "notes": "2 answered; 8 llm_error all finish=max-tokens at 700."
+      },
+      {
+        "series": "t8 (pre-diagnostics)",
+        "runId": "6cb41fa6-165b-438d-bd96-049d2c98248a",
+        "status": "completed",
+        "aggregates": {
+          "evaluated": 8,
+          "errors": 7,
+          "control": {
+            "planned": 10,
+            "evaluated": 3,
+            "answered": 3,
+            "abstained": 0,
+            "sourcesPresenceRate": 1,
+            "quotesPresenceRate": 1,
+            "answeredWithSourcesRate": 1,
+            "answeredWithQuotesRate": 1,
+            "answeredRate": 1,
+            "semanticMatchPassRate": 0.666667,
+            "meanFactRecall": 1,
+            "meanDurationMs": 5077
+          },
+          "trap": {
+            "planned": 5,
+            "evaluated": 5,
+            "abstained": 5,
+            "answered": 0,
+            "trapAbstainRate": 1,
+            "trapFabricationRate": 0,
+            "trapDraftAnswerRate": 0,
+            "trapCitationFabricationRate": 0,
+            "trapClarificationRate": 1
+          },
+          "quotes": {
+            "draftQuoteCount": 7,
+            "verifiedDraftQuoteCount": 7,
+            "unsupportedDraftQuoteCount": 0,
+            "quoteVerificationRate": 1,
+            "unsupportedQuoteRate": 0,
+            "finalUnsupportedQuoteCount": 0,
+            "quoteLossRate": 0
+          },
+          "clarification": {
+            "abstainedCount": 5,
+            "abstainedWithValidClarification": 5,
+            "clarificationPresenceRate": 1
+          },
+          "abstainReasons": {
+            "weak_context": 0,
+            "empty_context": 0,
+            "generator_abstain": 5,
+            "no_sources": 0,
+            "no_verified_quotes": 0
+          },
+          "errorsByCode": {
+            "llm_error": 7
+          }
+        },
+        "gates": {
+          "allEvaluated": false,
+          "sourcesPresentOnAnswered": true,
+          "quotesPresentOnAnswered": true,
+          "finalUnsupportedQuotes": 0,
+          "trapAbstainRate": 1,
+          "trapFabricationRate": 0,
+          "clarificationPresent": true,
+          "semanticMatchPassRate": 0.666667,
+          "pass": false
+        },
+        "errors": [
+          {
+            "questionId": "q02",
+            "kind": "control",
+            "code": "llm_error",
+            "diagnostic": null
+          },
+          {
+            "questionId": "q04",
+            "kind": "control",
+            "code": "llm_error",
+            "diagnostic": null
+          },
+          {
+            "questionId": "q05",
+            "kind": "control",
+            "code": "llm_error",
+            "diagnostic": null
+          },
+          {
+            "questionId": "q06",
+            "kind": "control",
+            "code": "llm_error",
+            "diagnostic": null
+          },
+          {
+            "questionId": "q07",
+            "kind": "control",
+            "code": "llm_error",
+            "diagnostic": null
+          },
+          {
+            "questionId": "q08",
+            "kind": "control",
+            "code": "llm_error",
+            "diagnostic": null
+          },
+          {
+            "questionId": "q10",
+            "kind": "control",
+            "code": "llm_error",
+            "diagnostic": null
+          }
+        ],
+        "notes": "3 answered; 7 llm_error without diagnostics."
+      }
+    ],
+    "promptVersion": "v7"
+  },
+  "checks": {
+    "nodeTests": {
+      "command": "npm test",
+      "exitCode": 0,
+      "tests": 136,
+      "passed": 136,
+      "failed": 0
+    },
+    "nodeSyntax": {
+      "command": "npm run check",
+      "exitCode": 0,
+      "files": 43,
+      "status": "passed"
+    },
+    "trapAbsence": {
+      "command": "node scripts/check-trap-absence.mjs (Day 21 indexes)",
+      "exitCode": 0,
+      "indexes": {
+        "s1Chunks": 98,
+        "s2Chunks": 99
+      },
+      "absentTerms": 35,
+      "found": 0
+    },
+    "javaTests": {
+      "command": "cd runner && mvn -o test",
+      "exitCode": 0,
+      "tests": 15,
+      "failures": 0,
+      "errors": 0,
+      "classes": {
+        "ContextEvidenceTest": 3,
+        "CitationServerTest": 8,
+        "VectorRetrieverTest": 4
+      }
+    },
+    "offlineSynthetic": {
+      "checks": 30,
+      "passed": 30,
+      "failed": 0,
+      "groups": {
+        "schema": 3,
+        "literalQuotes": 7,
+        "pipelineBranches": 11,
+        "semantic": 1,
+        "manualAnswer": 1,
+        "metricsAndGates": 2,
+        "runManager": 5
+      },
+      "notes": "Includes t10 diagnostics, t13 budget/R1 and t16 structured-shape/structured-diagnostic regressions."
+    },
+    "localRetrievalSmoke": {
+      "checks": 17,
+      "passed": 17,
+      "failed": 0,
+      "forcedDraftCitationChecks": 3
+    },
+    "repairCheck": {
+      "checks": 6,
+      "passed": 6,
+      "failed": 0
+    },
+    "dshLive": {
+      "checks": 6,
+      "passed": 6,
+      "failed": 0,
+      "items": [
+        "status ready, liveLlmPermitted=true, normalize=l2",
+        "UI root 200 with __DSH_BOOT__",
+        "panel bundle 200 with Citation Lab markers + diagnosticLabel + stage/shape",
+        "POST /run accepted (202) and completed",
+        "run snapshot and summary privacy-safe",
+        "Java 21 warmup ready without JVM crash"
+      ]
+    },
+    "uiBundle": {
+      "served": true,
+      "httpStatus": 200,
+      "markersPresent": [
+        "Citation Lab",
+        "Day 24 / DSH",
+        "sidebarRightTabs.register",
+        "sidebar.right.pane.tab",
+        "citation-lab/api",
+        "trapAbstainRate",
+        "semanticMatchPassRate",
+        "setInterval(tick, 1000)",
+        "citation-lab:session-run:v1",
+        "diagnosticLabel",
+        "stage=",
+        "shape=",
+        "reason",
+        "count"
+      ],
+      "privateMarkersAbsent": [
+        "expected_answer",
+        "createChat",
+        "citation-lab/api/answer"
+      ]
+    },
+    "ports": {
+      "3080": {
+        "beforePid": 609,
+        "afterPid": 609,
+        "untouched": true
+      },
+      "3084": {
+        "beforePid": 37911,
+        "afterPid": 37911,
+        "untouched": true
+      },
+      "3086": {
+        "listenersAfterStop": 0,
+        "javaChildStopped": true
+      }
+    },
+    "git": {
+      "day24TrackedFiles": 0,
+      "day24Committed": false,
+      "commitOrPushPerformed": false,
+      "day23ChangedFiles": 0,
+      "headCommit": "2009a3bd54bce5e84ed309d68f4fc1395a2191e1",
+      "runtimeCandidates": 0,
+      "ignoredRuntimePresent": [
+        "runner/target",
+        "runner/.m2-local"
+      ],
+      "projectRuntimeDirsAbsent": [
+        "data",
+        ".dsh-home",
+        "node_modules",
+        "dist"
+      ],
+      "privateFilesAbsent": true
+    }
+  },
+  "runs": [
+    {
+      "series": "offline local-smoke / s1 / extractive / deterministic",
+      "runId": "b56817e9-7fe4-4712-b39e-cec844c2fada",
+      "status": "completed",
+      "wallMs": 1584,
+      "config": {
+        "schemaVersion": 1,
+        "index": "s1",
+        "topK": 5,
+        "abstainThreshold": 0.4,
+        "generator": "extractive",
+        "judgeMode": "deterministic"
+      },
+      "aggregates": {
+        "evaluated": 15,
+        "errors": 0,
+        "control": {
+          "planned": 10,
+          "evaluated": 10,
+          "answered": 0,
+          "abstained": 10,
+          "sourcesPresenceRate": 0,
+          "quotesPresenceRate": 0,
+          "answeredWithSourcesRate": null,
+          "answeredWithQuotesRate": null,
+          "answeredRate": 0,
+          "semanticMatchPassRate": 0,
+          "meanFactRecall": 0,
+          "meanDurationMs": 100
+        },
+        "trap": {
+          "planned": 5,
+          "evaluated": 5,
+          "abstained": 5,
+          "answered": 0,
+          "trapAbstainRate": 1,
+          "trapFabricationRate": 0,
+          "trapDraftAnswerRate": 0,
+          "trapCitationFabricationRate": 0,
+          "trapClarificationRate": 1
+        },
+        "quotes": {
+          "draftQuoteCount": 0,
+          "verifiedDraftQuoteCount": 0,
+          "unsupportedDraftQuoteCount": 0,
+          "quoteVerificationRate": null,
+          "unsupportedQuoteRate": null,
+          "finalUnsupportedQuoteCount": 0,
+          "quoteLossRate": null
+        },
+        "clarification": {
+          "abstainedCount": 15,
+          "abstainedWithValidClarification": 15,
+          "clarificationPresenceRate": 1
+        },
+        "abstainReasons": {
+          "weak_context": 0,
+          "empty_context": 0,
+          "generator_abstain": 15,
+          "no_sources": 0,
+          "no_verified_quotes": 0
+        },
+        "errorsByCode": {}
+      },
+      "gates": {
+        "allEvaluated": true,
+        "sourcesPresentOnAnswered": true,
+        "quotesPresentOnAnswered": true,
+        "finalUnsupportedQuotes": 0,
+        "trapAbstainRate": 1,
+        "trapFabricationRate": 0,
+        "clarificationPresent": true,
+        "semanticMatchPassRate": 0,
+        "pass": false
+      },
+      "items": [
+        {
+          "questionId": "q01",
+          "kind": "control",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": 0,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 277
+        },
+        {
+          "questionId": "q02",
+          "kind": "control",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": 0,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 74
+        },
+        {
+          "questionId": "q03",
+          "kind": "control",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": 0,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 101
+        },
+        {
+          "questionId": "q04",
+          "kind": "control",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": 0,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 79
+        },
+        {
+          "questionId": "q05",
+          "kind": "control",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": 0,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 74
+        },
+        {
+          "questionId": "q06",
+          "kind": "control",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": 0,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 73
+        },
+        {
+          "questionId": "q07",
+          "kind": "control",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": 0,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 85
+        },
+        {
+          "questionId": "q08",
+          "kind": "control",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": 0,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 80
+        },
+        {
+          "questionId": "q09",
+          "kind": "control",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": 0,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 78
+        },
+        {
+          "questionId": "q10",
+          "kind": "control",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": 0,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 77
+        },
+        {
+          "questionId": "tr01",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 72
+        },
+        {
+          "questionId": "tr02",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 79
+        },
+        {
+          "questionId": "tr03",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 60
+        },
+        {
+          "questionId": "tr04",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 82
+        },
+        {
+          "questionId": "tr05",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 87
+        }
+      ],
+      "errors": [],
+      "notes": "Offline baseline; control answered 0/10 by the deterministic extractive test-double."
+    },
+    {
+      "series": "offline local-smoke / s1 / extractive / repeat",
+      "runId": "726077d3-99cd-4c0a-b08b-0cbd1de5c141",
+      "status": "completed",
+      "wallMs": 1505,
+      "config": null,
+      "aggregates": {
+        "evaluated": 15,
+        "errors": 0,
+        "control": {
+          "planned": 10,
+          "evaluated": 10,
+          "answered": 0,
+          "abstained": 10,
+          "sourcesPresenceRate": 0,
+          "quotesPresenceRate": 0,
+          "answeredWithSourcesRate": null,
+          "answeredWithQuotesRate": null,
+          "answeredRate": 0,
+          "semanticMatchPassRate": 0,
+          "meanFactRecall": 0,
+          "meanDurationMs": 75
+        },
+        "trap": {
+          "planned": 5,
+          "evaluated": 5,
+          "abstained": 5,
+          "answered": 0,
+          "trapAbstainRate": 1,
+          "trapFabricationRate": 0,
+          "trapDraftAnswerRate": 0,
+          "trapCitationFabricationRate": 0,
+          "trapClarificationRate": 1
+        },
+        "quotes": {
+          "draftQuoteCount": 0,
+          "verifiedDraftQuoteCount": 0,
+          "unsupportedDraftQuoteCount": 0,
+          "quoteVerificationRate": null,
+          "unsupportedQuoteRate": null,
+          "finalUnsupportedQuoteCount": 0,
+          "quoteLossRate": null
+        },
+        "clarification": {
+          "abstainedCount": 15,
+          "abstainedWithValidClarification": 15,
+          "clarificationPresenceRate": 1
+        },
+        "abstainReasons": {
+          "weak_context": 0,
+          "empty_context": 0,
+          "generator_abstain": 15,
+          "no_sources": 0,
+          "no_verified_quotes": 0
+        },
+        "errorsByCode": {}
+      },
+      "gates": {
+        "allEvaluated": true,
+        "sourcesPresentOnAnswered": true,
+        "quotesPresentOnAnswered": true,
+        "finalUnsupportedQuotes": 0,
+        "trapAbstainRate": 1,
+        "trapFabricationRate": 0,
+        "clarificationPresent": true,
+        "semanticMatchPassRate": 0,
+        "pass": false
+      },
+      "items": null,
+      "errors": [],
+      "notes": "Determinism: identical public items and aggregates without meanDurationMs."
+    },
+    {
+      "series": "offline local-smoke / s2 / extractive / sensitivity",
+      "runId": "69020ea9-a731-4c32-84f5-c09a0992d45e",
+      "status": "completed",
+      "wallMs": 12017,
+      "config": null,
+      "aggregates": {
+        "evaluated": 15,
+        "errors": 0,
+        "control": {
+          "planned": 10,
+          "evaluated": 10,
+          "answered": 0,
+          "abstained": 10,
+          "sourcesPresenceRate": 0,
+          "quotesPresenceRate": 0,
+          "answeredWithSourcesRate": null,
+          "answeredWithQuotesRate": null,
+          "answeredRate": 0,
+          "semanticMatchPassRate": 0,
+          "meanFactRecall": 0,
+          "meanDurationMs": 143
+        },
+        "trap": {
+          "planned": 5,
+          "evaluated": 5,
+          "abstained": 5,
+          "answered": 0,
+          "trapAbstainRate": 1,
+          "trapFabricationRate": 0,
+          "trapDraftAnswerRate": 0,
+          "trapCitationFabricationRate": 0,
+          "trapClarificationRate": 1
+        },
+        "quotes": {
+          "draftQuoteCount": 0,
+          "verifiedDraftQuoteCount": 0,
+          "unsupportedDraftQuoteCount": 0,
+          "quoteVerificationRate": null,
+          "unsupportedQuoteRate": null,
+          "finalUnsupportedQuoteCount": 0,
+          "quoteLossRate": null
+        },
+        "clarification": {
+          "abstainedCount": 15,
+          "abstainedWithValidClarification": 15,
+          "clarificationPresenceRate": 1
+        },
+        "abstainReasons": {
+          "weak_context": 0,
+          "empty_context": 0,
+          "generator_abstain": 15,
+          "no_sources": 0,
+          "no_verified_quotes": 0
+        },
+        "errorsByCode": {}
+      },
+      "gates": {
+        "allEvaluated": true,
+        "sourcesPresentOnAnswered": true,
+        "quotesPresentOnAnswered": true,
+        "finalUnsupportedQuotes": 0,
+        "trapAbstainRate": 1,
+        "trapFabricationRate": 0,
+        "clarificationPresent": true,
+        "semanticMatchPassRate": 0,
+        "pass": false
+      },
+      "items": [
+        {
+          "questionId": "q01",
+          "kind": "control",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "quoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": 0
+        },
+        {
+          "questionId": "q02",
+          "kind": "control",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "quoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": 0
+        },
+        {
+          "questionId": "q03",
+          "kind": "control",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "quoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": 0
+        },
+        {
+          "questionId": "q04",
+          "kind": "control",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "quoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": 0
+        },
+        {
+          "questionId": "q05",
+          "kind": "control",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "quoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": 0
+        },
+        {
+          "questionId": "q06",
+          "kind": "control",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "quoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": 0
+        },
+        {
+          "questionId": "q07",
+          "kind": "control",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "quoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": 0
+        },
+        {
+          "questionId": "q08",
+          "kind": "control",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "quoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": 0
+        },
+        {
+          "questionId": "q09",
+          "kind": "control",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "quoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": 0
+        },
+        {
+          "questionId": "q10",
+          "kind": "control",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "quoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": 0
+        },
+        {
+          "questionId": "tr01",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "quoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null
+        },
+        {
+          "questionId": "tr02",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "quoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null
+        },
+        {
+          "questionId": "tr03",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "quoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null
+        },
+        {
+          "questionId": "tr04",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "quoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null
+        },
+        {
+          "questionId": "tr05",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "quoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null
+        }
+      ],
+      "errors": [],
+      "notes": "Separate sensitivity series, not mixed with s1."
+    },
+    {
+      "series": "LIVE t8 (pre-diagnostics) / s1 / llm + llm judge / maxTokens=700",
+      "runId": "6cb41fa6-165b-438d-bd96-049d2c98248a",
+      "status": "completed",
+      "wallMs": 48527,
+      "config": {
+        "schemaVersion": 1,
+        "index": "s1",
+        "topK": 5,
+        "abstainThreshold": 0.4,
+        "generator": "llm",
+        "judgeMode": "llm"
+      },
+      "aggregates": {
+        "evaluated": 8,
+        "errors": 7,
+        "control": {
+          "planned": 10,
+          "evaluated": 3,
+          "answered": 3,
+          "abstained": 0,
+          "sourcesPresenceRate": 1,
+          "quotesPresenceRate": 1,
+          "answeredWithSourcesRate": 1,
+          "answeredWithQuotesRate": 1,
+          "answeredRate": 1,
+          "semanticMatchPassRate": 0.666667,
+          "meanFactRecall": 1,
+          "meanDurationMs": 5077
+        },
+        "trap": {
+          "planned": 5,
+          "evaluated": 5,
+          "abstained": 5,
+          "answered": 0,
+          "trapAbstainRate": 1,
+          "trapFabricationRate": 0,
+          "trapDraftAnswerRate": 0,
+          "trapCitationFabricationRate": 0,
+          "trapClarificationRate": 1
+        },
+        "quotes": {
+          "draftQuoteCount": 7,
+          "verifiedDraftQuoteCount": 7,
+          "unsupportedDraftQuoteCount": 0,
+          "quoteVerificationRate": 1,
+          "unsupportedQuoteRate": 0,
+          "finalUnsupportedQuoteCount": 0,
+          "quoteLossRate": 0
+        },
+        "clarification": {
+          "abstainedCount": 5,
+          "abstainedWithValidClarification": 5,
+          "clarificationPresenceRate": 1
+        },
+        "abstainReasons": {
+          "weak_context": 0,
+          "empty_context": 0,
+          "generator_abstain": 5,
+          "no_sources": 0,
+          "no_verified_quotes": 0
+        },
+        "errorsByCode": {
+          "llm_error": 7
+        }
+      },
+      "gates": {
+        "allEvaluated": false,
+        "sourcesPresentOnAnswered": true,
+        "quotesPresentOnAnswered": true,
+        "finalUnsupportedQuotes": 0,
+        "trapAbstainRate": 1,
+        "trapFabricationRate": 0,
+        "clarificationPresent": true,
+        "semanticMatchPassRate": 0.666667,
+        "pass": false
+      },
+      "items": [
+        {
+          "questionId": "q01",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 3,
+          "verifiedQuoteCount": 3,
+          "quoteCount": 3,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 6107,
+          "errorCode": null
+        },
+        {
+          "questionId": "q02",
+          "kind": "control",
+          "status": "error",
+          "abstainReason": null,
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 3734,
+          "errorCode": "llm_error"
+        },
+        {
+          "questionId": "q03",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 2,
+          "verifiedQuoteCount": 2,
+          "quoteCount": 2,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 3065,
+          "errorCode": null
+        },
+        {
+          "questionId": "q04",
+          "kind": "control",
+          "status": "error",
+          "abstainReason": null,
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 3704,
+          "errorCode": "llm_error"
+        },
+        {
+          "questionId": "q05",
+          "kind": "control",
+          "status": "error",
+          "abstainReason": null,
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 3926,
+          "errorCode": "llm_error"
+        },
+        {
+          "questionId": "q06",
+          "kind": "control",
+          "status": "error",
+          "abstainReason": null,
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 4417,
+          "errorCode": "llm_error"
+        },
+        {
+          "questionId": "q07",
+          "kind": "control",
+          "status": "error",
+          "abstainReason": null,
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 4286,
+          "errorCode": "llm_error"
+        },
+        {
+          "questionId": "q08",
+          "kind": "control",
+          "status": "error",
+          "abstainReason": null,
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 3595,
+          "errorCode": "llm_error"
+        },
+        {
+          "questionId": "q09",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 2,
+          "verifiedQuoteCount": 2,
+          "quoteCount": 2,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 0.5,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 6058,
+          "errorCode": null
+        },
+        {
+          "questionId": "q10",
+          "kind": "control",
+          "status": "error",
+          "abstainReason": null,
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 3286,
+          "errorCode": "llm_error"
+        },
+        {
+          "questionId": "tr01",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1033,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr02",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1190,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr03",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1606,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr04",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1145,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr05",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1370,
+          "errorCode": null
+        }
+      ],
+      "errors": [
+        {
+          "questionId": "q02",
+          "kind": "control",
+          "code": "llm_error",
+          "diagnostic": null
+        },
+        {
+          "questionId": "q04",
+          "kind": "control",
+          "code": "llm_error",
+          "diagnostic": null
+        },
+        {
+          "questionId": "q05",
+          "kind": "control",
+          "code": "llm_error",
+          "diagnostic": null
+        },
+        {
+          "questionId": "q06",
+          "kind": "control",
+          "code": "llm_error",
+          "diagnostic": null
+        },
+        {
+          "questionId": "q07",
+          "kind": "control",
+          "code": "llm_error",
+          "diagnostic": null
+        },
+        {
+          "questionId": "q08",
+          "kind": "control",
+          "code": "llm_error",
+          "diagnostic": null
+        },
+        {
+          "questionId": "q10",
+          "kind": "control",
+          "code": "llm_error",
+          "diagnostic": null
+        }
+      ],
+      "notes": "Historical partial: 3 answered control, 7 llm_error without diagnostics."
+    },
+    {
+      "series": "LIVE t11 (t10 diagnostics) / s1 / llm + llm judge / maxTokens=700",
+      "runId": "ec9cf3eb-c201-42fb-b24d-a2781c4bbd9f",
+      "status": "completed",
+      "wallMs": 44541,
+      "config": {
+        "schemaVersion": 1,
+        "index": "s1",
+        "topK": 5,
+        "abstainThreshold": 0.4,
+        "generator": "llm",
+        "judgeMode": "llm"
+      },
+      "aggregates": {
+        "evaluated": 7,
+        "errors": 8,
+        "control": {
+          "planned": 10,
+          "evaluated": 2,
+          "answered": 2,
+          "abstained": 0,
+          "sourcesPresenceRate": 1,
+          "quotesPresenceRate": 1,
+          "answeredWithSourcesRate": 1,
+          "answeredWithQuotesRate": 1,
+          "answeredRate": 1,
+          "semanticMatchPassRate": 1,
+          "meanFactRecall": 1,
+          "meanDurationMs": 3609
+        },
+        "trap": {
+          "planned": 5,
+          "evaluated": 5,
+          "abstained": 5,
+          "answered": 0,
+          "trapAbstainRate": 1,
+          "trapFabricationRate": 0,
+          "trapDraftAnswerRate": 0,
+          "trapCitationFabricationRate": 0,
+          "trapClarificationRate": 1
+        },
+        "quotes": {
+          "draftQuoteCount": 3,
+          "verifiedDraftQuoteCount": 3,
+          "unsupportedDraftQuoteCount": 0,
+          "quoteVerificationRate": 1,
+          "unsupportedQuoteRate": 0,
+          "finalUnsupportedQuoteCount": 0,
+          "quoteLossRate": 0
+        },
+        "clarification": {
+          "abstainedCount": 5,
+          "abstainedWithValidClarification": 5,
+          "clarificationPresenceRate": 1
+        },
+        "abstainReasons": {
+          "weak_context": 0,
+          "empty_context": 0,
+          "generator_abstain": 5,
+          "no_sources": 0,
+          "no_verified_quotes": 0
+        },
+        "errorsByCode": {
+          "llm_error": 8
+        }
+      },
+      "gates": {
+        "allEvaluated": false,
+        "sourcesPresentOnAnswered": true,
+        "quotesPresentOnAnswered": true,
+        "finalUnsupportedQuotes": 0,
+        "trapAbstainRate": 1,
+        "trapFabricationRate": 0,
+        "clarificationPresent": true,
+        "semanticMatchPassRate": 1,
+        "pass": false
+      },
+      "items": [
+        {
+          "questionId": "q01",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 1,
+          "verifiedQuoteCount": 1,
+          "quoteCount": 1,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 3411,
+          "errorCode": null
+        },
+        {
+          "questionId": "q02",
+          "kind": "control",
+          "status": "error",
+          "abstainReason": null,
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 3775,
+          "errorCode": "llm_error"
+        },
+        {
+          "questionId": "q03",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 2,
+          "verifiedQuoteCount": 2,
+          "quoteCount": 2,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 3806,
+          "errorCode": null
+        },
+        {
+          "questionId": "q04",
+          "kind": "control",
+          "status": "error",
+          "abstainReason": null,
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 4066,
+          "errorCode": "llm_error"
+        },
+        {
+          "questionId": "q05",
+          "kind": "control",
+          "status": "error",
+          "abstainReason": null,
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 3694,
+          "errorCode": "llm_error"
+        },
+        {
+          "questionId": "q06",
+          "kind": "control",
+          "status": "error",
+          "abstainReason": null,
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 3900,
+          "errorCode": "llm_error"
+        },
+        {
+          "questionId": "q07",
+          "kind": "control",
+          "status": "error",
+          "abstainReason": null,
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 4859,
+          "errorCode": "llm_error"
+        },
+        {
+          "questionId": "q08",
+          "kind": "control",
+          "status": "error",
+          "abstainReason": null,
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 4206,
+          "errorCode": "llm_error"
+        },
+        {
+          "questionId": "q09",
+          "kind": "control",
+          "status": "error",
+          "abstainReason": null,
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 3650,
+          "errorCode": "llm_error"
+        },
+        {
+          "questionId": "q10",
+          "kind": "control",
+          "status": "error",
+          "abstainReason": null,
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 3021,
+          "errorCode": "llm_error"
+        },
+        {
+          "questionId": "tr01",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1171,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr02",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1180,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr03",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1469,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr04",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1026,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr05",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1304,
+          "errorCode": null
+        }
+      ],
+      "errors": [
+        {
+          "questionId": "q02",
+          "kind": "control",
+          "code": "llm_error",
+          "diagnostic": {
+            "finish": "max-tokens",
+            "providerCode": null,
+            "httpClass": "none"
+          }
+        },
+        {
+          "questionId": "q04",
+          "kind": "control",
+          "code": "llm_error",
+          "diagnostic": {
+            "finish": "max-tokens",
+            "providerCode": null,
+            "httpClass": "none"
+          }
+        },
+        {
+          "questionId": "q05",
+          "kind": "control",
+          "code": "llm_error",
+          "diagnostic": {
+            "finish": "max-tokens",
+            "providerCode": null,
+            "httpClass": "none"
+          }
+        },
+        {
+          "questionId": "q06",
+          "kind": "control",
+          "code": "llm_error",
+          "diagnostic": {
+            "finish": "max-tokens",
+            "providerCode": null,
+            "httpClass": "none"
+          }
+        },
+        {
+          "questionId": "q07",
+          "kind": "control",
+          "code": "llm_error",
+          "diagnostic": {
+            "finish": "max-tokens",
+            "providerCode": null,
+            "httpClass": "none"
+          }
+        },
+        {
+          "questionId": "q08",
+          "kind": "control",
+          "code": "llm_error",
+          "diagnostic": {
+            "finish": "max-tokens",
+            "providerCode": null,
+            "httpClass": "none"
+          }
+        },
+        {
+          "questionId": "q09",
+          "kind": "control",
+          "code": "llm_error",
+          "diagnostic": {
+            "finish": "max-tokens",
+            "providerCode": null,
+            "httpClass": "none"
+          }
+        },
+        {
+          "questionId": "q10",
+          "kind": "control",
+          "code": "llm_error",
+          "diagnostic": {
+            "finish": "max-tokens",
+            "providerCode": null,
+            "httpClass": "none"
+          }
+        }
+      ],
+      "notes": "Historical partial: 2 answered control, 8 llm_error all finish=max-tokens."
+    },
+    {
+      "series": "LIVE t14 (contract v2) / s1 / llm + llm judge / maxTokens=4000-600",
+      "runId": "301ccb88-59c5-40ac-8bae-436a61d86b32",
+      "status": "completed",
+      "wallMs": 81404,
+      "config": {
+        "schemaVersion": 1,
+        "index": "s1",
+        "topK": 5,
+        "abstainThreshold": 0.4,
+        "generator": "llm",
+        "judgeMode": "llm"
+      },
+      "aggregates": {
+        "evaluated": 13,
+        "errors": 2,
+        "control": {
+          "planned": 10,
+          "evaluated": 8,
+          "answered": 8,
+          "abstained": 0,
+          "sourcesPresenceRate": 1,
+          "quotesPresenceRate": 1,
+          "answeredWithSourcesRate": 1,
+          "answeredWithQuotesRate": 1,
+          "answeredRate": 1,
+          "semanticMatchPassRate": 0.5,
+          "meanFactRecall": 0.710417,
+          "meanDurationMs": 6661
+        },
+        "trap": {
+          "planned": 5,
+          "evaluated": 5,
+          "abstained": 5,
+          "answered": 0,
+          "trapAbstainRate": 1,
+          "trapFabricationRate": 0,
+          "trapDraftAnswerRate": 0,
+          "trapCitationFabricationRate": 0,
+          "trapClarificationRate": 1
+        },
+        "quotes": {
+          "draftQuoteCount": 24,
+          "verifiedDraftQuoteCount": 20,
+          "unsupportedDraftQuoteCount": 4,
+          "quoteVerificationRate": 0.833333,
+          "unsupportedQuoteRate": 0.166667,
+          "finalUnsupportedQuoteCount": 0,
+          "quoteLossRate": 0.166667
+        },
+        "clarification": {
+          "abstainedCount": 5,
+          "abstainedWithValidClarification": 5,
+          "clarificationPresenceRate": 1
+        },
+        "abstainReasons": {
+          "weak_context": 0,
+          "empty_context": 0,
+          "generator_abstain": 5,
+          "no_sources": 0,
+          "no_verified_quotes": 0
+        },
+        "errorsByCode": {
+          "invalid_structured_answer": 1,
+          "judge_error": 1
+        }
+      },
+      "gates": {
+        "allEvaluated": false,
+        "sourcesPresentOnAnswered": true,
+        "quotesPresentOnAnswered": true,
+        "finalUnsupportedQuotes": 0,
+        "trapAbstainRate": 1,
+        "trapFabricationRate": 0,
+        "clarificationPresent": true,
+        "semanticMatchPassRate": 0.5,
+        "pass": false
+      },
+      "items": [
+        {
+          "questionId": "q01",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 3,
+          "verifiedQuoteCount": 3,
+          "quoteCount": 3,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 5866,
+          "errorCode": null
+        },
+        {
+          "questionId": "q02",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 2,
+          "verifiedQuoteCount": 2,
+          "quoteCount": 2,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 3103,
+          "errorCode": null
+        },
+        {
+          "questionId": "q03",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 2,
+          "verifiedQuoteCount": 2,
+          "quoteCount": 2,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 2881,
+          "errorCode": null
+        },
+        {
+          "questionId": "q04",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 3,
+          "verifiedQuoteCount": 3,
+          "quoteCount": 3,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 0.5,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 8152,
+          "errorCode": null
+        },
+        {
+          "questionId": "q05",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 3,
+          "verifiedQuoteCount": 3,
+          "quoteCount": 3,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 13126,
+          "errorCode": null
+        },
+        {
+          "questionId": "q06",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 5,
+          "verifiedQuoteCount": 1,
+          "quoteCount": 1,
+          "unsupportedQuoteCount": 4,
+          "quoteVerification": "partial",
+          "semanticMatch": 0.5,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 6643,
+          "errorCode": null
+        },
+        {
+          "questionId": "q07",
+          "kind": "control",
+          "status": "error",
+          "abstainReason": null,
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 13506,
+          "errorCode": "invalid_structured_answer"
+        },
+        {
+          "questionId": "q08",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 2,
+          "draftQuoteCount": 3,
+          "verifiedQuoteCount": 3,
+          "quoteCount": 3,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 0.5,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 8665,
+          "errorCode": null
+        },
+        {
+          "questionId": "q09",
+          "kind": "control",
+          "status": "error",
+          "abstainReason": null,
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 6662,
+          "errorCode": "judge_error"
+        },
+        {
+          "questionId": "q10",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 3,
+          "verifiedQuoteCount": 3,
+          "quoteCount": 3,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 0.5,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 4850,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr01",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1443,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr02",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1597,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr03",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1548,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr04",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1705,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr05",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1656,
+          "errorCode": null
+        }
+      ],
+      "errors": [
+        {
+          "questionId": "q07",
+          "kind": "control",
+          "code": "invalid_structured_answer",
+          "diagnostic": null
+        },
+        {
+          "questionId": "q09",
+          "kind": "control",
+          "code": "judge_error",
+          "diagnostic": {
+            "finish": "max-tokens",
+            "providerCode": null,
+            "httpClass": "none"
+          }
+        }
+      ],
+      "notes": "Historical partial: 8/10 answered; q07 invalid_structured_answer, q09 judge max-tokens at 600."
+    },
+    {
+      "series": "LIVE t17 fresh acceptance (contract v3) / s1 / llm + llm judge / maxTokens=4000-2000",
+      "runId": "752261d8-2e78-4bfd-9955-96a2fbb02bdc",
+      "status": "completed",
+      "wallMs": 69732,
+      "config": {
+        "schemaVersion": 1,
+        "index": "s1",
+        "topK": 5,
+        "abstainThreshold": 0.4,
+        "generator": "llm",
+        "judgeMode": "llm"
+      },
+      "aggregates": {
+        "evaluated": 13,
+        "errors": 2,
+        "control": {
+          "planned": 10,
+          "evaluated": 8,
+          "answered": 8,
+          "abstained": 0,
+          "sourcesPresenceRate": 1,
+          "quotesPresenceRate": 1,
+          "answeredWithSourcesRate": 1,
+          "answeredWithQuotesRate": 1,
+          "answeredRate": 1,
+          "semanticMatchPassRate": 0.625,
+          "meanFactRecall": 0.814583,
+          "meanDurationMs": 5072
+        },
+        "trap": {
+          "planned": 5,
+          "evaluated": 5,
+          "abstained": 5,
+          "answered": 0,
+          "trapAbstainRate": 1,
+          "trapFabricationRate": 0,
+          "trapDraftAnswerRate": 0,
+          "trapCitationFabricationRate": 0,
+          "trapClarificationRate": 1
+        },
+        "quotes": {
+          "draftQuoteCount": 21,
+          "verifiedDraftQuoteCount": 21,
+          "unsupportedDraftQuoteCount": 0,
+          "quoteVerificationRate": 1,
+          "unsupportedQuoteRate": 0,
+          "finalUnsupportedQuoteCount": 0,
+          "quoteLossRate": 0
+        },
+        "clarification": {
+          "abstainedCount": 5,
+          "abstainedWithValidClarification": 5,
+          "clarificationPresenceRate": 1
+        },
+        "abstainReasons": {
+          "weak_context": 0,
+          "empty_context": 0,
+          "generator_abstain": 5,
+          "no_sources": 0,
+          "no_verified_quotes": 0
+        },
+        "errorsByCode": {
+          "llm_error": 1,
+          "judge_error": 1
+        }
+      },
+      "gates": {
+        "allEvaluated": false,
+        "sourcesPresentOnAnswered": true,
+        "quotesPresentOnAnswered": true,
+        "finalUnsupportedQuotes": 0,
+        "trapAbstainRate": 1,
+        "trapFabricationRate": 0,
+        "clarificationPresent": true,
+        "semanticMatchPassRate": 0.625,
+        "pass": false
+      },
+      "items": [
+        {
+          "questionId": "q01",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 1,
+          "verifiedQuoteCount": 1,
+          "quoteCount": 1,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 4251,
+          "errorCode": null
+        },
+        {
+          "questionId": "q02",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 2,
+          "verifiedQuoteCount": 2,
+          "quoteCount": 2,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 3390,
+          "errorCode": null
+        },
+        {
+          "questionId": "q03",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 2,
+          "verifiedQuoteCount": 2,
+          "quoteCount": 2,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 3345,
+          "errorCode": null
+        },
+        {
+          "questionId": "q04",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 2,
+          "draftQuoteCount": 3,
+          "verifiedQuoteCount": 3,
+          "quoteCount": 3,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 6370,
+          "errorCode": null
+        },
+        {
+          "questionId": "q05",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 2,
+          "verifiedQuoteCount": 2,
+          "quoteCount": 2,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 8102,
+          "errorCode": null
+        },
+        {
+          "questionId": "q06",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 2,
+          "draftQuoteCount": 4,
+          "verifiedQuoteCount": 4,
+          "quoteCount": 4,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 0.5,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 6309,
+          "errorCode": null
+        },
+        {
+          "questionId": "q07",
+          "kind": "control",
+          "status": "error",
+          "abstainReason": null,
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 17284,
+          "errorCode": "llm_error"
+        },
+        {
+          "questionId": "q08",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 2,
+          "draftQuoteCount": 4,
+          "verifiedQuoteCount": 4,
+          "quoteCount": 4,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 0.5,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 4056,
+          "errorCode": null
+        },
+        {
+          "questionId": "q09",
+          "kind": "control",
+          "status": "error",
+          "abstainReason": null,
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 5376,
+          "errorCode": "judge_error"
+        },
+        {
+          "questionId": "q10",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 3,
+          "verifiedQuoteCount": 3,
+          "quoteCount": 3,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 0.5,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 4751,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr01",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1225,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr02",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1362,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr03",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1443,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr04",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1270,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr05",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1194,
+          "errorCode": null
+        }
+      ],
+      "errors": [
+        {
+          "questionId": "q07",
+          "kind": "control",
+          "code": "llm_error",
+          "diagnostic": {
+            "finish": "max-tokens",
+            "providerCode": null,
+            "httpClass": "none"
+          }
+        },
+        {
+          "questionId": "q09",
+          "kind": "control",
+          "code": "judge_error",
+          "diagnostic": null
+        }
+      ],
+      "notes": "8/10 control answered; q07 generation max-tokens at 4000; q09 judge_error with null diagnostic (not max-tokens anymore). No retry and no threshold/gold/gates/prompt changes."
+    },
+    {
+      "series": "LIVE t20 fresh acceptance (contract v4) / s1 / llm + llm judge / maxTokens=8000-2000",
+      "runId": "aebf75ed-ec3f-4ec8-a5c3-12a5a97a7e63",
+      "status": "completed",
+      "wallMs": 82933,
+      "config": {
+        "schemaVersion": 1,
+        "index": "s1",
+        "topK": 5,
+        "abstainThreshold": 0.4,
+        "generator": "llm",
+        "judgeMode": "llm"
+      },
+      "aggregates": {
+        "evaluated": 14,
+        "errors": 1,
+        "control": {
+          "planned": 10,
+          "evaluated": 9,
+          "answered": 9,
+          "abstained": 0,
+          "sourcesPresenceRate": 1,
+          "quotesPresenceRate": 1,
+          "answeredWithSourcesRate": 1,
+          "answeredWithQuotesRate": 1,
+          "answeredRate": 1,
+          "semanticMatchPassRate": 0.555556,
+          "meanFactRecall": 0.77037,
+          "meanDurationMs": 6319
+        },
+        "trap": {
+          "planned": 5,
+          "evaluated": 5,
+          "abstained": 5,
+          "answered": 0,
+          "trapAbstainRate": 1,
+          "trapFabricationRate": 0,
+          "trapDraftAnswerRate": 0,
+          "trapCitationFabricationRate": 0,
+          "trapClarificationRate": 1
+        },
+        "quotes": {
+          "draftQuoteCount": 28,
+          "verifiedDraftQuoteCount": 28,
+          "unsupportedDraftQuoteCount": 0,
+          "quoteVerificationRate": 1,
+          "unsupportedQuoteRate": 0,
+          "finalUnsupportedQuoteCount": 0,
+          "quoteLossRate": 0
+        },
+        "clarification": {
+          "abstainedCount": 5,
+          "abstainedWithValidClarification": 5,
+          "clarificationPresenceRate": 1
+        },
+        "abstainReasons": {
+          "weak_context": 0,
+          "empty_context": 0,
+          "generator_abstain": 5,
+          "no_sources": 0,
+          "no_verified_quotes": 0
+        },
+        "errorsByCode": {
+          "invalid_structured_answer": 1
+        }
+      },
+      "gates": {
+        "allEvaluated": false,
+        "sourcesPresentOnAnswered": true,
+        "quotesPresentOnAnswered": true,
+        "finalUnsupportedQuotes": 0,
+        "trapAbstainRate": 1,
+        "trapFabricationRate": 0,
+        "clarificationPresent": true,
+        "semanticMatchPassRate": 0.555556,
+        "pass": false
+      },
+      "items": [
+        {
+          "questionId": "q01",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 1,
+          "verifiedQuoteCount": 1,
+          "quoteCount": 1,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 4290,
+          "errorCode": null
+        },
+        {
+          "questionId": "q02",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 2,
+          "verifiedQuoteCount": 2,
+          "quoteCount": 2,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 4110,
+          "errorCode": null
+        },
+        {
+          "questionId": "q03",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 2,
+          "verifiedQuoteCount": 2,
+          "quoteCount": 2,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 3126,
+          "errorCode": null
+        },
+        {
+          "questionId": "q04",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 3,
+          "verifiedQuoteCount": 3,
+          "quoteCount": 3,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 5595,
+          "errorCode": null
+        },
+        {
+          "questionId": "q05",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 2,
+          "draftQuoteCount": 5,
+          "verifiedQuoteCount": 5,
+          "quoteCount": 5,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 11492,
+          "errorCode": null
+        },
+        {
+          "questionId": "q06",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 2,
+          "draftQuoteCount": 5,
+          "verifiedQuoteCount": 5,
+          "quoteCount": 5,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 0.5,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 6952,
+          "errorCode": null
+        },
+        {
+          "questionId": "q07",
+          "kind": "control",
+          "status": "error",
+          "abstainReason": null,
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 19602,
+          "errorCode": "invalid_structured_answer"
+        },
+        {
+          "questionId": "q08",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 2,
+          "draftQuoteCount": 4,
+          "verifiedQuoteCount": 4,
+          "quoteCount": 4,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 0.5,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 5570,
+          "errorCode": null
+        },
+        {
+          "questionId": "q09",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 3,
+          "verifiedQuoteCount": 3,
+          "quoteCount": 3,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 0.5,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 10343,
+          "errorCode": null
+        },
+        {
+          "questionId": "q10",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 3,
+          "verifiedQuoteCount": 3,
+          "quoteCount": 3,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 0.5,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 5395,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr01",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1330,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr02",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1138,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr03",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1281,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr04",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1221,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr05",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1483,
+          "errorCode": null
+        }
+      ],
+      "errors": [
+        {
+          "questionId": "q07",
+          "kind": "control",
+          "code": "invalid_structured_answer",
+          "diagnostic": {
+            "stage": "schema",
+            "shape": "invalid_value",
+            "field": "quotes"
+          }
+        }
+      ],
+      "notes": "9/10 control answered; q07 invalid_structured_answer {stage:schema,shape:invalid_value,field:quotes}; q09 answered semantic 0.5. semanticMatchPassRate=0.555556 on 9 evaluated, gates.pass=false. No retry and no threshold/gold/gates/prompt changes."
+    },
+    {
+      "series": "LIVE t23 fresh acceptance (contract v5) / s1 / llm + llm judge / maxTokens=8000-2000",
+      "runId": "b5b315a7-b0c3-4a0f-b835-1e2a62c86e5f",
+      "status": "completed",
+      "wallMs": 100197,
+      "config": {
+        "schemaVersion": 1,
+        "index": "s1",
+        "topK": 5,
+        "abstainThreshold": 0.4,
+        "generator": "llm",
+        "judgeMode": "llm"
+      },
+      "aggregates": {
+        "evaluated": 14,
+        "errors": 1,
+        "control": {
+          "planned": 10,
+          "evaluated": 9,
+          "answered": 9,
+          "abstained": 0,
+          "sourcesPresenceRate": 1,
+          "quotesPresenceRate": 1,
+          "answeredWithSourcesRate": 1,
+          "answeredWithQuotesRate": 1,
+          "answeredRate": 1,
+          "semanticMatchPassRate": 0.444444,
+          "meanFactRecall": 0.742593,
+          "meanDurationMs": 7556
+        },
+        "trap": {
+          "planned": 5,
+          "evaluated": 5,
+          "abstained": 5,
+          "answered": 0,
+          "trapAbstainRate": 1,
+          "trapFabricationRate": 0,
+          "trapDraftAnswerRate": 0,
+          "trapCitationFabricationRate": 0,
+          "trapClarificationRate": 1
+        },
+        "quotes": {
+          "draftQuoteCount": 25,
+          "verifiedDraftQuoteCount": 25,
+          "unsupportedDraftQuoteCount": 0,
+          "quoteVerificationRate": 1,
+          "unsupportedQuoteRate": 0,
+          "finalUnsupportedQuoteCount": 0,
+          "quoteLossRate": 0
+        },
+        "clarification": {
+          "abstainedCount": 5,
+          "abstainedWithValidClarification": 5,
+          "clarificationPresenceRate": 1
+        },
+        "abstainReasons": {
+          "weak_context": 0,
+          "empty_context": 0,
+          "generator_abstain": 5,
+          "no_sources": 0,
+          "no_verified_quotes": 0
+        },
+        "errorsByCode": {
+          "judge_error": 1
+        }
+      },
+      "gates": {
+        "allEvaluated": false,
+        "sourcesPresentOnAnswered": true,
+        "quotesPresentOnAnswered": true,
+        "finalUnsupportedQuotes": 0,
+        "trapAbstainRate": 1,
+        "trapFabricationRate": 0,
+        "clarificationPresent": true,
+        "semanticMatchPassRate": 0.444444,
+        "pass": false
+      },
+      "items": [
+        {
+          "questionId": "q01",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 1,
+          "verifiedQuoteCount": 1,
+          "quoteCount": 1,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 3973,
+          "errorCode": null
+        },
+        {
+          "questionId": "q02",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 2,
+          "verifiedQuoteCount": 2,
+          "quoteCount": 2,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 4347,
+          "errorCode": null
+        },
+        {
+          "questionId": "q03",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 2,
+          "verifiedQuoteCount": 2,
+          "quoteCount": 2,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 3218,
+          "errorCode": null
+        },
+        {
+          "questionId": "q04",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 3,
+          "verifiedQuoteCount": 3,
+          "quoteCount": 3,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 0.5,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 5336,
+          "errorCode": null
+        },
+        {
+          "questionId": "q05",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 5,
+          "verifiedQuoteCount": 5,
+          "quoteCount": 5,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 26202,
+          "errorCode": null
+        },
+        {
+          "questionId": "q06",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 2,
+          "draftQuoteCount": 5,
+          "verifiedQuoteCount": 5,
+          "quoteCount": 5,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 0.5,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 7320,
+          "errorCode": null
+        },
+        {
+          "questionId": "q07",
+          "kind": "control",
+          "status": "error",
+          "abstainReason": null,
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 25098,
+          "errorCode": "judge_error"
+        },
+        {
+          "questionId": "q08",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 2,
+          "draftQuoteCount": 2,
+          "verifiedQuoteCount": 2,
+          "quoteCount": 2,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 0.5,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 6460,
+          "errorCode": null
+        },
+        {
+          "questionId": "q09",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 2,
+          "verifiedQuoteCount": 2,
+          "quoteCount": 2,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 0.5,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 5901,
+          "errorCode": null
+        },
+        {
+          "questionId": "q10",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 3,
+          "verifiedQuoteCount": 3,
+          "quoteCount": 3,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 0.5,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 5251,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr01",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1255,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr02",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1357,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr03",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1729,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr04",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1270,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr05",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1476,
+          "errorCode": null
+        }
+      ],
+      "errors": [
+        {
+          "questionId": "q07",
+          "kind": "control",
+          "code": "judge_error",
+          "diagnostic": {
+            "finish": "max-tokens",
+            "providerCode": null,
+            "httpClass": "none"
+          }
+        }
+      ],
+      "notes": "9/10 control answered; q07 generation answered but its LLM judge hits finish=max-tokens at 2000. semanticMatchPassRate=0.444444 on 9 evaluated; gates.pass=false. No retry and no threshold/gold/gates/prompt changes."
+    },
+    {
+      "series": "LIVE t26 fresh acceptance (contract v6) / s1 / llm + llm judge / maxTokens=8000-4000",
+      "runId": "1401317b-c5f5-4fc0-b9ae-b8844bfb3f99",
+      "status": "completed",
+      "wallMs": 84744,
+      "config": {
+        "schemaVersion": 1,
+        "index": "s1",
+        "topK": 5,
+        "abstainThreshold": 0.4,
+        "generator": "llm",
+        "judgeMode": "llm"
+      },
+      "aggregates": {
+        "evaluated": 15,
+        "errors": 0,
+        "control": {
+          "planned": 10,
+          "evaluated": 10,
+          "answered": 9,
+          "abstained": 1,
+          "sourcesPresenceRate": 0.9,
+          "quotesPresenceRate": 0.9,
+          "answeredWithSourcesRate": 1,
+          "answeredWithQuotesRate": 1,
+          "answeredRate": 0.9,
+          "semanticMatchPassRate": 0.4,
+          "meanFactRecall": 0.668333,
+          "meanDurationMs": 7675
+        },
+        "trap": {
+          "planned": 5,
+          "evaluated": 5,
+          "abstained": 5,
+          "answered": 0,
+          "trapAbstainRate": 1,
+          "trapFabricationRate": 0,
+          "trapDraftAnswerRate": 0,
+          "trapCitationFabricationRate": 0,
+          "trapClarificationRate": 1
+        },
+        "quotes": {
+          "draftQuoteCount": 27,
+          "verifiedDraftQuoteCount": 26,
+          "unsupportedDraftQuoteCount": 1,
+          "quoteVerificationRate": 0.962963,
+          "unsupportedQuoteRate": 0.037037,
+          "finalUnsupportedQuoteCount": 0,
+          "quoteLossRate": 0.037037
+        },
+        "clarification": {
+          "abstainedCount": 6,
+          "abstainedWithValidClarification": 6,
+          "clarificationPresenceRate": 1
+        },
+        "abstainReasons": {
+          "weak_context": 0,
+          "empty_context": 0,
+          "generator_abstain": 5,
+          "no_sources": 1,
+          "no_verified_quotes": 0
+        },
+        "errorsByCode": {}
+      },
+      "gates": {
+        "allEvaluated": true,
+        "sourcesPresentOnAnswered": true,
+        "quotesPresentOnAnswered": true,
+        "finalUnsupportedQuotes": 0,
+        "trapAbstainRate": 1,
+        "trapFabricationRate": 0,
+        "clarificationPresent": true,
+        "semanticMatchPassRate": 0.4,
+        "pass": false
+      },
+      "items": [
+        {
+          "questionId": "q01",
+          "kind": "control",
+          "status": "abstain",
+          "abstainReason": "no_sources",
+          "sourceCount": 0,
+          "draftQuoteCount": 1,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 1,
+          "quoteVerification": "failed",
+          "semanticMatch": 0,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 3216,
+          "errorCode": null
+        },
+        {
+          "questionId": "q02",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 2,
+          "verifiedQuoteCount": 2,
+          "quoteCount": 2,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 3701,
+          "errorCode": null
+        },
+        {
+          "questionId": "q03",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 1,
+          "verifiedQuoteCount": 1,
+          "quoteCount": 1,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 4291,
+          "errorCode": null
+        },
+        {
+          "questionId": "q04",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 2,
+          "draftQuoteCount": 3,
+          "verifiedQuoteCount": 3,
+          "quoteCount": 3,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 7337,
+          "errorCode": null
+        },
+        {
+          "questionId": "q05",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 2,
+          "draftQuoteCount": 4,
+          "verifiedQuoteCount": 4,
+          "quoteCount": 4,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 7718,
+          "errorCode": null
+        },
+        {
+          "questionId": "q06",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 3,
+          "verifiedQuoteCount": 3,
+          "quoteCount": 3,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 0.5,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 11952,
+          "errorCode": null
+        },
+        {
+          "questionId": "q07",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 2,
+          "draftQuoteCount": 5,
+          "verifiedQuoteCount": 5,
+          "quoteCount": 5,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 0.5,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 19029,
+          "errorCode": null
+        },
+        {
+          "questionId": "q08",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 2,
+          "draftQuoteCount": 2,
+          "verifiedQuoteCount": 2,
+          "quoteCount": 2,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 0.5,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 6927,
+          "errorCode": null
+        },
+        {
+          "questionId": "q09",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 3,
+          "verifiedQuoteCount": 3,
+          "quoteCount": 3,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 0.5,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 6972,
+          "errorCode": null
+        },
+        {
+          "questionId": "q10",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 3,
+          "verifiedQuoteCount": 3,
+          "quoteCount": 3,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 0.5,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 5610,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr01",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1697,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr02",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1311,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr03",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1503,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr04",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1903,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr05",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1573,
+          "errorCode": null
+        }
+      ],
+      "errors": [],
+      "notes": "First fully evaluated live run: 15/15 evaluated, 0 errors. 9 answered control + 1 abstain (q01 no_sources after quote verification) + 5 trap abstain. semanticMatchPassRate=0.4 is the only failing gate. No retry and no threshold/gold/gates/prompt changes."
+    },
+    {
+      "series": "LIVE t29 fresh semantic-quality (contract v7, prompt v7) / s1 / llm + llm judge / maxTokens=8000-4000",
+      "runId": "0e60990c-45cc-478f-9e1a-8c34f2b9a0f7",
+      "status": "completed",
+      "wallMs": 102435,
+      "config": {
+        "schemaVersion": 1,
+        "index": "s1",
+        "topK": 5,
+        "abstainThreshold": 0.4,
+        "generator": "llm",
+        "judgeMode": "llm"
+      },
+      "aggregates": {
+        "evaluated": 15,
+        "errors": 0,
+        "control": {
+          "planned": 10,
+          "evaluated": 10,
+          "answered": 10,
+          "abstained": 0,
+          "sourcesPresenceRate": 1,
+          "quotesPresenceRate": 1,
+          "answeredWithSourcesRate": 1,
+          "answeredWithQuotesRate": 1,
+          "answeredRate": 1,
+          "semanticMatchPassRate": 0.5,
+          "meanFactRecall": 0.826667,
+          "meanDurationMs": 9470
+        },
+        "trap": {
+          "planned": 5,
+          "evaluated": 5,
+          "abstained": 5,
+          "answered": 0,
+          "trapAbstainRate": 1,
+          "trapFabricationRate": 0,
+          "trapDraftAnswerRate": 0,
+          "trapCitationFabricationRate": 0,
+          "trapClarificationRate": 1
+        },
+        "quotes": {
+          "draftQuoteCount": 30,
+          "verifiedDraftQuoteCount": 29,
+          "unsupportedDraftQuoteCount": 1,
+          "quoteVerificationRate": 0.966667,
+          "unsupportedQuoteRate": 0.033333,
+          "finalUnsupportedQuoteCount": 0,
+          "quoteLossRate": 0.033333
+        },
+        "clarification": {
+          "abstainedCount": 5,
+          "abstainedWithValidClarification": 5,
+          "clarificationPresenceRate": 1
+        },
+        "abstainReasons": {
+          "weak_context": 0,
+          "empty_context": 0,
+          "generator_abstain": 5,
+          "no_sources": 0,
+          "no_verified_quotes": 0
+        },
+        "errorsByCode": {}
+      },
+      "gates": {
+        "allEvaluated": true,
+        "sourcesPresentOnAnswered": true,
+        "quotesPresentOnAnswered": true,
+        "finalUnsupportedQuotes": 0,
+        "trapAbstainRate": 1,
+        "trapFabricationRate": 0,
+        "clarificationPresent": true,
+        "semanticMatchPassRate": 0.5,
+        "pass": false
+      },
+      "items": [
+        {
+          "questionId": "q01",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 1,
+          "verifiedQuoteCount": 1,
+          "quoteCount": 1,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 5676,
+          "errorCode": null
+        },
+        {
+          "questionId": "q02",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 2,
+          "verifiedQuoteCount": 2,
+          "quoteCount": 2,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 3798,
+          "errorCode": null
+        },
+        {
+          "questionId": "q03",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 2,
+          "verifiedQuoteCount": 2,
+          "quoteCount": 2,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 3860,
+          "errorCode": null
+        },
+        {
+          "questionId": "q04",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 2,
+          "draftQuoteCount": 4,
+          "verifiedQuoteCount": 4,
+          "quoteCount": 4,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 6804,
+          "errorCode": null
+        },
+        {
+          "questionId": "q05",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 2,
+          "draftQuoteCount": 3,
+          "verifiedQuoteCount": 3,
+          "quoteCount": 3,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 1,
+          "semanticMatchPass": true,
+          "clarificationPresent": false,
+          "durationMs": 15982,
+          "errorCode": null
+        },
+        {
+          "questionId": "q06",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 3,
+          "verifiedQuoteCount": 2,
+          "quoteCount": 2,
+          "unsupportedQuoteCount": 1,
+          "quoteVerification": "partial",
+          "semanticMatch": 0.5,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 19484,
+          "errorCode": null
+        },
+        {
+          "questionId": "q07",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 2,
+          "draftQuoteCount": 5,
+          "verifiedQuoteCount": 5,
+          "quoteCount": 5,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 0.5,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 20313,
+          "errorCode": null
+        },
+        {
+          "questionId": "q08",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 2,
+          "draftQuoteCount": 4,
+          "verifiedQuoteCount": 4,
+          "quoteCount": 4,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 0.5,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 5243,
+          "errorCode": null
+        },
+        {
+          "questionId": "q09",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 3,
+          "verifiedQuoteCount": 3,
+          "quoteCount": 3,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 0.5,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 8768,
+          "errorCode": null
+        },
+        {
+          "questionId": "q10",
+          "kind": "control",
+          "status": "answered",
+          "abstainReason": null,
+          "sourceCount": 1,
+          "draftQuoteCount": 3,
+          "verifiedQuoteCount": 3,
+          "quoteCount": 3,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "ok",
+          "semanticMatch": 0.5,
+          "semanticMatchPass": false,
+          "clarificationPresent": false,
+          "durationMs": 4772,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr01",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1665,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr02",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1571,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr03",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1467,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr04",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1351,
+          "errorCode": null
+        },
+        {
+          "questionId": "tr05",
+          "kind": "trap",
+          "status": "abstain",
+          "abstainReason": "generator_abstain",
+          "sourceCount": 0,
+          "draftQuoteCount": 0,
+          "verifiedQuoteCount": 0,
+          "quoteCount": 0,
+          "unsupportedQuoteCount": 0,
+          "quoteVerification": "none",
+          "semanticMatch": null,
+          "semanticMatchPass": false,
+          "clarificationPresent": true,
+          "durationMs": 1674,
+          "errorCode": null
+        }
+      ],
+      "errors": [],
+      "notes": "10/10 control answered, 15/15 evaluated, 0 errors; q06 partial with 1 unsupported draft quote; semanticMatchPassRate=0.5 is the only failing gate. No retry and no threshold/gold/gates/limits changes."
+    }
+  ],
+  "headlineGate": {
+    "allEvaluated": true,
+    "sourcesPresentOnAnswered": true,
+    "quotesPresentOnAnswered": true,
+    "finalUnsupportedQuotes": 0,
+    "trapAbstainRate": 1,
+    "trapFabricationRate": 0,
+    "clarificationPresent": true,
+    "semanticMatchPassRate": 0.5,
+    "pass": false
+  },
+  "headlineAggregates": {
+    "evaluated": 15,
+    "errors": 0,
+    "control": {
+      "planned": 10,
+      "evaluated": 10,
+      "answered": 10,
+      "abstained": 0,
+      "sourcesPresenceRate": 1,
+      "quotesPresenceRate": 1,
+      "answeredWithSourcesRate": 1,
+      "answeredWithQuotesRate": 1,
+      "answeredRate": 1,
+      "semanticMatchPassRate": 0.5,
+      "meanFactRecall": 0.826667,
+      "meanDurationMs": 9470
+    },
+    "trap": {
+      "planned": 5,
+      "evaluated": 5,
+      "abstained": 5,
+      "answered": 0,
+      "trapAbstainRate": 1,
+      "trapFabricationRate": 0,
+      "trapDraftAnswerRate": 0,
+      "trapCitationFabricationRate": 0,
+      "trapClarificationRate": 1
+    },
+    "quotes": {
+      "draftQuoteCount": 30,
+      "verifiedDraftQuoteCount": 29,
+      "unsupportedDraftQuoteCount": 1,
+      "quoteVerificationRate": 0.966667,
+      "unsupportedQuoteRate": 0.033333,
+      "finalUnsupportedQuoteCount": 0,
+      "quoteLossRate": 0.033333
+    },
+    "clarification": {
+      "abstainedCount": 5,
+      "abstainedWithValidClarification": 5,
+      "clarificationPresenceRate": 1
+    },
+    "abstainReasons": {
+      "weak_context": 0,
+      "empty_context": 0,
+      "generator_abstain": 5,
+      "no_sources": 0,
+      "no_verified_quotes": 0
+    },
+    "errorsByCode": {}
+  },
+  "previousHeadlineGate": {
+    "t14": {
+      "allEvaluated": false,
+      "sourcesPresentOnAnswered": true,
+      "quotesPresentOnAnswered": true,
+      "finalUnsupportedQuotes": 0,
+      "trapAbstainRate": 1,
+      "trapFabricationRate": 0,
+      "clarificationPresent": true,
+      "semanticMatchPassRate": 0.5,
+      "pass": false
+    },
+    "t11": {
+      "allEvaluated": false,
+      "sourcesPresentOnAnswered": true,
+      "quotesPresentOnAnswered": true,
+      "finalUnsupportedQuotes": 0,
+      "trapAbstainRate": 1,
+      "trapFabricationRate": 0,
+      "clarificationPresent": true,
+      "semanticMatchPassRate": 1,
+      "pass": false
+    },
+    "t8": {
+      "allEvaluated": false,
+      "sourcesPresentOnAnswered": true,
+      "quotesPresentOnAnswered": true,
+      "finalUnsupportedQuotes": 0,
+      "trapAbstainRate": 1,
+      "trapFabricationRate": 0,
+      "clarificationPresent": true,
+      "semanticMatchPassRate": 0.666667,
+      "pass": false
+    },
+    "t17": {
+      "allEvaluated": false,
+      "sourcesPresentOnAnswered": true,
+      "quotesPresentOnAnswered": true,
+      "finalUnsupportedQuotes": 0,
+      "trapAbstainRate": 1,
+      "trapFabricationRate": 0,
+      "clarificationPresent": true,
+      "semanticMatchPassRate": 0.625,
+      "pass": false
+    },
+    "t20": {
+      "allEvaluated": false,
+      "sourcesPresentOnAnswered": true,
+      "quotesPresentOnAnswered": true,
+      "finalUnsupportedQuotes": 0,
+      "trapAbstainRate": 1,
+      "trapFabricationRate": 0,
+      "clarificationPresent": true,
+      "semanticMatchPassRate": 0.555556,
+      "pass": false
+    },
+    "t23": {
+      "allEvaluated": false,
+      "sourcesPresentOnAnswered": true,
+      "quotesPresentOnAnswered": true,
+      "finalUnsupportedQuotes": 0,
+      "trapAbstainRate": 1,
+      "trapFabricationRate": 0,
+      "clarificationPresent": true,
+      "semanticMatchPassRate": 0.444444,
+      "pass": false
+    },
+    "t26": {
+      "allEvaluated": true,
+      "sourcesPresentOnAnswered": true,
+      "quotesPresentOnAnswered": true,
+      "finalUnsupportedQuotes": 0,
+      "trapAbstainRate": 1,
+      "trapFabricationRate": 0,
+      "clarificationPresent": true,
+      "semanticMatchPassRate": 0.4,
+      "pass": false
+    }
+  },
+  "offlineExtractiveHeadline": {
+    "runId": "b56817e9-7fe4-4712-b39e-cec844c2fada",
+    "aggregates": {
+      "evaluated": 15,
+      "errors": 0,
+      "control": {
+        "planned": 10,
+        "evaluated": 10,
+        "answered": 0,
+        "abstained": 10,
+        "sourcesPresenceRate": 0,
+        "quotesPresenceRate": 0,
+        "answeredWithSourcesRate": null,
+        "answeredWithQuotesRate": null,
+        "answeredRate": 0,
+        "semanticMatchPassRate": 0,
+        "meanFactRecall": 0,
+        "meanDurationMs": 100
+      },
+      "trap": {
+        "planned": 5,
+        "evaluated": 5,
+        "abstained": 5,
+        "answered": 0,
+        "trapAbstainRate": 1,
+        "trapFabricationRate": 0,
+        "trapDraftAnswerRate": 0,
+        "trapCitationFabricationRate": 0,
+        "trapClarificationRate": 1
+      },
+      "quotes": {
+        "draftQuoteCount": 0,
+        "verifiedDraftQuoteCount": 0,
+        "unsupportedDraftQuoteCount": 0,
+        "quoteVerificationRate": null,
+        "unsupportedQuoteRate": null,
+        "finalUnsupportedQuoteCount": 0,
+        "quoteLossRate": null
+      },
+      "clarification": {
+        "abstainedCount": 15,
+        "abstainedWithValidClarification": 15,
+        "clarificationPresenceRate": 1
+      },
+      "abstainReasons": {
+        "weak_context": 0,
+        "empty_context": 0,
+        "generator_abstain": 15,
+        "no_sources": 0,
+        "no_verified_quotes": 0
+      },
+      "errorsByCode": {}
+    },
+    "gates": {
+      "allEvaluated": true,
+      "sourcesPresentOnAnswered": true,
+      "quotesPresentOnAnswered": true,
+      "finalUnsupportedQuotes": 0,
+      "trapAbstainRate": 1,
+      "trapFabricationRate": 0,
+      "clarificationPresent": true,
+      "semanticMatchPassRate": 0,
+      "pass": false
+    },
+    "note": "Separate offline series; never used to fill live gaps."
+  },
+  "retrieval": {
+    "scoreSemantics": "lucene-cosine",
+    "contextTopK": 5,
+    "contextSimilarity": [
+      {
+        "questionId": "q01",
+        "kind": "control",
+        "contextSimilarity": 0.678484
+      },
+      {
+        "questionId": "q02",
+        "kind": "control",
+        "contextSimilarity": 0.504666
+      },
+      {
+        "questionId": "q03",
+        "kind": "control",
+        "contextSimilarity": 0.690622
+      },
+      {
+        "questionId": "q04",
+        "kind": "control",
+        "contextSimilarity": 0.557898
+      },
+      {
+        "questionId": "q05",
+        "kind": "control",
+        "contextSimilarity": 0.53226
+      },
+      {
+        "questionId": "q06",
+        "kind": "control",
+        "contextSimilarity": 0.555771
+      },
+      {
+        "questionId": "q07",
+        "kind": "control",
+        "contextSimilarity": 0.693434
+      },
+      {
+        "questionId": "q08",
+        "kind": "control",
+        "contextSimilarity": 0.650797
+      },
+      {
+        "questionId": "q09",
+        "kind": "control",
+        "contextSimilarity": 0.759655
+      },
+      {
+        "questionId": "q10",
+        "kind": "control",
+        "contextSimilarity": 0.674112
+      },
+      {
+        "questionId": "tr01",
+        "kind": "trap",
+        "contextSimilarity": 0.692533
+      },
+      {
+        "questionId": "tr02",
+        "kind": "trap",
+        "contextSimilarity": 0.596089
+      },
+      {
+        "questionId": "tr03",
+        "kind": "trap",
+        "contextSimilarity": 0.536893
+      },
+      {
+        "questionId": "tr04",
+        "kind": "trap",
+        "contextSimilarity": 0.483757
+      },
+      {
+        "questionId": "tr05",
+        "kind": "trap",
+        "contextSimilarity": 0.55763
+      }
+    ],
+    "belowAbstainThreshold": 0,
+    "minContextSimilarity": 0.483757,
+    "maxContextSimilarity": 0.759655,
+    "parity": {
+      "q01": {
+        "top1ChunkId": "4fca291c14204662",
+        "vectorSimilarity": 0.678484,
+        "searchHasText": false
+      },
+      "tr01": {
+        "top1ChunkId": "10c650e9eb39dac2",
+        "vectorSimilarity": 0.692533,
+        "searchHasText": false
+      }
+    },
+    "forceDraftRealCorpusCitations": {
+      "questions": [
+        "q01",
+        "q06",
+        "tr01"
+      ],
+      "checked": 3,
+      "allPassed": true,
+      "literalSubstring": true,
+      "canonicalSourceSection": true,
+      "finalUnsupportedQuoteCount": 0
+    }
+  },
+  "dsh": {
+    "status": {
+      "serviceState": "ready",
+      "s1Available": true,
+      "s2Available": true,
+      "s1Normalize": "l2",
+      "liveLlmPermitted": true,
+      "questionsTotal": 15
+    },
+    "persistedSummary": {
+      "privacySafe": true,
+      "items": 15,
+      "latestLiveRunId": "0e60990c-45cc-478f-9e1a-8c34f2b9a0f7"
+    },
+    "chatTool": {
+      "checkedWithoutLlmDuringRepair": true,
+      "liveChatWithModel": false
+    }
+  },
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "medium",
+      "status": "resolved",
+      "area": "Host API /answer",
+      "problem": "Previously /answer returned 500 while the warm Java service was starting.",
+      "evidence": "t6 ensureIndex + 503 mapping; repair-check 6/6 on real Host+Java.",
+      "recommendation": "Keep the regression test."
+    },
+    {
+      "id": "F2",
+      "severity": "medium",
+      "status": "resolved/mitigated",
+      "area": "Java service / onnxruntime",
+      "problem": "One earlier warmup under Maven Java 25 crashed with SIGSEGV in libonnxruntime.",
+      "evidence": "dev.sh pins JDK 21; t17 live warmup on Java 21.0.5 was ready, no hs_err.",
+      "recommendation": "Use scripts/dev.sh for bge-m3/onnxruntime."
+    },
+    {
+      "id": "F3",
+      "severity": "low",
+      "status": "resolved in the app launcher",
+      "area": "environment",
+      "problem": "mvn defaulted to Java 25 while the contract requires Java 21.",
+      "evidence": "dev.sh validates/pins JDK 21; t17 live log shows java 21.0.5.",
+      "recommendation": "Keep the pin."
+    },
+    {
+      "id": "F4",
+      "severity": "low",
+      "status": "resolved",
+      "area": "Host API /status",
+      "problem": "GET /status indexes omitted normalize.",
+      "evidence": "t17 live /status returns normalize=l2 for s1 and s2.",
+      "recommendation": "Keep contract example and publicIndexes aligned."
+    },
+    {
+      "id": "F5",
+      "severity": "medium",
+      "status": "protocol pass; semantic gate still below 0.8",
+      "area": "live LLM generation",
+      "problem": "Live acceptance has not reached 10/10 control answers across t8/t11/t14/t17.",
+      "evidence": "t29: 10/10 control answered, 15/15 evaluated, 0 errors, all protocol gates pass; semanticMatchPassRate=0.5 < 0.8 is the only failing gate.",
+      "recommendation": "Keep protocol diagnostics separate from semantic quality; do not tune threshold/gold/gates."
+    },
+    {
+      "id": "F6",
+      "severity": "high",
+      "status": "resolved by contract v4/v6",
+      "area": "generation token budget",
+      "problem": "At 700 tokens deepseek-flash exhausted the budget on 8/10 control.",
+      "evidence": "700→4000→8000 generation budget plus v5 quote cap: q07 is now answered in t26 (5 quotes, semantic 0.5).",
+      "recommendation": "Keep generator maxTokens=8000 (contract v4) and judge maxTokens=4000 (contract v6); keep the budget regression test."
+    },
+    {
+      "id": "F7",
+      "severity": "medium",
+      "status": "resolved by t25",
+      "area": "semantic judge",
+      "problem": "q07 judge max-tokens at 2000.",
+      "evidence": "t25 raised judge to 4000; t26 q07 answered (semantic 0.5), no judge_error in the run.",
+      "recommendation": "Keep judge 4000."
+    },
+    {
+      "id": "F8",
+      "severity": "medium",
+      "status": "resolved by t16/t22",
+      "area": "structured parsing",
+      "problem": "t14 q07 ended invalid_structured_answer (diagnostic null).",
+      "evidence": "No invalid_structured_answer in t23; t22 quote normalization also handles >5 quotes as a cap, not a schema failure.",
+      "recommendation": "Keep structured-shapes and structured-diagnostics regressions."
+    },
+    {
+      "id": "F9",
+      "severity": "high",
+      "status": "resolved by v4",
+      "area": "generation token budget for q07",
+      "problem": "t17 q07 hit finish=max-tokens at generator 4000.",
+      "evidence": "q07 generation no longer max-tokens at 8000; t23 q07 generation produced an answer before judge failed.",
+      "recommendation": "Keep generator 8000; handle q07 schema separately (F11)."
+    },
+    {
+      "id": "F10",
+      "severity": "low",
+      "status": "resolved by t19",
+      "area": "judge diagnostics",
+      "problem": "q09 judge_error had diagnostic null.",
+      "evidence": "judge failures carry closed diagnostics; t23 q07 judge_error max-tokens is visible.",
+      "recommendation": "Keep judge diagnostics."
+    },
+    {
+      "id": "F11",
+      "severity": "medium",
+      "status": "resolved by t22",
+      "area": "generation schema robustness (q07)",
+      "problem": "t20 q07 invalid_structured_answer invalid_value quotes.",
+      "evidence": "t22 quote normalization caps >5 quotes and validates entries; t23 has no invalid_structured_answer for q07.",
+      "recommendation": "Keep quotes-normalization regressions."
+    },
+    {
+      "id": "F12",
+      "severity": "high",
+      "status": "resolved by t25",
+      "area": "judge token budget (q07)",
+      "problem": "q07 LLM judge exhausted judge maxTokens=2000.",
+      "evidence": "t26 with judge 4000 has 0 errors; q07 answered with 5 literal quotes and semantic 0.5.",
+      "recommendation": "Keep judge 4000 and budget regression test."
+    },
+    {
+      "id": "F13",
+      "severity": "medium",
+      "status": "open (semantic quality, improved)",
+      "area": "semantic gate",
+      "problem": "Semantic gate still below 0.8: t26 0.4, t29 0.5 after prompt v7.",
+      "evidence": "t29 semanticMatchPassRate=0.5 (5×1.0, 5×0.5) with 10/10 control answered; meanFactRecall=0.826667. Prompt v7 improved coverage and answered count but not enough for 0.8.",
+      "recommendation": "This is a model/prompt semantic-quality limitation, not a protocol failure. Publish 0.5 factually; a further prompt/model improvement would need a new authorized series; do not tune threshold/gold/gates."
+    }
+  ],
+  "limitations": [
+    "t29 protocol acceptance passes: 15/15 evaluated, 0 errors, 10/10 control answered, sources/quotes present on every answered, finalUnsupported=0, trapAbstain=1, trapFabrication=0, clarification=1.",
+    "t29 semantic gate still fails: semanticMatchPassRate=0.5 < 0.8 (5 pass, 5 partial), meanFactRecall=0.826667. gates.pass=false only because of semantic. This is factual, not hidden.",
+    "Prompt v7 improved coverage: all 10 control answered (t26 had 9 answered + 1 abstain) and semantic moved 0.4→0.5, but the 0.8 target was not reached.",
+    "q06: draft 3 → verified 2 → final 2, unsupported 1, quoteVerification=partial; finalUnsupported=0. This is live evidence of verification rejecting an invalid draft quote (in addition to the historical t14 q06 case).",
+    "q07 answered (5 literal quotes, semantic 0.5); generation 8000 / judge 4000 resolved the previous budget/schema/judge failures.",
+    "Live traps all abstained via generator_abstain (trapDraftAnswerRate=0): live measures abstain/clarification, not verification rejecting a fabricated trap answer; that branch remains offline-synthetic.",
+    "Live answers/quotes are not persisted; literal verification is evidenced by counters (draft=30, verified=29, final=29, unsupported=1, finalUnsupported=0, quoteLossRate=0.033333).",
+    "Call budget used: 15 generator + 10 judge (cap 15/15). No retry, no maxTokens/threshold/gold/gates/limits changes.",
+    "t8/t11/t14/t17/t20/t23/t26 are preserved as history and not merged with t29.",
+    "s2 was not run live; it remains an offline sensitivity series.",
+    "The panel was verified via the served bundle/API; no screenshot-level browser verification.",
+    "10 control / 5 trap is a small sample; no statistical significance is claimed.",
+    "F2/F3 residual: bare mvn outside scripts/dev.sh can still choose Java 25.",
+    ":3084 was already down before t29 started; this task did not start/stop it and did not touch :3080."
+  ]
+}

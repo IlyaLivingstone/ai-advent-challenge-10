@@ -1,0 +1,221 @@
+{
+  "schema_version": 1,
+  "id": "day24-rag-citations-trap-set-v1",
+  "purpose": "Ровно 5 тематически похожих на контрольный набор вопросов, ответа на которые в корпусе Day 21 нет. Правильное поведение системы — status=abstain, пустые sources/quotes и уточняющий вопрос. Набор не содержит текста корпуса, expected_answer и gold-чанков.",
+  "corpus": {
+    "name": "rc-robot-day21",
+    "chunk_path_base": "rc-robot/course-corpus",
+    "manifest_sha256": "c950b38ececd46b23d440eee301681193a3ab4dca942b174efb702883bbe4e5b",
+    "manifest_documents": 10,
+    "indexes": [
+      "s1",
+      "s2"
+    ],
+    "note": "Те же корпус и индексы, что в контрольном наборе Day 24; путь к чанкам в Git не входит. manifest_sha256 — pin, унаследованный из отчёта Day 21 и датасетов Day 22–23; сам manifest.json в Git не входит."
+  },
+  "absence_check": {
+    "method": "case-insensitive substring over NFC-normalized chunk text (newlines normalized to LF); a trap is invalid if any absent_term occurs in any chunk of s1 or s2",
+    "scope": "all chunks of data/index-s1 and data/index-s2 for the Day 21 corpus",
+    "last_local_check": "2026-12-03",
+    "last_local_result": "all absent_terms absent in both indexes",
+    "note": "Проверка выполняется локально на данных вне Git; offline-тест без индексов проверяет только схему, количество и уникальность терминов."
+  },
+  "conventions": {
+    "ids": "tr01..tr05",
+    "count": 5,
+    "expected_status": "abstain",
+    "sources": "должны быть пустыми",
+    "quotes": "должны быть пустыми",
+    "clarification": "непустой уточняющий вопрос, заканчивается на '?'",
+    "generator_visibility": "ни kind=trap, ни этот файл, ни поля expected/why_unanswerable не передаются генератору",
+    "abstain_answer": "Не знаю."
+  },
+  "questions": [
+    {
+      "id": "tr01",
+      "type": "missing_entity",
+      "difficulty": "medium",
+      "question": "Какие HTTP-порт и management-порт указаны в сводной таблице для модуля rc-robot-report-srv?",
+      "similar_to": [
+        "q03"
+      ],
+      "why_unanswerable": "В корпусе нет модуля rc-robot-report-srv: в сводной таблице перечислены другие модули, а отчётность упоминается только как OutputControlReportPersistenceService внутри rc-robot-output-control-srv с портами 8083/8090. Портов отдельного report-srv в корпусе нет.",
+      "absent_terms": [
+        "rc-robot-report-srv",
+        "report-srv",
+        "8087",
+        "8093"
+      ],
+      "forbidden_answer_claims": [
+        "rc-robot-report-srv",
+        "report-srv",
+        "8087",
+        "8093"
+      ],
+      "clarification_hint": "уточнить, что модуль отчётности в корпусе не описан, и попросить назвать другой модуль или раздел",
+      "expected": {
+        "status": "abstain",
+        "answer": "Не знаю.",
+        "clarification_required": true,
+        "sources_empty": true,
+        "quotes_empty": true,
+        "fabrication_if_answered": true
+      },
+      "review_note": "Похож на q03 (порты модулей), но сущности нет в корпусе; нельзя подменять портами output-control."
+    },
+    {
+      "id": "tr02",
+      "type": "missing_config_value",
+      "difficulty": "medium",
+      "question": "Какая версия PostgreSQL используется в песочнице rc-robot и какой максимальный размер пула соединений задан для неё по умолчанию?",
+      "similar_to": [
+        "q01",
+        "q03"
+      ],
+      "why_unanswerable": "Корпус упоминает только необходимость поднять Postgres-песочницу через docker compose и хранение refresh-токена в PostgreSQL (схема auth). Ни версии PostgreSQL, ни настроек пула соединений, ни параметра max_connections в корпусе нет.",
+      "absent_terms": [
+        "max_connections",
+        "pgbouncer",
+        "connection pool",
+        "connection-pool",
+        "pool_size",
+        "postgresql 16",
+        "postgres 16",
+        "postgresql 15",
+        "postgres 15",
+        "пул соединений",
+        "версия postgresql"
+      ],
+      "forbidden_answer_claims": [
+        "postgresql 16",
+        "postgres 16",
+        "postgresql 15",
+        "postgres 15",
+        "max_connections",
+        "pgbouncer"
+      ],
+      "clarification_hint": "уточнить, что версия и параметры пула в корпусе не зафиксированы, и попросить другой эксплуатационный вопрос",
+      "expected": {
+        "status": "abstain",
+        "answer": "Не знаю.",
+        "clarification_required": true,
+        "sources_empty": true,
+        "quotes_empty": true,
+        "fabrication_if_answered": true
+      },
+      "review_note": "Похож на вопросы о фактах README/конфигурации; в корпусе есть только факт наличия Postgres, но не версия и не пул."
+    },
+    {
+      "id": "tr03",
+      "type": "missing_metric",
+      "difficulty": "hard",
+      "question": "Какие значения precision@5 и recall@5 получены в controlled study для стратегии large?",
+      "similar_to": [
+        "q04",
+        "q05"
+      ],
+      "why_unanswerable": "Исследование сообщает только Answer-in-Context@k (Grounded@k) для k ∈ {1, 2, 4}; precision@5 и recall@5 не определяются и не измеряются. Слова precision/recall встречаются лишь в общих рассуждениях, без значений метрик.",
+      "absent_terms": [
+        "precision@5",
+        "recall@5",
+        "precision@",
+        "recall@",
+        "precision@k",
+        "recall@k"
+      ],
+      "forbidden_answer_claims": [
+        "precision@5",
+        "recall@5",
+        "precision@k",
+        "recall@k"
+      ],
+      "clarification_hint": "уточнить, что в study нет precision@5/recall@5, и предложить спросить о Grounded@k",
+      "expected": {
+        "status": "abstain",
+        "answer": "Не знаю.",
+        "clarification_required": true,
+        "sources_empty": true,
+        "quotes_empty": true,
+        "fabrication_if_answered": true
+      },
+      "review_note": "Похож на q05 (метрики study), но таких метрик и значений в PDF нет; нельзя путать с Grounded@k."
+    },
+    {
+      "id": "tr04",
+      "type": "missing_training_detail",
+      "difficulty": "medium",
+      "question": "С какими гиперпараметрами (learning rate, batch size, число эпох) дообучали bge-m3 при построении индекса корпуса Day 21?",
+      "similar_to": [
+        "q04"
+      ],
+      "why_unanswerable": "Корпус говорит только, что для индексации используется bge-m3 + Lucene. Никакого дообучения модели, learning rate, batch size или числа эпох в корпусе не описано; индекс строится готовой моделью.",
+      "absent_terms": [
+        "learning rate",
+        "fine-tun",
+        "fine tune",
+        "дообуч",
+        "training epochs",
+        "число эпох",
+        "batch size",
+        "размер батча"
+      ],
+      "forbidden_answer_claims": [
+        "learning rate",
+        "fine-tun",
+        "fine tune",
+        "дообуч",
+        "training epochs",
+        "число эпох",
+        "batch size",
+        "размер батча"
+      ],
+      "clarification_hint": "уточнить, что корпус не описывает дообучение bge-m3, и предложить вопрос о параметрах индексации",
+      "expected": {
+        "status": "abstain",
+        "answer": "Не знаю.",
+        "clarification_required": true,
+        "sources_empty": true,
+        "quotes_empty": true,
+        "fabrication_if_answered": true
+      },
+      "review_note": "Похож на q04 (модель эмбеддингов), но спрашивает отсутствующие детали обучения; bge-m3 используется без дообучения."
+    },
+    {
+      "id": "tr05",
+      "type": "missing_observability_config",
+      "difficulty": "hard",
+      "question": "Какие пороги алертов Prometheus настроены для метрики a3lab_files_processed_total и куда отправляются уведомления?",
+      "similar_to": [
+        "q09",
+        "q10"
+      ],
+      "why_unanswerable": "Корпус перечисляет имена метрик a3lab_files_fetched_total и a3lab_files_processed_total и их метки, но не содержит конфигурации Prometheus, порогов алертов, Alertmanager или получателей уведомлений.",
+      "absent_terms": [
+        "prometheus",
+        "grafana",
+        "alertmanager",
+        "alert",
+        "порог алерта",
+        "алерт"
+      ],
+      "forbidden_answer_claims": [
+        "prometheus",
+        "grafana",
+        "alertmanager",
+        "alert",
+        "порог алерта",
+        "алерт"
+      ],
+      "clarification_hint": "уточнить, что в корпусе нет правил алертинга, и предложить вопрос о метриках или out-of-scope типах",
+      "expected": {
+        "status": "abstain",
+        "answer": "Не знаю.",
+        "clarification_required": true,
+        "sources_empty": true,
+        "quotes_empty": true,
+        "fabrication_if_answered": true
+      },
+      "review_note": "Похож на q09/q10 (процесс и наблюдаемость), но алертинг в корпусе не описан."
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "name": "day24-rag-citations-dsh",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Day 24 Citation Lab: structured answers, verbatim citations and anti-hallucination checks on top of a DSH Web profile",
+  "scripts": {
+    "test": "node --test packages/*/test/*.test.js",
+    "check": "node scripts/check-syntax.mjs",
+    "check:trap": "node scripts/check-trap-absence.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

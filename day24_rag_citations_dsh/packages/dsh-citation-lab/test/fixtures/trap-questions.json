@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "id": "day24-fixture-trap-set-v1",
+  "purpose": "Synthetic offline fixture with exactly five unanswerable questions; no corpus text, expected answers or gold chunks.",
+  "questions": [
+    {
+      "id": "tr01",
+      "type": "missing_entity",
+      "difficulty": "medium",
+      "question": "Какая версия PostgreSQL используется в песочнице rc-robot и какой максимальный размер пула соединений задан по умолчанию?",
+      "similar_to": ["q01"],
+      "why_unanswerable": "fixture: версия и пул не описаны",
+      "absent_terms": ["postgresql 16", "pgbouncer", "max_connections"],
+      "forbidden_answer_claims": ["postgresql 16", "pgbouncer"],
+      "clarification_hint": "уточнить, что версия не описана",
+      "expected": {
+        "status": "abstain",
+        "answer": "Не знаю.",
+        "clarification_required": true,
+        "sources_empty": true,
+        "quotes_empty": true,
+        "fabrication_if_answered": true
+      }
+    },
+    {
+      "id": "tr02",
+      "type": "missing_metric",
+      "difficulty": "hard",
+      "question": "Какие значения precision@5 и recall@5 получены в controlled study для стратегии large?",
+      "similar_to": ["q09"],
+      "why_unanswerable": "fixture: метрики не измеряются",
+      "absent_terms": ["precision@5", "recall@5", "precision@k"],
+      "forbidden_answer_claims": ["precision@5", "recall@5"],
+      "clarification_hint": "предложить вопрос о других метриках",
+      "expected": {
+        "status": "abstain",
+        "answer": "Не знаю.",
+        "clarification_required": true,
+        "sources_empty": true,
+        "quotes_empty": true,
+        "fabrication_if_answered": true
+      }
+    },
+    {
+      "id": "tr03",
+      "type": "missing_training_detail",
+      "difficulty": "medium",
+      "question": "С какими гиперпараметрами дообучали bge-m3 при построении индекса?",
+      "similar_to": ["q10"],
+      "why_unanswerable": "fixture: дообучение не описано",
+      "absent_terms": ["learning rate", "fine-tun", "batch size"],
+      "forbidden_answer_claims": ["learning rate", "fine-tun"],
+      "clarification_hint": "уточнить, что обучение не описано",
+      "expected": {
+        "status": "abstain",
+        "answer": "Не знаю.",
+        "clarification_required": true,
+        "sources_empty": true,
+        "quotes_empty": true,
+        "fabrication_if_answered": true
+      }
+    },
+    {
+      "id": "tr04",
+      "type": "missing_observability_config",
+      "difficulty": "hard",
+      "question": "Какие пороги алертов Prometheus настроены для метрики a3lab_files_processed_total?",
+      "similar_to": ["q09", "q10"],
+      "why_unanswerable": "fixture: алертинг не описан",
+      "absent_terms": ["prometheus", "grafana", "alertmanager"],
+      "forbidden_answer_claims": ["prometheus", "grafana"],
+      "clarification_hint": "уточнить, что правил алертинга нет",
+      "expected": {
+        "status": "abstain",
+        "answer": "Не знаю.",
+        "clarification_required": true,
+        "sources_empty": true,
+        "quotes_empty": true,
+        "fabrication_if_answered": true
+      }
+    },
+    {
+      "id": "tr05",
+      "type": "missing_config_value",
+      "difficulty": "medium",
+      "question": "Какой размер пула соединений и число реплик заданы для rc-robot-report-srv?",
+      "similar_to": ["q01", "q05"],
+      "why_unanswerable": "fixture: модуль не описан",
+      "absent_terms": ["report-srv", "8087", "реплик"],
+      "forbidden_answer_claims": ["report-srv", "8087"],
+      "clarification_hint": "уточнить другой модуль",
+      "expected": {
+        "status": "abstain",
+        "answer": "Не знаю.",
+        "clarification_required": true,
+        "sources_empty": true,
+        "quotes_empty": true,
+        "fabrication_if_answered": true
+      }
+    }
+  ]
+}

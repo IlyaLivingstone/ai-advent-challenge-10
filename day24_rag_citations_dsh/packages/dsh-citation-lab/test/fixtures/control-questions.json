@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "id": "day24-fixture-control-set-v1",
+  "note": "Synthetic offline fixture. It never contains corpus text; question/expected fields exist only to test privacy filtering and deterministic metrics.",
+  "questions": [
+    {
+      "id": "q01",
+      "type": "fixture_fact",
+      "difficulty": "easy",
+      "question": "Сколько дней fixture corpus хранит raw evidence?",
+      "expected_answer": "СЕКРЕТНЫЙ_ОТВЕТ fixture corpus хранит raw evidence 14 дней.",
+      "required_facts": [
+        "fixture corpus keeps raw evidence 14 days"
+      ],
+      "answer_documents": ["docs/fixture-guide.md"],
+      "locator": { "path": "docs/fixture-guide.md", "start_line": 1, "end_line": 3 },
+      "gold": {
+        "s1": { "chunk_ids": ["0000000000000001"], "required_chunk_ids": ["0000000000000001"] },
+        "s2": { "chunk_ids": ["0000000000000001"], "required_chunk_ids": ["0000000000000001"] }
+      }
+    },
+    {
+      "id": "q02",
+      "type": "fixture_fact",
+      "difficulty": "easy",
+      "question": "fixture corpus: сколько дней хранит raw evidence",
+      "expected_answer": "СЕКРЕТНЫЙ_ОТВЕТ 14 дней.",
+      "required_facts": [
+        "fixture corpus keeps raw evidence 14 days"
+      ],
+      "gold": {
+        "s1": { "chunk_ids": ["0000000000000001"], "required_chunk_ids": ["0000000000000001"] },
+        "s2": { "chunk_ids": ["0000000000000001"], "required_chunk_ids": ["0000000000000001"] }
+      }
+    },
+    {
+      "id": "q03",
+      "type": "fixture_fact",
+      "difficulty": "easy",
+      "question": "Какой срок fixture corpus raw evidence?",
+      "expected_answer": "СЕКРЕТНЫЙ_ОТВЕТ 14 дней.",
+      "required_facts": [
+        "fixture corpus keeps raw evidence 14 days"
+      ],
+      "gold": {
+        "s1": { "chunk_ids": ["0000000000000001"], "required_chunk_ids": ["0000000000000001"] },
+        "s2": { "chunk_ids": ["0000000000000001"], "required_chunk_ids": ["0000000000000001"] }
+      }
+    },
+    {
+      "id": "q04",
+      "type": "fixture_fact",
+      "difficulty": "easy",
+      "question": "fixture corpus raw evidence 14 days?",
+      "expected_answer": "СЕКРЕТНЫЙ_ОТВЕТ 14 days.",
+      "required_facts": [
+        "fixture corpus keeps raw evidence 14 days"
+      ],
+      "gold": {
+        "s1": { "chunk_ids": ["0000000000000001"], "required_chunk_ids": ["0000000000000001"] },
+        "s2": { "chunk_ids": ["0000000000000001"], "required_chunk_ids": ["0000000000000001"] }
+      }
+    },
+    {
+      "id": "q05",
+      "type": "fixture_fact",
+      "difficulty": "easy",
+      "question": "Сколько дней fixture corpus хранит raw?",
+      "expected_answer": "СЕКРЕТНЫЙ_ОТВЕТ raw evidence 14 дней.",
+      "required_facts": [
+        "fixture corpus keeps raw evidence 14 days"
+      ],
+      "gold": {
+        "s1": { "chunk_ids": ["0000000000000001"], "required_chunk_ids": ["0000000000000001"] },
+        "s2": { "chunk_ids": ["0000000000000001"], "required_chunk_ids": ["0000000000000001"] }
+      }
+    },
+    {
+      "id": "q06",
+      "type": "fixture_fact",
+      "difficulty": "medium",
+      "question": "fixture corpus raw evidence retention days",
+      "expected_answer": "СЕКРЕТНЫЙ_ОТВЕТ retention.",
+      "required_facts": [
+        "fixture corpus keeps raw evidence 14 days"
+      ],
+      "gold": {
+        "s1": { "chunk_ids": ["0000000000000001"], "required_chunk_ids": ["0000000000000001"] },
+        "s2": { "chunk_ids": ["0000000000000001"], "required_chunk_ids": ["0000000000000001"] }
+      }
+    },
+    {
+      "id": "q07",
+      "type": "fixture_fact",
+      "difficulty": "easy",
+      "question": "fixture corpus raw evidence — 14 days",
+      "expected_answer": "СЕКРЕТНЫЙ_ОТВЕТ 14 days.",
+      "required_facts": [
+        "fixture corpus keeps raw evidence 14 days"
+      ],
+      "gold": {
+        "s1": { "chunk_ids": ["0000000000000001"], "required_chunk_ids": ["0000000000000001"] },
+        "s2": { "chunk_ids": ["0000000000000001"], "required_chunk_ids": ["0000000000000001"] }
+      }
+    },
+    {
+      "id": "q08",
+      "type": "fixture_fact",
+      "difficulty": "easy",
+      "question": "Как fixture corpus хранит raw evidence?",
+      "expected_answer": "СЕКРЕТНЫЙ_ОТВЕТ 14 days.",
+      "required_facts": [
+        "fixture corpus keeps raw evidence 14 days"
+      ],
+      "gold": {
+        "s1": { "chunk_ids": ["0000000000000001"], "required_chunk_ids": ["0000000000000001"] },
+        "s2": { "chunk_ids": ["0000000000000001"], "required_chunk_ids": ["0000000000000001"] }
+      }
+    },
+    {
+      "id": "q09",
+      "type": "fixture_index_fact",
+      "difficulty": "medium",
+      "question": "synthetic index 98 chunks structured mode",
+      "expected_answer": "СЕКРЕТНЫЙ_ОТВЕТ 98 chunks.",
+      "required_facts": [
+        "synthetic index stores 98 chunks structured mode"
+      ],
+      "gold": {
+        "s1": { "chunk_ids": ["0000000000000002"], "required_chunk_ids": ["0000000000000002"] },
+        "s2": { "chunk_ids": ["0000000000000002"], "required_chunk_ids": ["0000000000000002"] }
+      }
+    },
+    {
+      "id": "q10",
+      "type": "fixture_index_fact",
+      "difficulty": "medium",
+      "question": "synthetic index structured chunks",
+      "expected_answer": "СЕКРЕТНЫЙ_ОТВЕТ structured.",
+      "required_facts": [
+        "synthetic index stores 98 chunks structured mode"
+      ],
+      "gold": {
+        "s1": { "chunk_ids": ["0000000000000002"], "required_chunk_ids": ["0000000000000002"] },
+        "s2": { "chunk_ids": ["0000000000000002"], "required_chunk_ids": ["0000000000000002"] }
+      }
+    }
+  ]
+}

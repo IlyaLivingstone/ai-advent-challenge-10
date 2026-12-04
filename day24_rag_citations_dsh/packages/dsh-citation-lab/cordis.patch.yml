@@ -1,0 +1,6 @@
+# Citation Lab host row. The client half is discovered from package.json#dsh.client
+# and renders as a page type in the right sidebar.
+- insert:
+    - id: citation-lab
+      name: '@ilyalivingstone/dsh-citation-lab'
+      inject: [webServer, llm]

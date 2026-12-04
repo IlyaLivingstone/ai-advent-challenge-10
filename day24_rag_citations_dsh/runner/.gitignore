@@ -1,0 +1,9 @@
+/.m2-local/
+/target/
+/data/
+/logs/
+*.log
+.DS_Store
+*.tmp
+*.bak
+*.orig

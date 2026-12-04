@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "tool": "java:fixture",
+  "builtAt": "2026-12-03T00:00:00Z",
+  "chunksFile": "chunks.jsonl",
+  "chunksSha256": "e043b38972be583db6e20b4b486fbaefc780882e5ad19fab8e9d3f3cedfa16cf",
+  "chunks": 8,
+  "indexedDocuments": 8,
+  "embedded": 8,
+  "fromCache": 0,
+  "dim": 256,
+  "embedder": "hash-256",
+  "embeddingContext": "path+symbol+fqn+title+section-v1",
+  "maxTokens": 512,
+  "batchSize": 8,
+  "pooling": "cls",
+  "normalize": "l2",
+  "strategy": "structured",
+  "sources": {
+    "article": 7,
+    "code": 1
+  },
+  "cacheFile": null,
+  "cacheSha256": null,
+  "cacheKeyPrefix": "fixture",
+  "chunksCopy": "chunks.jsonl",
+  "luceneVersion": "10.1.0",
+  "durationMs": 0
+}
