@@ -1,0 +1,15 @@
+{
+  "name": "day25-rag-memory-dsh",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Day 25 Memory Lab: a visible DSH chat with mandatory RAG, standalone-question restore, task memory and raw/restored retrieval comparison",
+  "scripts": {
+    "test": "node --test packages/*/test/*.test.js",
+    "check": "node scripts/check-syntax.mjs",
+    "check:scenarios": "node scripts/check-scenarios.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

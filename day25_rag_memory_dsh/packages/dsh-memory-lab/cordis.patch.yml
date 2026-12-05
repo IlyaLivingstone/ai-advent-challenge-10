@@ -1,0 +1,7 @@
+# Memory Lab host row. The client half is discovered from package.json#dsh.client
+# and renders as a page type in the right sidebar. The Host never generates an
+# answer: it owns config, restore, task memory, loopback retrieval and metrics.
+- insert:
+    - id: memory-lab
+      name: '@ilyalivingstone/dsh-memory-lab'
+      inject: [webServer, llm]

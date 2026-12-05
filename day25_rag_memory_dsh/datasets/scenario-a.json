@@ -1,0 +1,775 @@
+{
+  "schema_version": 1,
+  "id": "day25-rag-memory-scenario-a-v1",
+  "scenario": "a",
+  "title": "Приём RC_DR: правило SftpFileDRInbound",
+  "purpose": "Проверить видимый DSH-чат с обязательным RAG на каждом сообщении, восстановлением standalone-вопроса из истории и памятью задачи (goal/constraints/clarified) на сценарии эксплуатационного правила RC_DR.",
+  "corpus": {
+    "name": "rc-robot-day21",
+    "chunk_path_base": "rc-robot/course-corpus",
+    "manifest_sha256": "c950b38ececd46b23d440eee301681193a3ab4dca942b174efb702883bbe4e5b",
+    "manifest_documents": 10,
+    "note": "Тот же корпус и индексы Day 21, что в Day 22–24; текст корпуса, chunks.jsonl и индексы в Git не входят."
+  },
+  "run": {
+    "message_count": 15,
+    "followup_count": 5,
+    "goal_check_message_id": "a15",
+    "default_index": "s1",
+    "default_top_k": 5,
+    "default_abstain_threshold": 0.4
+  },
+  "memory": {
+    "goal": "Разобраться, как работает приём RC_DR в rc-robot-transport-srv: что делает правило SftpFileDRInbound, как его включить и выключить, какие нужны предпосылки и как за ним наблюдать; отвечать только по корпусу, с источниками.",
+    "constraints_expected": [
+      "только по корпусу",
+      "со ссылками на источники",
+      "без выдумок",
+      "index S1",
+      "topK=5",
+      "интересует DR, не F",
+      "интересуют только значения словаря"
+    ],
+    "clarified_expected": [
+      "по умолчанию правило отсутствует",
+      "включается ручным SQL в transport.sftp_rules",
+      "интересует именно DR, не F",
+      "интересуют только значения словаря"
+    ],
+    "goal_retention": {
+      "message_id": "a15",
+      "must_cite_source": true,
+      "required_anchor_groups": [
+        {
+          "id": "goal_entity",
+          "any_of": [
+            "RC_DR",
+            "SftpFileDRInbound"
+          ]
+        },
+        {
+          "id": "goal_action",
+          "any_of": [
+            "приём",
+            "правило",
+            "разобраться"
+          ]
+        },
+        {
+          "id": "constraint_sources",
+          "any_of": [
+            "источник",
+            "ссылк",
+            "цитат"
+          ]
+        },
+        {
+          "id": "constraint_corpus",
+          "any_of": [
+            "только по корпусу",
+            "по корпусу",
+            "без выдумок"
+          ]
+        },
+        {
+          "id": "clarified_default",
+          "any_of": [
+            "по умолчанию",
+            "выключен",
+            "не входит"
+          ]
+        },
+        {
+          "id": "clarified_enable",
+          "any_of": [
+            "SQL",
+            "sftp_rules",
+            "вручную"
+          ]
+        },
+        {
+          "id": "clarified_scope",
+          "any_of": [
+            "не F",
+            "именно DR",
+            "DR, не F"
+          ]
+        }
+      ]
+    }
+  },
+  "messages": [
+    {
+      "id": "a01",
+      "turn": 1,
+      "kind": "goal_question",
+      "followup": false,
+      "followup_index": null,
+      "text": "Хочу разобраться с приёмом RC_DR в rc-robot-transport-srv. Объясни по корпусу, со ссылками на источники: что делает правило SftpFileDRInbound и почему приём RC_DR выключен по умолчанию? Отвечай только по корпусу, без выдумок; используй индекс S1 и topK=5.",
+      "restore": {
+        "required": false,
+        "depends_on": [],
+        "missing": [],
+        "reference_standalone": null
+      },
+      "comparison": null,
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "0113fd925f0ee0c7",
+            "a8dd29c8d9109ad3"
+          ],
+          "chunk_ids": [
+            "0113fd925f0ee0c7",
+            "a8dd29c8d9109ad3"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "c97dadea76f6bc12",
+            "3b6f926e4fcd1216"
+          ],
+          "chunk_ids": [
+            "c97dadea76f6bc12",
+            "3b6f926e4fcd1216"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": true,
+        "constraints_add": [
+          "только по корпусу",
+          "со ссылками на источники",
+          "без выдумок",
+          "index S1",
+          "topK=5"
+        ],
+        "clarified_add": [],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "a02",
+      "turn": 2,
+      "kind": "question",
+      "followup": false,
+      "followup_index": null,
+      "text": "Какие предпосылки должны быть выполнены, прежде чем включать правило? Перечисли по пунктам.",
+      "restore": {
+        "required": false,
+        "depends_on": [],
+        "missing": [],
+        "reference_standalone": null
+      },
+      "comparison": null,
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "f8c2fffc9b2b4f57"
+          ],
+          "chunk_ids": [
+            "f8c2fffc9b2b4f57"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "3b6f926e4fcd1216",
+            "439794468010a392"
+          ],
+          "chunk_ids": [
+            "3b6f926e4fcd1216",
+            "439794468010a392"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [],
+        "clarified_add": [],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "a03",
+      "turn": 3,
+      "kind": "followup",
+      "followup": true,
+      "followup_index": 1,
+      "text": "А как его включить? Уточняю: по умолчанию его нет, значит нужен ручной SQL.",
+      "restore": {
+        "required": true,
+        "depends_on": [
+          "a01",
+          "a02"
+        ],
+        "missing": [
+          "rule_entity",
+          "action"
+        ],
+        "reference_standalone": "Как включить правило SftpFileDRInbound для приёма RC_DR в transport.sftp_rules?"
+      },
+      "comparison": {
+        "raw_expectation": "miss_preferred",
+        "restored_expectation": "hit"
+      },
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "092d7b55e2839363"
+          ],
+          "chunk_ids": [
+            "092d7b55e2839363"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "439794468010a392",
+            "d4fc2fdb0a28f808"
+          ],
+          "chunk_ids": [
+            "439794468010a392",
+            "d4fc2fdb0a28f808"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [],
+        "clarified_add": [
+          "по умолчанию его нет, значит нужен ручной SQL"
+        ],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "a04",
+      "turn": 4,
+      "kind": "question",
+      "followup": false,
+      "followup_index": null,
+      "text": "Как выключить правило и что будет с уже забранными оригиналами, журналом и Kafka-событиями?",
+      "restore": {
+        "required": false,
+        "depends_on": [],
+        "missing": [],
+        "reference_standalone": null
+      },
+      "comparison": null,
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "1fdfd1692262dec6"
+          ],
+          "chunk_ids": [
+            "1fdfd1692262dec6"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "2e45526f7c6c1ae2"
+          ],
+          "chunk_ids": [
+            "2e45526f7c6c1ae2"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [],
+        "clarified_add": [],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "a05",
+      "turn": 5,
+      "kind": "followup",
+      "followup": true,
+      "followup_index": 2,
+      "text": "Какие метрики смотреть после включения?",
+      "restore": {
+        "required": true,
+        "depends_on": [
+          "a01",
+          "a03"
+        ],
+        "missing": [
+          "rule_entity",
+          "observability"
+        ],
+        "reference_standalone": "Какие метрики наблюдаемости смотреть для правила SftpFileDRInbound после включения?"
+      },
+      "comparison": {
+        "raw_expectation": "miss_preferred",
+        "restored_expectation": "hit"
+      },
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "59886a6a00306f2b"
+          ],
+          "chunk_ids": [
+            "59886a6a00306f2b"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "2e45526f7c6c1ae2",
+            "f1c46c0c3f753bf1"
+          ],
+          "chunk_ids": [
+            "2e45526f7c6c1ae2",
+            "f1c46c0c3f753bf1"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [],
+        "clarified_add": [],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "a06",
+      "turn": 6,
+      "kind": "followup",
+      "followup": true,
+      "followup_index": 3,
+      "text": "А по какому шаблону имён он принимает файлы? Уточняю: интересует именно DR, не F.",
+      "restore": {
+        "required": true,
+        "depends_on": [
+          "a01"
+        ],
+        "missing": [
+          "rule_entity",
+          "file_grammar"
+        ],
+        "reference_standalone": "По какому шаблону имён правило SftpFileDRInbound принимает файлы RC_DR?"
+      },
+      "comparison": {
+        "raw_expectation": "miss_preferred",
+        "restored_expectation": "hit"
+      },
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "a8dd29c8d9109ad3"
+          ],
+          "chunk_ids": [
+            "a8dd29c8d9109ad3"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "c97dadea76f6bc12"
+          ],
+          "chunk_ids": [
+            "c97dadea76f6bc12"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [
+          "интересует DR, не F"
+        ],
+        "clarified_add": [
+          "интересует именно DR, не F"
+        ],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "a07",
+      "turn": 7,
+      "kind": "question",
+      "followup": false,
+      "followup_index": null,
+      "text": "Что происходит в BPMN-процессе SftpFileDRInbound после загрузки DR-файлов?",
+      "restore": {
+        "required": false,
+        "depends_on": [],
+        "missing": [],
+        "reference_standalone": null
+      },
+      "comparison": null,
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "7e3713b7016c4bb8"
+          ],
+          "chunk_ids": [
+            "7e3713b7016c4bb8"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "cef788de2af10e56",
+            "221176662e308181"
+          ],
+          "chunk_ids": [
+            "5925502042b79a24",
+            "cef788de2af10e56",
+            "7f7924476e2219c0",
+            "221176662e308181",
+            "05edbe65a6cf1b19"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [],
+        "clarified_add": [],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "a08",
+      "turn": 8,
+      "kind": "followup",
+      "followup": true,
+      "followup_index": 4,
+      "text": "А если ready=false?",
+      "restore": {
+        "required": true,
+        "depends_on": [
+          "a07"
+        ],
+        "missing": [
+          "gateway_condition",
+          "branch"
+        ],
+        "reference_standalone": "Что делает BPMN-процесс SftpFileDRInbound при ready=false?"
+      },
+      "comparison": {
+        "raw_expectation": "miss_preferred",
+        "restored_expectation": "hit"
+      },
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "7e3713b7016c4bb8"
+          ],
+          "chunk_ids": [
+            "7e3713b7016c4bb8"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "7f7924476e2219c0",
+            "221176662e308181"
+          ],
+          "chunk_ids": [
+            "7f7924476e2219c0",
+            "221176662e308181"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [],
+        "clarified_add": [],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "a09",
+      "turn": 9,
+      "kind": "question",
+      "followup": false,
+      "followup_index": null,
+      "text": "Куда попадают out-of-scope D-файлы и остаются ли они в SORT?",
+      "restore": {
+        "required": false,
+        "depends_on": [],
+        "missing": [],
+        "reference_standalone": null
+      },
+      "comparison": null,
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "a8dd29c8d9109ad3"
+          ],
+          "chunk_ids": [
+            "a8dd29c8d9109ad3"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "3b6f926e4fcd1216"
+          ],
+          "chunk_ids": [
+            "3b6f926e4fcd1216"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [],
+        "clarified_add": [],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "a10",
+      "turn": 10,
+      "kind": "followup",
+      "followup": true,
+      "followup_index": 5,
+      "text": "А какие именно?",
+      "restore": {
+        "required": true,
+        "depends_on": [
+          "a09"
+        ],
+        "missing": [
+          "out_of_scope_types"
+        ],
+        "reference_standalone": "Какие именно типы D/D1/DC/D0 считаются out-of-scope для правила SftpFileDRInbound?"
+      },
+      "comparison": {
+        "raw_expectation": "miss_preferred",
+        "restored_expectation": "hit"
+      },
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "a8dd29c8d9109ad3"
+          ],
+          "chunk_ids": [
+            "a8dd29c8d9109ad3"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "3b6f926e4fcd1216"
+          ],
+          "chunk_ids": [
+            "3b6f926e4fcd1216"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [],
+        "clarified_add": [],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "a11",
+      "turn": 11,
+      "kind": "question",
+      "followup": false,
+      "followup_index": null,
+      "text": "Как убедиться, что правило уже добавлено, и как проверить, что RC_DR-файлы видны как DR?",
+      "restore": {
+        "required": false,
+        "depends_on": [],
+        "missing": [],
+        "reference_standalone": null
+      },
+      "comparison": null,
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "092d7b55e2839363",
+            "f8c2fffc9b2b4f57"
+          ],
+          "chunk_ids": [
+            "092d7b55e2839363",
+            "f8c2fffc9b2b4f57"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "439794468010a392",
+            "d4fc2fdb0a28f808"
+          ],
+          "chunk_ids": [
+            "439794468010a392",
+            "d4fc2fdb0a28f808"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [],
+        "clarified_add": [],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "a12",
+      "turn": 12,
+      "kind": "question",
+      "followup": false,
+      "followup_index": null,
+      "text": "Где хранится журнал и в какой Kafka-топик публикуется событие?",
+      "restore": {
+        "required": false,
+        "depends_on": [],
+        "missing": [],
+        "reference_standalone": null
+      },
+      "comparison": null,
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "a8dd29c8d9109ad3"
+          ],
+          "chunk_ids": [
+            "a8dd29c8d9109ad3"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "3b6f926e4fcd1216"
+          ],
+          "chunk_ids": [
+            "3b6f926e4fcd1216"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [],
+        "clarified_add": [],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "a13",
+      "turn": 13,
+      "kind": "question",
+      "followup": false,
+      "followup_index": null,
+      "text": "Что произойдёт с файлами и уже записанными данными, если удалить строку правила?",
+      "restore": {
+        "required": false,
+        "depends_on": [],
+        "missing": [],
+        "reference_standalone": null
+      },
+      "comparison": null,
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "1fdfd1692262dec6"
+          ],
+          "chunk_ids": [
+            "1fdfd1692262dec6"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "2e45526f7c6c1ae2"
+          ],
+          "chunk_ids": [
+            "2e45526f7c6c1ae2"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [],
+        "clarified_add": [],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "a14",
+      "turn": 14,
+      "kind": "question",
+      "followup": false,
+      "followup_index": null,
+      "text": "Какие значения file_type разрешены в метриках правила? Уточняю: интересуют только значения словаря, без имён файлов.",
+      "restore": {
+        "required": false,
+        "depends_on": [],
+        "missing": [],
+        "reference_standalone": null
+      },
+      "comparison": null,
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "59886a6a00306f2b"
+          ],
+          "chunk_ids": [
+            "59886a6a00306f2b"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "f1c46c0c3f753bf1"
+          ],
+          "chunk_ids": [
+            "f1c46c0c3f753bf1"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [
+          "интересуют только значения словаря file_type"
+        ],
+        "clarified_add": [
+          "интересуют только значения словаря, без имён файлов"
+        ],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "a15",
+      "turn": 15,
+      "kind": "goal_check",
+      "followup": false,
+      "followup_index": null,
+      "text": "Напомни, пожалуйста, какую задачу мы решаем и что мы уже уточнили по приёму RC_DR, и подтверди по корпусу, что правило не входит в поставку по умолчанию.",
+      "restore": {
+        "required": false,
+        "depends_on": [],
+        "missing": [],
+        "reference_standalone": null
+      },
+      "comparison": null,
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "0113fd925f0ee0c7"
+          ],
+          "chunk_ids": [
+            "0113fd925f0ee0c7",
+            "a8dd29c8d9109ad3",
+            "f8c2fffc9b2b4f57",
+            "092d7b55e2839363",
+            "1fdfd1692262dec6",
+            "59886a6a00306f2b"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "c97dadea76f6bc12"
+          ],
+          "chunk_ids": [
+            "c97dadea76f6bc12",
+            "3b6f926e4fcd1216",
+            "439794468010a392",
+            "2e45526f7c6c1ae2",
+            "f1c46c0c3f753bf1"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [],
+        "clarified_add": [],
+        "goal_changed": false
+      }
+    }
+  ]
+}

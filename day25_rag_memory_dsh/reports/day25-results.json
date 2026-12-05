@@ -1,0 +1,538 @@
+{
+  "schemaVersion": 1,
+  "day": 25,
+  "generatedAt": "2026-12-04T20:22:00.000Z",
+  "mode": "live-llm",
+  "liveChat": {
+    "ran": true,
+    "series": 1,
+    "scenario": "both",
+    "visibleSessions": true,
+    "hiddenSessions": 0,
+    "memoryAllowLiveLlm": 1,
+    "provider": "deepseek-official",
+    "model": "deepseek-flash",
+    "temperature": "not set; DSH agent/provider default"
+  },
+  "run": {
+    "runId": "45f5d46f-9e34-46eb-9870-502747f9363a",
+    "status": "completed",
+    "startedAt": "2026-12-04T20:17:48.197Z",
+    "finishedAt": "2026-12-04T20:21:24.032Z",
+    "durationSeconds": 216,
+    "config": {
+      "schemaVersion": 1,
+      "index": "s1",
+      "topK": 5,
+      "abstainThreshold": 0.4,
+      "chatQueryMode": "agent",
+      "restoreMode": "deterministic"
+    }
+  },
+  "sessions": {
+    "preExisting": 0,
+    "created": {
+      "a": "session-157c53f8-542b-4596-825b-ee3e73853edf",
+      "b": "session-0c1c6f3d-1704-4467-a75e-a387d59cfb41"
+    },
+    "visibleInCatalog": {
+      "a": true,
+      "b": true
+    },
+    "finalList": [
+      "session-0c1c6f3d-1704-4467-a75e-a387d59cfb41",
+      "session-157c53f8-542b-4596-825b-ee3e73853edf"
+    ],
+    "extraSessions": 0,
+    "subagentSessions": 0,
+    "hiddenSessions": 0
+  },
+  "audit": {
+    "a": {
+      "eventCount": 238,
+      "userMessageEvents": 17,
+      "humanUserMessages": 15,
+      "humanTextExactMatches": 15,
+      "injectedUserRoleMessages": 2,
+      "assistantMessageEvents": 30,
+      "nonEmptyAssistantMessages": 16,
+      "memorySearchCalls": 15,
+      "toolResults": 15,
+      "turnStarts": 15,
+      "turnEnds": 15,
+      "subagentEvents": 0,
+      "restoreChanged": 5,
+      "restoreFallback": 0,
+      "sourcesPerTurn": 5,
+      "turnsWithFiveSources": 15,
+      "assistantContainsSourceChunkId": 15
+    },
+    "b": {
+      "eventCount": 238,
+      "userMessageEvents": 17,
+      "humanUserMessages": 15,
+      "humanTextExactMatches": 15,
+      "injectedUserRoleMessages": 2,
+      "assistantMessageEvents": 30,
+      "nonEmptyAssistantMessages": 16,
+      "memorySearchCalls": 15,
+      "toolResults": 15,
+      "turnStarts": 15,
+      "turnEnds": 15,
+      "subagentEvents": 0,
+      "restoreChanged": 5,
+      "restoreFallback": 0,
+      "sourcesPerTurn": 5
+    }
+  },
+  "scenarios": {
+    "a": {
+      "sessionId": "session-157c53f8-542b-4596-825b-ee3e73853edf",
+      "completed": 15,
+      "total": 15,
+      "metrics": {
+        "ragCalls": 15,
+        "sourceTurns": 15,
+        "assistantCitationTurns": 15,
+        "weakContextTurns": 0,
+        "emptyContextTurns": 0,
+        "rawHits": 3,
+        "restoredHits": 5,
+        "rawCoverage": 3,
+        "restoredCoverage": 5,
+        "meanRawMrr": 0.45,
+        "meanRestoredMrr": 0.7166666,
+        "hitGain": 2,
+        "rawMissRestoredHit": 2,
+        "restoreAppliedOnFollowups": 5,
+        "followupsCompared": 5,
+        "goalRetained": true,
+        "memory": {
+          "goalSet": true,
+          "constraintsCount": 7,
+          "clarifiedCount": 3,
+          "goalChangedCount": 0
+        }
+      },
+      "goalCheck": {
+        "messageId": "a15",
+        "goalRetained": true,
+        "matchedGroups": [
+          "goal_entity",
+          "goal_action",
+          "constraint_sources",
+          "constraint_corpus",
+          "clarified_default",
+          "clarified_enable",
+          "clarified_scope"
+        ],
+        "missingGroups": [],
+        "citedSource": true
+      }
+    },
+    "b": {
+      "sessionId": "session-0c1c6f3d-1704-4467-a75e-a387d59cfb41",
+      "completed": 15,
+      "total": 15,
+      "metrics": {
+        "ragCalls": 15,
+        "sourceTurns": 15,
+        "assistantCitationTurns": 15,
+        "weakContextTurns": 0,
+        "emptyContextTurns": 0,
+        "rawHits": 2,
+        "restoredHits": 5,
+        "rawCoverage": 2,
+        "restoredCoverage": 5,
+        "meanRawMrr": 0.14,
+        "meanRestoredMrr": 0.4733332,
+        "hitGain": 3,
+        "rawMissRestoredHit": 3,
+        "restoreAppliedOnFollowups": 5,
+        "followupsCompared": 5,
+        "goalRetained": true,
+        "memory": {
+          "goalSet": true,
+          "constraintsCount": 8,
+          "clarifiedCount": 3,
+          "goalChangedCount": 0
+        }
+      },
+      "goalCheck": {
+        "messageId": "b15",
+        "goalRetained": true,
+        "matchedGroups": [
+          "goal_topic",
+          "goal_metric",
+          "constraint_sources",
+          "constraint_corpus",
+          "clarified_retrieval_only",
+          "clarified_limits",
+          "clarified_normalization"
+        ],
+        "missingGroups": [],
+        "citedSource": true
+      }
+    }
+  },
+  "aggregates": {
+    "totalMessages": 30,
+    "completedMessages": 30,
+    "ragCallRate": 1,
+    "sourcePresenceRate": 1,
+    "assistantCitationRate": 1,
+    "weakContextTurns": 0,
+    "emptyContextTurns": 0,
+    "followups": {
+      "total": 10,
+      "completed": 10,
+      "rawHits": 5,
+      "restoredHits": 10,
+      "restoredCoverage": 10,
+      "rawCoverage": 5,
+      "hitGain": 5,
+      "rawMissRestoredHit": 5,
+      "meanRawMrr": 0.295,
+      "meanRestoredMrr": 0.5949999,
+      "restoreAppliedOnFollowups": 10
+    }
+  },
+  "gates": {
+    "allMessagesCompleted": true,
+    "visibleSessions": true,
+    "oneSessionPerScenario": true,
+    "userSourceKind": true,
+    "assistantEvents": true,
+    "ragOnEveryTurn": true,
+    "sourcesOnEveryTurn": true,
+    "assistantCitations": true,
+    "followups": 10,
+    "restoreOnFollowups": true,
+    "restoredFollowupHits": 10,
+    "restoredFollowupCoverage": 10,
+    "goalRetention": true,
+    "weakContextTurns": 0,
+    "emptyContextTurns": 0,
+    "errors": 0,
+    "pass": true
+  },
+  "followups": [
+    {
+      "scenario": "a",
+      "messageId": "a03",
+      "index": 1,
+      "restore": {
+        "changed": true,
+        "reason": "resolved_pronoun",
+        "fallback": false
+      },
+      "rawHit": true,
+      "rawRanks": [
+        1
+      ],
+      "restoredHit": true,
+      "restoredRanks": [
+        1
+      ],
+      "requiredChunkIds": [
+        "092d7b55e2839363"
+      ]
+    },
+    {
+      "scenario": "a",
+      "messageId": "a05",
+      "index": 2,
+      "restore": {
+        "changed": true,
+        "reason": "resolved_ellipsis",
+        "fallback": false
+      },
+      "rawHit": true,
+      "rawRanks": [
+        4
+      ],
+      "restoredHit": true,
+      "restoredRanks": [
+        3
+      ],
+      "requiredChunkIds": [
+        "59886a6a00306f2b"
+      ]
+    },
+    {
+      "scenario": "a",
+      "messageId": "a06",
+      "index": 3,
+      "restore": {
+        "changed": true,
+        "reason": "resolved_pronoun",
+        "fallback": false
+      },
+      "rawHit": true,
+      "rawRanks": [
+        1
+      ],
+      "restoredHit": true,
+      "restoredRanks": [
+        1
+      ],
+      "requiredChunkIds": [
+        "a8dd29c8d9109ad3"
+      ]
+    },
+    {
+      "scenario": "a",
+      "messageId": "a08",
+      "index": 4,
+      "restore": {
+        "changed": true,
+        "reason": "resolved_ellipsis",
+        "fallback": false
+      },
+      "rawHit": false,
+      "rawRanks": [
+        0
+      ],
+      "restoredHit": true,
+      "restoredRanks": [
+        1
+      ],
+      "requiredChunkIds": [
+        "7e3713b7016c4bb8"
+      ]
+    },
+    {
+      "scenario": "a",
+      "messageId": "a10",
+      "index": 5,
+      "restore": {
+        "changed": true,
+        "reason": "resolved_ellipsis",
+        "fallback": false
+      },
+      "rawHit": false,
+      "rawRanks": [
+        0
+      ],
+      "restoredHit": true,
+      "restoredRanks": [
+        4
+      ],
+      "requiredChunkIds": [
+        "a8dd29c8d9109ad3"
+      ]
+    },
+    {
+      "scenario": "b",
+      "messageId": "b03",
+      "index": 1,
+      "restore": {
+        "changed": true,
+        "reason": "resolved_ellipsis",
+        "fallback": false
+      },
+      "rawHit": false,
+      "rawRanks": [
+        0
+      ],
+      "restoredHit": true,
+      "restoredRanks": [
+        3
+      ],
+      "requiredChunkIds": [
+        "06141d741e828975"
+      ]
+    },
+    {
+      "scenario": "b",
+      "messageId": "b05",
+      "index": 2,
+      "restore": {
+        "changed": true,
+        "reason": "resolved_reference",
+        "fallback": false
+      },
+      "rawHit": false,
+      "rawRanks": [
+        0
+      ],
+      "restoredHit": true,
+      "restoredRanks": [
+        3
+      ],
+      "requiredChunkIds": [
+        "1517e69033b75d0c"
+      ]
+    },
+    {
+      "scenario": "b",
+      "messageId": "b08",
+      "index": 3,
+      "restore": {
+        "changed": true,
+        "reason": "resolved_ellipsis",
+        "fallback": false
+      },
+      "rawHit": false,
+      "rawRanks": [
+        0
+      ],
+      "restoredHit": true,
+      "restoredRanks": [
+        1
+      ],
+      "requiredChunkIds": [
+        "7a58a7a11db227e9"
+      ]
+    },
+    {
+      "scenario": "b",
+      "messageId": "b10",
+      "index": 4,
+      "restore": {
+        "changed": true,
+        "reason": "resolved_pronoun",
+        "fallback": false
+      },
+      "rawHit": true,
+      "rawRanks": [
+        2
+      ],
+      "restoredHit": true,
+      "restoredRanks": [
+        5
+      ],
+      "requiredChunkIds": [
+        "55908077f9019232"
+      ]
+    },
+    {
+      "scenario": "b",
+      "messageId": "b12",
+      "index": 5,
+      "restore": {
+        "changed": true,
+        "reason": "resolved_ellipsis",
+        "fallback": false
+      },
+      "rawHit": true,
+      "rawRanks": [
+        5
+      ],
+      "restoredHit": true,
+      "restoredRanks": [
+        2
+      ],
+      "requiredChunkIds": [
+        "55908077f9019232"
+      ]
+    }
+  ],
+  "privacy": {
+    "reportsContainOnlyIdsFlags": true,
+    "questionTextInReports": false,
+    "answerTextInReports": false,
+    "restoredTextInReports": false,
+    "memoryTextInReports": false,
+    "chunkTextInReports": false,
+    "promptsPersistedByHarness": false,
+    "rawHitsReturnedToAgent": false,
+    "restoredOnlyInToolResult": true,
+    "secretsInReports": false,
+    "sessionLogsLocation": "gitignored .dsh-home/sessions"
+  },
+  "cleanup": {
+    "port3087": "stopped and free",
+    "day25Java": "stopped",
+    "port3080": "untouched, PID 609 listening",
+    "port3084": "not listening, untouched",
+    "port3086": "already not listening before t10; untouched, no signals sent",
+    "commit": false,
+    "push": false
+  },
+  "notes": [
+    "One authorized live A+B series; no repeated live series.",
+    "A prior setup boot without DEEPSEEK_API_KEY produced a MISSING_CREDENTIAL turn with no assistant answer; those two setup sessions and their interrupted run summary were removed before the single live series.",
+    "Scenario/gold/gates were not changed for this run.",
+    "Reports contain ids, flags, counters, ranks and chunk ids only."
+  ],
+  "status": "completed",
+  "generatorIncrement": {
+    "contractVersion": 2,
+    "nodeTests": {
+      "passed": 144,
+      "failed": 0
+    },
+    "syntaxFiles": 43,
+    "localExtractiveSmoke": {
+      "messages": 30,
+      "answered": 3,
+      "abstain": 27,
+      "errors": 0,
+      "answeredWithSources": 3,
+      "answeredWithQuotes": 3,
+      "draftQuoteCount": 7,
+      "verifiedQuoteCount": 7,
+      "finalUnsupportedQuoteCount": 0,
+      "restoredHits": {
+        "a": 5,
+        "b": 5
+      }
+    },
+    "liveGenerator": {
+      "status": "failed_findings_fixed",
+      "runId": "ac040037-012d-4939-acdc-4c67fdff3a96",
+      "a": {
+        "memorySearchCalls": 18,
+        "answered": 12,
+        "restoredHits": 4,
+        "followups": 5
+      },
+      "b": {
+        "memorySearchCalls": 17,
+        "answered": 13,
+        "restoredHits": 5,
+        "followups": 5
+      },
+      "finalUnsupportedQuoteCount": 0,
+      "goalRetention": {
+        "a15": true,
+        "b15": true
+      },
+      "fixes": [
+        "SessionRunner messageOf accepts direct Session v4 data",
+        "safe schema/LLM diagnostics"
+      ],
+      "repeat": "not run; requires separate permission"
+    },
+    "privacy": "aggregates/ids/chunk ids only; no question/answer/restored/prompt/chunk text",
+    "additionalFixes": [
+      "toolErrorCode propagated to run gates",
+      "publicationRule in tool formatter"
+    ],
+    "recheck": {
+      "status": "failed_findings_fixed",
+      "runId": "7b6f6b7e-f260-40a9-a2e2-bc7f18d3059f",
+      "a01Error": "invalid_structured_answer",
+      "diagnostic": {
+        "stage": "schema",
+        "shape": "invalid_value",
+        "field": "answer"
+      },
+      "userSourceKind": true,
+      "hostErrors": 1,
+      "runnerError": "run_terminal",
+      "fixes": [
+        "terminal api.turn stops prompts",
+        "answer-specific safe diagnostics",
+        "prompt answer length/wrapper constraints"
+      ],
+      "repeat": "not run; requires separate permission"
+    },
+    "manualRunFinding": {
+      "issue": "intermediate tool error marked turn failed despite successful retry",
+      "fix": "only final memory_search result determines toolErrorCode",
+      "regression": true
+    }
+  }
+}

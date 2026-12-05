@@ -1,0 +1,28 @@
+{
+  "name": "@ilyalivingstone/dsh-memory-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Day 25 Memory Lab core: DSH history extraction, standalone-question restore, task memory and goal retention",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": ">=22",
+    "dsh": ">=0.2.1-rc.3 <0.3.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.0.5"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "license": "MIT"
+}

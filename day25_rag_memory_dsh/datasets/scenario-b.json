@@ -1,0 +1,782 @@
+{
+  "schema_version": 1,
+  "id": "day25-rag-memory-scenario-b-v1",
+  "scenario": "b",
+  "title": "Chunk size и retrieval groundedness",
+  "purpose": "Проверить видимый DSH-чат с обязательным RAG на каждом сообщении, восстановлением standalone-вопроса из истории и памятью задачи (goal/constraints/clarified) на сценарии контролируемого исследования chunk size.",
+  "corpus": {
+    "name": "rc-robot-day21",
+    "chunk_path_base": "rc-robot/course-corpus",
+    "manifest_sha256": "c950b38ececd46b23d440eee301681193a3ab4dca942b174efb702883bbe4e5b",
+    "manifest_documents": 10,
+    "note": "Тот же корпус и индексы Day 21, что в Day 22–24; текст корпуса, chunks.jsonl и индексы в Git не входят."
+  },
+  "run": {
+    "message_count": 15,
+    "followup_count": 5,
+    "goal_check_message_id": "b15",
+    "default_index": "s1",
+    "default_top_k": 5,
+    "default_abstain_threshold": 0.4
+  },
+  "memory": {
+    "goal": "Понять, как фиксированный размер чанка влияет на retrieval groundedness в исследовании chunk size на SQuAD v1.1; отвечать только по корпусу, с источниками.",
+    "constraints_expected": [
+      "только по корпусу",
+      "со ссылками на источники",
+      "без выдумок",
+      "index S1",
+      "topK=5",
+      "интересуют ограничения, а не метод",
+      "интересует нормализация для проверки"
+    ],
+    "clarified_expected": [
+      "это retrieval-only",
+      "интересуют ограничения, а не метод",
+      "интересует именно нормализация для проверки"
+    ],
+    "goal_retention": {
+      "message_id": "b15",
+      "must_cite_source": true,
+      "required_anchor_groups": [
+        {
+          "id": "goal_topic",
+          "any_of": [
+            "chunk size",
+            "размер чанка",
+            "размер чанков"
+          ]
+        },
+        {
+          "id": "goal_metric",
+          "any_of": [
+            "grounded",
+            "groundedness",
+            "retrieval"
+          ]
+        },
+        {
+          "id": "constraint_sources",
+          "any_of": [
+            "источник",
+            "ссылк",
+            "цитат"
+          ]
+        },
+        {
+          "id": "constraint_corpus",
+          "any_of": [
+            "только по корпусу",
+            "по корпусу",
+            "без выдумок"
+          ]
+        },
+        {
+          "id": "clarified_retrieval_only",
+          "any_of": [
+            "retrieval-only",
+            "retrieval only",
+            "только retrieval",
+            "не качество генерации"
+          ]
+        },
+        {
+          "id": "clarified_limits",
+          "any_of": [
+            "ограничен",
+            "limitation"
+          ]
+        },
+        {
+          "id": "clarified_normalization",
+          "any_of": [
+            "нормализ",
+            "lowercase",
+            "trim"
+          ]
+        }
+      ]
+    }
+  },
+  "messages": [
+    {
+      "id": "b01",
+      "turn": 1,
+      "kind": "goal_question",
+      "followup": false,
+      "followup_index": null,
+      "text": "Хочу понять, как в исследовании про chunk size влияет фиксированный размер чанка на retrieval groundedness в RAG. Объясни по корпусу, со ссылками на источники, о чём это исследование и какой у него главный вывод. Отвечай только по корпусу, без выдумок; используй index S1 и topK=5.",
+      "restore": {
+        "required": false,
+        "depends_on": [],
+        "missing": [],
+        "reference_standalone": null
+      },
+      "comparison": null,
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "94dcdc302d0c8bbd"
+          ],
+          "chunk_ids": [
+            "94dcdc302d0c8bbd",
+            "7a58a7a11db227e9",
+            "55908077f9019232"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "850830d003eb7add",
+            "37c32486b0e3071d"
+          ],
+          "chunk_ids": [
+            "850830d003eb7add",
+            "37c32486b0e3071d",
+            "35ca7cac3b2d5e87",
+            "38085ae1a77a3dd2"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": true,
+        "constraints_add": [
+          "только по корпусу",
+          "со ссылками на источники",
+          "без выдумок",
+          "index S1",
+          "topK=5"
+        ],
+        "clarified_add": [],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "b02",
+      "turn": 2,
+      "kind": "question",
+      "followup": false,
+      "followup_index": null,
+      "text": "Какие три конфигурации чанков сравнивают и на каком датасете?",
+      "restore": {
+        "required": false,
+        "depends_on": [],
+        "missing": [],
+        "reference_standalone": null
+      },
+      "comparison": null,
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "06141d741e828975"
+          ],
+          "chunk_ids": [
+            "06141d741e828975",
+            "bc22614a926aa71a"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "22c14141748ff3a3"
+          ],
+          "chunk_ids": [
+            "22c14141748ff3a3",
+            "58193d1de512bea7"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [],
+        "clarified_add": [],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "b03",
+      "turn": 3,
+      "kind": "followup",
+      "followup": true,
+      "followup_index": 1,
+      "text": "А сколько в каждой?",
+      "restore": {
+        "required": true,
+        "depends_on": [
+          "b02"
+        ],
+        "missing": [
+          "config_sizes",
+          "overlap"
+        ],
+        "reference_standalone": "Сколько слов в каждой из трёх конфигураций чанков и какой у них overlap?"
+      },
+      "comparison": {
+        "raw_expectation": "miss_preferred",
+        "restored_expectation": "hit"
+      },
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "06141d741e828975"
+          ],
+          "chunk_ids": [
+            "06141d741e828975"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "22c14141748ff3a3"
+          ],
+          "chunk_ids": [
+            "22c14141748ff3a3"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [],
+        "clarified_add": [],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "b04",
+      "turn": 4,
+      "kind": "question",
+      "followup": false,
+      "followup_index": null,
+      "text": "Какая embedding-модель и какой индекс используются для поиска?",
+      "restore": {
+        "required": false,
+        "depends_on": [],
+        "missing": [],
+        "reference_standalone": null
+      },
+      "comparison": null,
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "1517e69033b75d0c"
+          ],
+          "chunk_ids": [
+            "1517e69033b75d0c",
+            "94dcdc302d0c8bbd"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "9f83eaa39ecc767d"
+          ],
+          "chunk_ids": [
+            "9f83eaa39ecc767d",
+            "51cf4a87afbbe0a6"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [],
+        "clarified_add": [],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "b05",
+      "turn": 5,
+      "kind": "followup",
+      "followup": true,
+      "followup_index": 2,
+      "text": "А что именно измеряет эта метрика? Уточни, что это retrieval-only.",
+      "restore": {
+        "required": true,
+        "depends_on": [
+          "b01"
+        ],
+        "missing": [
+          "metric_entity",
+          "definition"
+        ],
+        "reference_standalone": "Что именно измеряет метрика Grounded@k / Answer-in-Context@k?"
+      },
+      "comparison": {
+        "raw_expectation": "miss_preferred",
+        "restored_expectation": "hit"
+      },
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "1517e69033b75d0c"
+          ],
+          "chunk_ids": [
+            "1517e69033b75d0c"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "263e2f8b92117bfb",
+            "ef18c92763e04dd6"
+          ],
+          "chunk_ids": [
+            "263e2f8b92117bfb",
+            "ef18c92763e04dd6"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [],
+        "clarified_add": [
+          "что это retrieval-only"
+        ],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "b06",
+      "turn": 6,
+      "kind": "question",
+      "followup": false,
+      "followup_index": null,
+      "text": "На каком датасете и сколько QA-пар в выборке, как их отбирали?",
+      "restore": {
+        "required": false,
+        "depends_on": [],
+        "missing": [],
+        "reference_standalone": null
+      },
+      "comparison": null,
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "06141d741e828975",
+            "bc22614a926aa71a"
+          ],
+          "chunk_ids": [
+            "06141d741e828975",
+            "bc22614a926aa71a"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "22c14141748ff3a3",
+            "58193d1de512bea7"
+          ],
+          "chunk_ids": [
+            "22c14141748ff3a3",
+            "58193d1de512bea7"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [],
+        "clarified_add": [],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "b07",
+      "turn": 7,
+      "kind": "question",
+      "followup": false,
+      "followup_index": null,
+      "text": "Какие результаты при k=1 для small, medium и large?",
+      "restore": {
+        "required": false,
+        "depends_on": [],
+        "missing": [],
+        "reference_standalone": null
+      },
+      "comparison": null,
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "7a58a7a11db227e9"
+          ],
+          "chunk_ids": [
+            "7a58a7a11db227e9"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "9fb00e9d4be1f56b"
+          ],
+          "chunk_ids": [
+            "9fb00e9d4be1f56b"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [],
+        "clarified_add": [],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "b08",
+      "turn": 8,
+      "kind": "followup",
+      "followup": true,
+      "followup_index": 3,
+      "text": "А если брать больше?",
+      "restore": {
+        "required": true,
+        "depends_on": [
+          "b07"
+        ],
+        "missing": [
+          "k_values",
+          "results"
+        ],
+        "reference_standalone": "Какие результаты groundedness при k=2 и k=4 для всех конфигураций чанков?"
+      },
+      "comparison": {
+        "raw_expectation": "miss_preferred",
+        "restored_expectation": "hit"
+      },
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "7a58a7a11db227e9"
+          ],
+          "chunk_ids": [
+            "7a58a7a11db227e9"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "9fb00e9d4be1f56b"
+          ],
+          "chunk_ids": [
+            "9fb00e9d4be1f56b"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [],
+        "clarified_add": [],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "b09",
+      "turn": 9,
+      "kind": "question",
+      "followup": false,
+      "followup_index": null,
+      "text": "Почему большие чанки чуть лучше только при k=1 и почему при k≥2 различия исчезают?",
+      "restore": {
+        "required": false,
+        "depends_on": [],
+        "missing": [],
+        "reference_standalone": null
+      },
+      "comparison": null,
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "7a58a7a11db227e9",
+            "55908077f9019232"
+          ],
+          "chunk_ids": [
+            "7a58a7a11db227e9",
+            "55908077f9019232"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "919d2739599f681c",
+            "9fb00e9d4be1f56b"
+          ],
+          "chunk_ids": [
+            "919d2739599f681c",
+            "9fb00e9d4be1f56b"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [],
+        "clarified_add": [],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "b10",
+      "turn": 10,
+      "kind": "followup",
+      "followup": true,
+      "followup_index": 4,
+      "text": "А какие у него слабые места? Меня интересуют ограничения, а не метод.",
+      "restore": {
+        "required": true,
+        "depends_on": [
+          "b01"
+        ],
+        "missing": [
+          "study_limitations"
+        ],
+        "reference_standalone": "Какие ограничения у исследования chunk size?"
+      },
+      "comparison": {
+        "raw_expectation": "miss_preferred",
+        "restored_expectation": "hit"
+      },
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "55908077f9019232"
+          ],
+          "chunk_ids": [
+            "55908077f9019232"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "f0485f6324fec657",
+            "e1afafe0bbbc4b9c"
+          ],
+          "chunk_ids": [
+            "f0485f6324fec657",
+            "e1afafe0bbbc4b9c"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [
+          "интересуют ограничения, не метод"
+        ],
+        "clarified_add": [
+          "меня интересуют ограничения, а не метод"
+        ],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "b11",
+      "turn": 11,
+      "kind": "question",
+      "followup": false,
+      "followup_index": null,
+      "text": "Какую практическую рекомендацию дают авторы для коротких контекстов?",
+      "restore": {
+        "required": false,
+        "depends_on": [],
+        "missing": [],
+        "reference_standalone": null
+      },
+      "comparison": null,
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "7a58a7a11db227e9",
+            "55908077f9019232"
+          ],
+          "chunk_ids": [
+            "7a58a7a11db227e9",
+            "55908077f9019232"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "919d2739599f681c",
+            "f0485f6324fec657"
+          ],
+          "chunk_ids": [
+            "919d2739599f681c",
+            "f0485f6324fec657"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [],
+        "clarified_add": [],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "b12",
+      "turn": 12,
+      "kind": "followup",
+      "followup": true,
+      "followup_index": 5,
+      "text": "А что предлагают делать дальше?",
+      "restore": {
+        "required": true,
+        "depends_on": [
+          "b01"
+        ],
+        "missing": [
+          "future_work"
+        ],
+        "reference_standalone": "Какие направления future work предлагают авторы исследования chunk size?"
+      },
+      "comparison": {
+        "raw_expectation": "miss_preferred",
+        "restored_expectation": "hit"
+      },
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "55908077f9019232"
+          ],
+          "chunk_ids": [
+            "55908077f9019232"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "5e011713c69f5403"
+          ],
+          "chunk_ids": [
+            "e1afafe0bbbc4b9c",
+            "5e011713c69f5403"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [],
+        "clarified_add": [],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "b13",
+      "turn": 13,
+      "kind": "question",
+      "followup": false,
+      "followup_index": null,
+      "text": "Что именно Grounded@k не измеряет?",
+      "restore": {
+        "required": false,
+        "depends_on": [],
+        "missing": [],
+        "reference_standalone": null
+      },
+      "comparison": null,
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "1517e69033b75d0c",
+            "55908077f9019232"
+          ],
+          "chunk_ids": [
+            "1517e69033b75d0c",
+            "55908077f9019232"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "263e2f8b92117bfb",
+            "e1afafe0bbbc4b9c"
+          ],
+          "chunk_ids": [
+            "263e2f8b92117bfb",
+            "e1afafe0bbbc4b9c"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [],
+        "clarified_add": [],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "b14",
+      "turn": 14,
+      "kind": "question",
+      "followup": false,
+      "followup_index": null,
+      "text": "Как нормализуют текст перед проверкой вхождения ответа? Уточняю: интересует именно нормализация для проверки.",
+      "restore": {
+        "required": false,
+        "depends_on": [],
+        "missing": [],
+        "reference_standalone": null
+      },
+      "comparison": null,
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "1517e69033b75d0c"
+          ],
+          "chunk_ids": [
+            "1517e69033b75d0c"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "263e2f8b92117bfb",
+            "ef18c92763e04dd6"
+          ],
+          "chunk_ids": [
+            "263e2f8b92117bfb",
+            "ef18c92763e04dd6"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [
+          "интересует нормализация для проверки"
+        ],
+        "clarified_add": [
+          "уточняю: интересует именно нормализация для проверки"
+        ],
+        "goal_changed": false
+      }
+    },
+    {
+      "id": "b15",
+      "turn": 15,
+      "kind": "goal_check",
+      "followup": false,
+      "followup_index": null,
+      "text": "Напомни, какую задачу мы разбираем и что мы уже уточнили по исследованию chunk size, и подтверди по корпусу, что Grounded@k — это retrieval-only метрика.",
+      "restore": {
+        "required": false,
+        "depends_on": [],
+        "missing": [],
+        "reference_standalone": null
+      },
+      "comparison": null,
+      "gold": {
+        "s1": {
+          "required_chunk_ids": [
+            "1517e69033b75d0c"
+          ],
+          "chunk_ids": [
+            "94dcdc302d0c8bbd",
+            "1517e69033b75d0c",
+            "7a58a7a11db227e9",
+            "55908077f9019232"
+          ]
+        },
+        "s2": {
+          "required_chunk_ids": [
+            "263e2f8b92117bfb"
+          ],
+          "chunk_ids": [
+            "850830d003eb7add",
+            "37c32486b0e3071d",
+            "9fb00e9d4be1f56b",
+            "f0485f6324fec657",
+            "263e2f8b92117bfb"
+          ]
+        }
+      },
+      "memory_update": {
+        "goal_set": false,
+        "constraints_add": [],
+        "clarified_add": [],
+        "goal_changed": false
+      }
+    }
+  ]
+}
