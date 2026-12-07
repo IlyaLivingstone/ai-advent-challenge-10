@@ -1,0 +1,14 @@
+{
+  "SPDisplaysDataType": [
+    {
+      "_name": "kHW_IntelUHDGraphics630Item",
+      "spdisplays_vram_shared": "1536 MB",
+      "sppci_model": "Intel UHD Graphics 630"
+    },
+    {
+      "_name": "kHW_AMDRadeonPro5300MItem",
+      "spdisplays_vram": "4 GB",
+      "sppci_model": "AMD Radeon Pro 5300M"
+    }
+  ]
+}

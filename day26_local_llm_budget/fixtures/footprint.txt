@@ -1,0 +1,5 @@
+qwen:1.8b  [37623]: 64-bit    Footprint: 1981440000 B (4096 bytes per page)
+======================================================================
+
+      Dirty         Clean   Reclaimable    Regions    Category
+   282624 B           0 B           0 B          1    MALLOC_NANO

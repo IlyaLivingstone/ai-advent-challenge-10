@@ -1,0 +1,21 @@
+{
+  "name": "day26-local-llm-budget",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Day 26 — local LLM on Ollama: launch, HTTP/CLI calls, measurements and hardware boundaries (CPU-only macOS).",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "probe": "node src/cli.js probe",
+    "ask": "node src/cli.js ask",
+    "bench": "node src/cli.js bench",
+    "cleanup": "node src/cli.js cleanup",
+    "revalidate": "node src/cli.js revalidate",
+    "report-from-results": "node src/cli.js revalidate",
+    "test": "node --test test/*.test.js",
+    "check": "node scripts/check-syntax.mjs"
+  },
+  "license": "UNLICENSED"
+}
