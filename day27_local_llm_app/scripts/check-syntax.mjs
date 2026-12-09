@@ -1,47 +1,27 @@
 #!/usr/bin/env node
-/**
- * `npm run check`: syntax-check every Host source, fixture, script and test as
- * plain ESM, without network, model, DSH runtime or repository state.
- */
-import { execFileSync } from 'node:child_process';
-import { promises as fs } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readdir } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { join, extname } from 'node:path';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(HERE, '..');
-const SKIP_DIRS = new Set(['node_modules', '.dsh-home', '.git', 'spike']);
-
-async function walk(directory, result = []) {
-  for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
-    if (entry.name.startsWith('.') || SKIP_DIRS.has(entry.name)) continue;
-    const target = path.join(directory, entry.name);
-    if (entry.isDirectory()) await walk(target, result);
-    else if (entry.isFile() && (entry.name.endsWith('.js') || entry.name.endsWith('.mjs'))) {
-      result.push(target);
+const roots = ['packages', 'apps', 'scripts', 'ui'];
+const files = [];
+async function walk(dir) {
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === 'node_modules' || entry.name === '.dsh-home') continue;
+      await walk(path);
+    } else if (['.js', '.mjs'].includes(extname(entry.name))) {
+      files.push(path);
     }
   }
-  return result;
 }
-
-const roots = ['packages', 'scripts', 'fixtures'];
-const files = [];
-for (const root of roots) {
-  try {
-    await walk(path.join(ROOT, root), files);
-  } catch (error) {
-    if (error?.code !== 'ENOENT') throw error;
-  }
-}
-files.sort();
-
+for (const root of roots) await walk(root);
 for (const file of files) {
-  try {
-    execFileSync(process.execPath, ['--check', file], { stdio: 'pipe' });
-  } catch (error) {
-    process.stderr.write(error.stderr?.toString?.() ?? String(error));
-    process.stderr.write(`\n[local-llm-lab] syntax error: ${file}\n`);
+  const result = spawnSync(process.execPath, ['--check', file], { encoding: 'utf8' });
+  if (result.status !== 0) {
+    process.stderr.write(result.stderr);
     process.exit(1);
   }
 }
-process.stdout.write(`[local-llm-lab] syntax ok: ${files.length} files\n`);
+console.log(`syntax ok: ${files.length} files`);

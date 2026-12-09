@@ -1,0 +1,21 @@
+{
+  "name": "day27-local-llm-app",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Day 27 — local LLM integrated into a DSH Web application: Ollama provider, lifecycle host API and right-sidebar panel.",
+  "engines": {
+    "node": ">=22",
+    "dsh": ">=0.2.1-rc.3 <0.3.0"
+  },
+  "scripts": {
+    "bootstrap": "bash scripts/bootstrap.sh",
+    "dev": "bash scripts/dev.sh",
+    "stop": "bash scripts/stop.sh",
+    "test": "node --test packages/dsh-local-llm-lab/test/*.test.js",
+    "check": "node scripts/check-syntax.mjs",
+    "verify": "node scripts/verify.mjs",
+    "verify:live": "node scripts/verify.mjs --live"
+  },
+  "license": "UNLICENSED"
+}
