@@ -1,0 +1,113 @@
+# Minimal Day-27-style chat runtime without the web-app bundle.
+# The tree comes from @deepseek-ai/dsh-sdk-minimal; the stdio JSON-RPC app is
+# replaced by a tiny HTTP/SSE gateway plugin, and the model route is local Ollama.
+# No cloud provider, no coding tools, no web UI.
+
+- id: sdk-app-startup
+  disabled: true
+- id: sdk-jsonrpc-server
+  disabled: true
+- id: deepseek-llm-api-extensions
+  disabled: true
+- id: llm-deepseek
+  disabled: true
+- id: session-log-deepseek
+  disabled: true
+- id: plugin-package-inventory-deepseek
+  disabled: true
+- id: session-title
+  disabled: true
+- id: mcp-resources
+  disabled: true
+- id: jobs
+  disabled: true
+- id: pty
+  disabled: true
+- id: terminal-bash
+  disabled: true
+- id: terminal-pwsh
+  disabled: true
+- id: persistent-bash
+  disabled: true
+- id: persistent-pwsh
+  disabled: true
+- id: tool-fs
+  disabled: true
+- id: tool-working-directory
+  disabled: true
+- id: working-directory
+  disabled: true
+- id: compaction-basic
+  disabled: true
+- id: image-offload
+  disabled: true
+- id: sandbox
+  disabled: true
+- id: sandbox-policy
+  disabled: true
+- id: filesystem
+  disabled: true
+- id: subprocess
+  disabled: true
+- id: attachment-local
+  disabled: true
+
+- id: system-prompt
+  config:
+    personaPrefix: >-
+      You are a helpful local chat assistant powered by the {{model}} model.
+      Answer in plain prose, briefly, without JSON and without tool calls.
+
+- insert:
+    - id: llm-pi-ai
+      name: '@deepseek-ai/dsh-llm-pi-ai'
+      config:
+        providers:
+          ollama:
+            displayName: Ollama (local)
+            api: openai-completions
+            baseURL: http://127.0.0.1:11434/v1
+            apiKeyEnv: OLLAMA_API_KEY
+            # Qwen3.5 thinks by default; `none` is the wire value Ollama's
+            # OpenAI-compatible endpoint uses to answer without a thought block.
+            reasoning: off
+            streamIdleTimeoutMs: 60000
+            retryPolicy:
+              mode: normal
+              maxRetries: 1
+              retryableCodes: [RATE_LIMIT, SERVER]
+            models:
+              - id: qwen2.5-coder:3b
+                name: qwen2.5-coder:3b (local)
+                contextWindow: 32768
+                maxTokens: 2048
+                reasoning: false
+              - id: deepseek-r1:8b
+                name: deepseek-r1:8b (local, slow)
+                contextWindow: 131072
+                maxTokens: 4096
+                reasoning: true
+              - id: qwen3.5:4b
+                name: qwen3.5:4b (local, modern)
+                contextWindow: 262144
+                maxTokens: 2048
+                reasoning: true
+                reasoningEfforts:
+                  off: "none"
+                  minimal: "minimal"
+                  low: "low"
+                  medium: "medium"
+                  high: "high"
+              - id: qwen3.5:2b
+                name: qwen3.5:2b (local, small)
+                contextWindow: 262144
+                maxTokens: 2048
+                reasoning: false
+
+    - id: minimal-gateway
+      name: '@ilyalivingstone/dsh-minimal-gateway'
+      inject: [agents]
+      config:
+        port: 3095
+        provider: ollama
+        model: qwen3.5:4b

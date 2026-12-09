@@ -1,0 +1,21 @@
+[Unit]
+Description=Minimal DSH chat with local Ollama
+After=network-online.target ollama.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=dsh
+Group=dsh
+WorkingDirectory=/opt/minimal-dsh
+Environment=MINIMAL_DSH_HOME=/var/lib/minimal-dsh
+Environment=OLLAMA_API_KEY=ollama-local
+Environment=MINIMAL_SCENARIOS=0
+ExecStart=/opt/minimal-dsh/scripts/dev.sh
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

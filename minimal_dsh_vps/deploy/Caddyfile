@@ -1,0 +1,9 @@
+# Replace chat.example.com and the password hash before reloading Caddy.
+# The gateway itself has no auth and must stay on loopback.
+chat.example.com {
+	encode zstd gzip
+	basic_auth {
+		admin $2a$14$REPLACE_WITH_CADDY_HASH_PASSWORD
+	}
+	reverse_proxy 127.0.0.1:3095
+}

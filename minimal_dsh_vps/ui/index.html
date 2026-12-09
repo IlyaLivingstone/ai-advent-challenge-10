@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local chat · minimal DSH</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #0f1115; color: #e6e8ee;
+    display: flex; flex-direction: column; height: 100vh;
+  }
+  header {
+    display: flex; gap: 12px; align-items: center;
+    padding: 12px 18px; border-bottom: 1px solid #23262e;
+  }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  #status { font-size: 12px; color: #8b93a7; margin-left: auto; }
+  #status.error { color: #ff6b6b; }
+  #status.running { color: #6ea8ff; }
+  #status.loading { color: #f0b429; }
+  .layout { flex: 1; display: flex; min-height: 0; }
+  main { flex: 1; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+  aside {
+    width: 330px; flex: none; border-left: 1px solid #23262e; overflow-y: auto;
+    padding: 12px; display: flex; flex-direction: column; gap: 10px; background: #0c0e12;
+  }
+  .msg { max-width: 760px; padding: 10px 14px; border-radius: 10px; white-space: pre-wrap; word-break: break-word; }
+  .user { align-self: flex-end; background: #1f2a44; }
+  .assistant { align-self: flex-start; background: #171a21; border: 1px solid #23262e; }
+  .assistant.partial { border-style: dashed; }
+  .error { align-self: flex-start; background: #2a1518; border: 1px solid #5a2028; color: #ffb3b3; }
+  .system { align-self: center; color: #8b93a7; font-size: 12px; }
+  footer { border-top: 1px solid #23262e; padding: 12px 18px; display: flex; gap: 10px; }
+  textarea {
+    flex: 1; resize: none; min-height: 44px; max-height: 160px;
+    background: #14171d; color: inherit; border: 1px solid #2a2e38;
+    border-radius: 8px; padding: 10px 12px; font: inherit;
+  }
+  button {
+    background: #2b5cff; color: #fff; border: 0; border-radius: 8px;
+    padding: 0 16px; font: inherit; cursor: pointer;
+  }
+  button.secondary { background: #22262f; }
+  button:disabled { opacity: .45; cursor: default; }
+  .card { border: 1px solid #23262e; border-radius: 9px; padding: 9px 10px; background: #11141a; }
+  .card h2 { margin: 0 0 7px; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: #7d8496; font-weight: 600; }
+  .kv { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; padding: 2px 0; }
+  .kv span:first-child { color: #8b93a7; }
+  .kv span:last-child { font-variant-numeric: tabular-nums; }
+  .phase { font-size: 12px; color: #f0b429; min-height: 18px; }
+  .phase.streaming { color: #6ea8ff; }
+  .errbox { font-size: 12px; color: #ffb3b3; background: #2a1518; border: 1px solid #5a2028; border-radius: 8px; padding: 7px 8px; display: none; }
+  .errbox.show { display: block; }
+  table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  th, td { text-align: left; padding: 3px 2px; border-bottom: 1px solid #1c1f26; font-variant-numeric: tabular-nums; }
+  th { color: #7d8496; font-weight: 500; }
+  .muted { color: #7d8496; font-size: 11px; }
+  button.link {
+    float: right; background: none; border: 0; color: #6ea8ff;
+    font-size: 10px; padding: 0; text-transform: none; letter-spacing: 0;
+  }
+  button.link:hover { text-decoration: underline; }
+  .scenario-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .scenario-grid button { font-size: 11px; padding: 7px 6px; background: #1c2230; }
+  .scenario-grid button:hover { background: #243049; }
+  @media (max-width: 900px) { aside { display: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Local chat · minimal DSH</h1>
+  <span id="status">connecting…</span>
+</header>
+
+<div class="layout">
+  <main id="messages"></main>
+  <aside>
+    <div class="card">
+      <h2>Состояние</h2>
+      <div class="kv"><span>state</span><span id="m-state">—</span></div>
+      <div class="kv"><span>модель</span><span id="m-model">—</span></div>
+      <div class="kv"><span>очередь</span><span id="m-queue">1 генерация</span></div>
+      <div class="phase" id="m-phase"></div>
+    </div>
+
+    <div class="card">
+      <h2>Метрики хода</h2>
+      <div class="kv"><span>загрузка модели</span><span id="m-load">—</span></div>
+      <div class="kv"><span>TTFT</span><span id="m-ttft">—</span></div>
+      <div class="kv"><span>чанки</span><span id="m-chunks">—</span></div>
+      <div class="kv"><span>симв/с</span><span id="m-cps">—</span></div>
+      <div class="kv"><span>длительность</span><span id="m-duration">—</span></div>
+      <div class="kv"><span>busy отказов</span><span id="m-busy">0</span></div>
+    </div>
+
+    <div class="card" id="scenarios" style="display:none">
+      <h2>Сценарии</h2>
+      <div class="scenario-grid">
+        <button data-scenario="cold">Холодная загрузка</button>
+        <button data-scenario="busy">Занято (2-й запрос)</button>
+        <button data-scenario="midstream">Обрыв посреди ответа</button>
+        <button data-scenario="model-missing">Модель не запустилась</button>
+        <button data-scenario="client-gone">Пользователь ушёл</button>
+      </div>
+      <div class="muted" id="scenario-note">Кнопки дергают реальные отказы gateway.</div>
+    </div>
+
+    <div class="errbox" id="errbox"></div>
+
+    <div class="card">
+      <h2>История <button id="clear-history" class="link">Очистить</button></h2>
+      <table>
+        <thead><tr><th>state</th><th>TTFT</th><th>чанки</th><th>симв/с</th><th>длит.</th></tr></thead>
+        <tbody id="history"></tbody>
+      </table>
+      <div class="muted">Последние 10 ходов этого процесса.</div>
+    </div>
+  </aside>
+</div>
+
+<footer>
+  <textarea id="prompt" placeholder="Сообщение… (Enter — отправить, Shift+Enter — перенос)" autofocus></textarea>
+  <button id="send">Отправить</button>
+  <button id="cancel" class="secondary" disabled>Стоп</button>
+</footer>
+
+<script>
+  const messages = document.getElementById('messages');
+  const promptEl = document.getElementById('prompt');
+  const sendBtn = document.getElementById('send');
+  const cancelBtn = document.getElementById('cancel');
+  const statusEl = document.getElementById('status');
+  const errbox = document.getElementById('errbox');
+  const historyEl = document.getElementById('history');
+
+  let state = 'connecting';
+  let assistantEl = null;
+  let assistantText = '';
+  let current = null;
+  let startedAtMs = null;
+  let tick = null;
+
+  const ui = {
+    state: document.getElementById('m-state'),
+    model: document.getElementById('m-model'),
+    queue: document.getElementById('m-queue'),
+    phase: document.getElementById('m-phase'),
+    load: document.getElementById('m-load'),
+    ttft: document.getElementById('m-ttft'),
+    chunks: document.getElementById('m-chunks'),
+    cps: document.getElementById('m-cps'),
+    duration: document.getElementById('m-duration'),
+    busy: document.getElementById('m-busy'),
+  };
+
+  function fmtMs(ms) {
+    if (ms === null || ms === undefined) return '—';
+    if (ms < 1000) return `${Math.round(ms)} мс`;
+    return `${(ms / 1000).toFixed(1)} с`;
+  }
+
+  function setStatus(value, label) {
+    state = value;
+    statusEl.textContent = label ?? value;
+    statusEl.className = value;
+    sendBtn.disabled = value === 'running' || value === 'starting';
+    cancelBtn.disabled = value !== 'running';
+  }
+
+  function addMessage(kind, text) {
+    const el = document.createElement('div');
+    el.className = 'msg ' + kind;
+    el.textContent = text;
+    messages.appendChild(el);
+    messages.scrollTop = messages.scrollHeight;
+    return el;
+  }
+
+  function ensureAssistant() {
+    if (!assistantEl) {
+      assistantEl = addMessage('assistant partial', '');
+      assistantText = '';
+    }
+    return assistantEl;
+  }
+
+  function applyDelta(chunk) {
+    const el = ensureAssistant();
+    assistantText += chunk;
+    el.textContent = assistantText;
+    messages.scrollTop = messages.scrollHeight;
+  }
+
+  function settleAssistant(finalText) {
+    if (!assistantEl) return;
+    if (typeof finalText === 'string' && finalText.length > 0) assistantText = finalText;
+    assistantEl.textContent = assistantText;
+    assistantEl.classList.remove('partial');
+    assistantEl = null;
+    assistantText = '';
+  }
+
+  function showError(code, message) {
+    errbox.textContent = `${code ?? 'error'}: ${message ?? 'unknown'}`;
+    errbox.classList.add('show');
+  }
+
+  function renderMetrics(stats) {
+    if (!stats) return;
+    current = stats;
+    ui.state.textContent = stats.state ?? '—';
+    ui.model.textContent = `${stats.provider ?? '—'}/${stats.model ?? '—'}`;
+    ui.load.textContent = stats.loadDetectedMs === 0
+      ? 'в памяти (0 мс)'
+      : fmtMs(stats.loadDetectedMs);
+    ui.ttft.textContent = fmtMs(stats.ttftMs);
+    ui.chunks.textContent = stats.chunks ?? '—';
+    ui.cps.textContent = stats.charsPerSec ?? '—';
+    ui.duration.textContent = fmtMs(stats.durationMs);
+  }
+
+  function renderHistory(rows) {
+    historyEl.innerHTML = '';
+    for (const row of rows.slice(0, 10)) {
+      const tr = document.createElement('tr');
+      for (const value of [
+        row.state ?? '—',
+        fmtMs(row.ttftMs),
+        row.chunks ?? '—',
+        row.charsPerSec ?? '—',
+        fmtMs(row.durationMs),
+      ]) {
+        const td = document.createElement('td');
+        td.textContent = String(value);
+        tr.appendChild(td);
+      }
+      historyEl.appendChild(tr);
+    }
+  }
+
+  function startLoadingTick() {
+    stopLoadingTick();
+    startedAtMs = Date.now();
+    tick = setInterval(() => {
+      const elapsed = Date.now() - startedAtMs;
+      if (current?.phase === 'streaming') return;
+      ui.phase.textContent = `модель загружается / prefill… ${(elapsed / 1000).toFixed(1)} с`;
+      ui.phase.className = 'phase';
+    }, 100);
+  }
+
+  function stopLoadingTick() {
+    if (tick) clearInterval(tick);
+    tick = null;
+  }
+
+  async function refreshMetrics() {
+    try {
+      const response = await fetch('/metrics');
+      if (!response.ok) return;
+      const data = await response.json();
+      if (data.scenarios) document.getElementById('scenarios').style.display = 'block';
+      ui.busy.textContent = String(data.busyRejects ?? 0);
+      ui.queue.textContent = data.queuePolicy === 'busy'
+        ? 'политика: 1 генерация, 2-й → 409'
+        : String(data.queuePolicy ?? '—');
+      renderHistory(data.history ?? []);
+      if (!data.current && data.last) renderMetrics(data.last);
+    } catch { /* offline */ }
+  }
+
+  const source = new EventSource('/events');
+  source.addEventListener('history-cleared', () => {
+    renderHistory([]);
+  });
+  source.addEventListener('state', (event) => {
+    const data = JSON.parse(event.data);
+    setStatus(data.state, data.state);
+    ui.state.textContent = data.state ?? '—';
+  });
+  source.addEventListener('ready', (event) => {
+    const data = JSON.parse(event.data);
+    ui.model.textContent = `${data.provider}/${data.model}`;
+    setStatus('idle', 'idle');
+  });
+  source.addEventListener('turn', (event) => {
+    const data = JSON.parse(event.data);
+    if (data.turn) renderMetrics(data.turn);
+    startLoadingTick();
+  });
+  source.addEventListener('phase', (event) => {
+    const data = JSON.parse(event.data);
+    if (data.phase === 'streaming') {
+      stopLoadingTick();
+      ui.phase.textContent = `стриминг, TTFT ${fmtMs(data.ttftMs)}`;
+      ui.phase.className = 'phase streaming';
+    } else {
+      const load = data.loadDetectedMs;
+      ui.phase.textContent = load
+        ? `модель загружена за ${fmtMs(load)}, ждём первый токен…`
+        : 'модель загружается / prefill…';
+      ui.phase.className = 'phase';
+    }
+  });
+  source.addEventListener('delta', (event) => {
+    const data = JSON.parse(event.data);
+    applyDelta(data.text);
+  });
+  source.addEventListener('done', (event) => {
+    const data = JSON.parse(event.data);
+    settleAssistant(data.text);
+    stopLoadingTick();
+    ui.phase.textContent = `готово за ${fmtMs(data.stats?.durationMs)}`;
+    ui.phase.className = 'phase streaming';
+    if (data.stats) renderMetrics(data.stats);
+    setStatus('idle', 'idle');
+    void refreshMetrics();
+  });
+  source.addEventListener('cancelled', (event) => {
+    const data = JSON.parse(event.data);
+    settleAssistant(data.text);
+    stopLoadingTick();
+    const reason = data.reason === 'client-gone' ? 'клиент ушёл (SSE закрыт)' : 'пользователь';
+    addMessage('system', `генерация остановлена: ${reason}`);
+    ui.phase.textContent = `остановлено: ${reason}`;
+    if (data.stats) renderMetrics(data.stats);
+    setStatus('idle', 'idle');
+    void refreshMetrics();
+  });
+  source.addEventListener('failure', (event) => {
+    let data = {};
+    try { data = JSON.parse(event.data); } catch { /* default */ }
+    settleAssistant();
+    stopLoadingTick();
+    addMessage('error', `${data.code ?? 'error'}: ${data.message ?? 'unknown'}`);
+    showError(data.code, data.message);
+    if (data.stats) renderMetrics(data.stats);
+    setStatus('error', 'error');
+    void refreshMetrics();
+  });
+  source.onerror = () => {
+    // Transport reconnect only; an application failure arrives as `failure`.
+    if (state === 'running') statusEl.textContent = 'reconnecting…';
+  };
+
+  async function sendText(text, { keepInput = false } = {}) {
+    if (!text || state === 'running') return false;
+    if (!keepInput) promptEl.value = '';
+    errbox.classList.remove('show');
+    addMessage('user', text);
+    assistantEl = null;
+    assistantText = '';
+    const response = await fetch('/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text }),
+    });
+    return response;
+  }
+
+  async function send() {
+    const text = promptEl.value.trim();
+    if (!text || state === 'running') return;
+    try {
+      const response = await sendText(text);
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        if (data.code === 'busy') {
+          showError('busy', 'пока идёт генерация; дождитесь ответа или нажмите «Стоп»');
+        } else {
+          showError(data.code ?? String(response.status), 'не удалось отправить');
+        }
+        void refreshMetrics();
+      }
+    } catch (error) {
+      showError('network', String(error));
+    }
+  }
+
+  async function cancel() {
+    try {
+      await fetch('/cancel', { method: 'POST' });
+    } catch (error) {
+      showError('network', String(error));
+    }
+  }
+
+  window.addEventListener('pagehide', () => {
+    if (state === 'running') navigator.sendBeacon('/cancel');
+  });
+
+  sendBtn.addEventListener('click', send);
+  cancelBtn.addEventListener('click', cancel);
+  promptEl.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      send();
+    }
+  });
+
+  const LONG_PROMPT = 'Напиши 300 слов о истории Рима, с фактами и датами.';
+
+  async function scenario(name) {
+    const note = document.getElementById('scenario-note');
+    try {
+      if (name === 'cold') {
+        note.textContent = 'выгружаю модель и отправляю запрос…';
+        await fetch('/scenario/unload', { method: 'POST' });
+        await sendText('Привет! Ответь одним коротким предложением.');
+        note.textContent = 'смотрите фазу loading в панели';
+        return;
+      }
+      if (name === 'busy') {
+        note.textContent = 'первый запрос, затем второй через 0.5 с…';
+        const first = await sendText(LONG_PROMPT);
+        if (!first?.ok) return;
+        await new Promise(resolve => setTimeout(resolve, 500));
+        const second = await fetch('/chat', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ text: 'второй запрос' }),
+        });
+        const data = await second.json().catch(() => ({}));
+        showError(data.code ?? String(second.status), 'второй запрос отклонён политикой busy');
+        await refreshMetrics();
+        note.textContent = 'busy-отказ должен вырасти на 1';
+        return;
+      }
+      if (name === 'midstream') {
+        note.textContent = 'жду первые чанки, затем убиваю llama-server…';
+        const first = await sendText(LONG_PROMPT);
+        if (!first?.ok) return;
+        for (let i = 0; i < 60; i += 1) {
+          await new Promise(resolve => setTimeout(resolve, 500));
+          const metrics = await (await fetch('/metrics')).json();
+          if ((metrics.current?.chunks ?? 0) >= 3) {
+            await fetch('/scenario/kill-runner', { method: 'POST' });
+            note.textContent = 'runner убит; ожидаем TRANSPORT и частичный текст';
+            return;
+          }
+          if (metrics.state !== 'running') return;
+        }
+        note.textContent = 'не дождались чанков';
+        return;
+      }
+      if (name === 'model-missing') {
+        note.textContent = 'запрос к Ollama с моделью, которой нет на диске…';
+        const response = await fetch('/scenario/model-missing', { method: 'POST' });
+        const data = await response.json().catch(() => ({}));
+        showError(data.code ?? 'model_missing', String(data.code ?? ''));
+        await refreshMetrics();
+        note.textContent = 'ошибка 404 от Ollama, без зависания';
+        return;
+      }
+      if (name === 'client-gone') {
+        note.textContent = 'запрос, затем сервер закрывает SSE как при уходе…';
+        const first = await sendText(LONG_PROMPT);
+        if (!first?.ok) return;
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        await fetch('/scenario/client-gone', { method: 'POST' });
+        await new Promise(resolve => setTimeout(resolve, 7000));
+        await refreshMetrics();
+        const metrics = await (await fetch('/metrics')).json();
+        if (metrics.last?.cancelReason) {
+          renderMetrics(metrics.last);
+          ui.phase.textContent = 'остановлено: клиент ушёл (SSE закрыт)';
+          addMessage('system', 'сценарий: клиент ушёл, последний ход cancelled');
+        }
+        note.textContent = 'последний ход должен быть cancelled';
+      }
+    } catch (error) {
+      note.textContent = `ошибка сценария: ${String(error)}`;
+    }
+  }
+
+  document.getElementById('clear-history').addEventListener('click', async () => {
+    try {
+      await fetch('/history/clear', { method: 'POST' });
+      renderHistory([]);
+      await refreshMetrics();
+    } catch (error) {
+      showError('network', String(error));
+    }
+  });
+
+  for (const button of document.querySelectorAll('[data-scenario]')) {
+    button.addEventListener('click', () => { void scenario(button.dataset.scenario); });
+  }
+
+  void refreshMetrics();
+</script>
+</body>
+</html>

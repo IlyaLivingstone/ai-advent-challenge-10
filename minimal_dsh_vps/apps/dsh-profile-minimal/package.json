@@ -1,0 +1,13 @@
+{
+  "name": "dsh-profile-minimal-chat",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Minimal DSH profile: sdk-minimal tree, local Ollama route, tiny HTTP/SSE gateway instead of the web-app bundle.",
+  "dsh": {
+    "profile": {
+      "bundles": [
+        "@deepseek-ai/dsh-sdk-minimal"
+      ]
+    }
+  }
+}
