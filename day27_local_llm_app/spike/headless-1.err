@@ -1,0 +1,1 @@
+dsh: INVALID_REQUEST: 400: {"message":"registry.ollama.ai/library/qwen:1.8b does not support tools","type":"invalid_request_error","param":null,"code":null}

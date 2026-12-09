@@ -1,0 +1,15 @@
+{
+  "name": "dsh-profile-day27-minimal",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Day 27 minimal chat profile: local Ollama, no tools, only chat UI and the lifecycle panel.",
+  "dsh": {
+    "profile": {
+      "bundles": [
+        "@deepseek-ai/dsh-base",
+        "@deepseek-ai/dsh-web-app",
+        "@ilyalivingstone/dsh-local-llm-lab"
+      ]
+    }
+  }
+}

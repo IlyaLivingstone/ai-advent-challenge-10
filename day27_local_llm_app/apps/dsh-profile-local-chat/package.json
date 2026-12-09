@@ -1,0 +1,15 @@
+{
+  "name": "dsh-profile-day27-chat",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Day 27 chat variant: same local Ollama route, but with the tool roster disabled so small models answer as chat models.",
+  "dsh": {
+    "profile": {
+      "bundles": [
+        "@deepseek-ai/dsh-base",
+        "@deepseek-ai/dsh-web-app",
+        "@ilyalivingstone/dsh-local-llm-lab"
+      ]
+    }
+  }
+}

@@ -1,0 +1,613 @@
+{
+  "schemaVersion": 1,
+  "day": 27,
+  "task": "t4",
+  "title": "Проверить lifecycle и отказы Day 27 end-to-end",
+  "generatedAt": "2026-12-09T15:52:19Z",
+  "verdict": "pass",
+  "branch": "GO",
+  "environment": {
+    "dsh": "0.2.1-rc.3",
+    "node": "v25.8.1",
+    "os": "macOS 26.6.2 x86_64",
+    "ramBytes": 17179869184,
+    "cpus": 12,
+    "ollamaServer": "0.40.21",
+    "dshHome": "<project>/.dsh-home",
+    "profile": "day27-local",
+    "port": 3088
+  },
+  "commands": [
+    {
+      "command": "npm test",
+      "status": "passed",
+      "evidence": "88 tests, 88 pass, 0 fail, duration_ms 4256.98"
+    },
+    {
+      "command": "npm run check",
+      "status": "passed",
+      "evidence": "syntax ok: 21 files"
+    },
+    {
+      "command": "npm run verify",
+      "status": "passed",
+      "evidence": "offline fake Ollama: ok:true, 7/7 checks; cold load, streaming, FIFO, cancel, midstream, idle timeout, cloud guard"
+    },
+    {
+      "command": "npm run verify:live",
+      "status": "passed",
+      "evidence": "4/4 live checks passed; durationMs 2095; health/status, local streaming, cancel, unload"
+    },
+    {
+      "command": "DSH_HOME=.dsh-home dsh --profile day27-local --dump-config",
+      "status": "passed",
+      "evidence": "rc=0, stderr empty, 1302 lines, 192 entries, only llm-pi-ai route to http://127.0.0.1:11434/v1, 11 cloud/telemetry entries disabled"
+    }
+  ],
+  "localOnly": {
+    "composedConfig": {
+      "rc": 0,
+      "stderrBytes": 0,
+      "lines": 1302,
+      "entries": 192,
+      "llmRoutes": [
+        {
+          "id": "llm-pi-ai",
+          "provider": "ollama",
+          "baseURL": "http://127.0.0.1:11434/v1",
+          "apiKeyEnv": "OLLAMA_API_KEY",
+          "streamIdleTimeoutMs": 60000,
+          "maxRetries": 1
+        }
+      ],
+      "defaultModel": "ollama/qwen2.5-coder:3b",
+      "disabledCloudEntries": [
+        "llm-deepseek",
+        "llm-deepseek-account",
+        "deepseek-account",
+        "web-search-deepseek",
+        "web-deepseek-api",
+        "account-controller",
+        "session-title-llm",
+        "session-log-deepseek",
+        "plugin-package-inventory-deepseek",
+        "otel",
+        "session-telemetry-otel"
+      ],
+      "activeCloudProviders": 0
+    },
+    "modelCatalogRpc": {
+      "default": {
+        "provider": "ollama",
+        "model": "qwen2.5-coder:3b"
+      },
+      "routableProviders": [
+        "ollama"
+      ],
+      "models": [
+        "qwen2.5-coder:3b",
+        "deepseek-r1:8b",
+        "qwen:1.8b"
+      ],
+      "failures": []
+    },
+    "network": {
+      "observedConnections": [
+        "127.0.0.1:<ephemeral> -> 127.0.0.1:11434"
+      ],
+      "ollamaRequestLog": "POST /v1/chat/completions from 127.0.0.1",
+      "externalConnectionsObserved": 0
+    },
+    "noSilentCloudFallback": {
+      "scenario": "temporary patch moved llm-pi-ai baseURL to closed 127.0.0.1:11499/v1",
+      "mainChatRecord": "error/provider_unreachable",
+      "durationMs": 213,
+      "chunks": 0,
+      "modelAnswer": false,
+      "cloudAnswer": false,
+      "turnEndReason": "error TRANSPORT Connection error.",
+      "activeCloudRoute": false
+    }
+  },
+  "streaming": {
+    "mainChatWarmTurn": {
+      "source": "session/follow assistantStream:true on real DSH main chat",
+      "assistantStreamFrames": 39,
+      "textDeltaChunks": 35,
+      "firstTextDeltaMs": 44455,
+      "lastTextDeltaMs": 49922,
+      "turnEnd": "completed",
+      "hostRecord": {
+        "state": "done",
+        "chunks": 35,
+        "ttftMs": 43608,
+        "durationMs": 49245,
+        "finishReason": "stop"
+      }
+    },
+    "mainChatColdTurn": {
+      "textDeltaChunks": 23,
+      "hostRecord": {
+        "state": "done",
+        "chunks": 23,
+        "ttftMs": 45784,
+        "durationMs": 49199,
+        "loadDetectedMs": null
+      }
+    },
+    "chunkJournal": {
+      "hostRecordsChecked": 2,
+      "chunkLogEntries": [
+        23,
+        52
+      ],
+      "fields": [
+        "index",
+        "at",
+        "atMs",
+        "type",
+        "chars",
+        "text"
+      ]
+    },
+    "panelCode": {
+      "file": "packages/dsh-local-llm-lab/src/client.js",
+      "liveChunkHandled": true,
+      "eventSourceSubscription": "binding.eventSource.subscribe",
+      "partialTextPreserved": true
+    }
+  },
+  "loading": {
+    "coldHostProbe": {
+      "model": "qwen2.5-coder:3b",
+      "phaseTimeline": [
+        {
+          "state": "loading",
+          "phase": "model-load",
+          "chunks": 0
+        },
+        {
+          "state": "loading",
+          "phase": "prefill",
+          "loadDetectedMs": 4007,
+          "chunks": 0
+        },
+        {
+          "state": "streaming",
+          "phase": "generate",
+          "ttftMs": 5139,
+          "chunks": 1
+        },
+        {
+          "state": "done",
+          "phase": "done",
+          "chunks": 3
+        }
+      ],
+      "loadDetectedMs": 4007,
+      "ttftMs": 5139,
+      "durationMs": 5509,
+      "ollamaLoadDurationMs": 3844,
+      "chunks": 3,
+      "usage": {
+        "inputTokens": 42,
+        "outputTokens": 4,
+        "totalTokens": 46
+      },
+      "warm": false
+    },
+    "mainChatCold": {
+      "loadingVisibleUntilFirstToken": true,
+      "ttftMs": 45784,
+      "note": "observer probes /api/ps once at attempt start; phase stays model-load during prefill, see limitations"
+    },
+    "warnings": {
+      "deepseek-r1:8b": "~114 s on a short prompt (thinking); quality option",
+      "qwen:1.8b": "does not support tools; chat returns 400",
+      "default": "qwen2.5-coder:3b (tools)"
+    }
+  },
+  "scenarios": [
+    {
+      "id": "queue",
+      "title": "Second request during generation: visible queue, not 409",
+      "status": "passed",
+      "hostApi": {
+        "httpStatus": 202,
+        "status": "queued",
+        "state": "queue",
+        "queuePosition": 1,
+        "queueVisible": true,
+        "waitedMs": 39,
+        "busy409": false
+      },
+      "mainChat": {
+        "httpStatus": 200,
+        "accepted": true,
+        "pendingInsertionEvent": "agent/inbox/spliced target=next-turn",
+        "panelQueuePositionCode": "buildQueue assigns items.length + 1",
+        "lost": false
+      }
+    },
+    {
+      "id": "cancel",
+      "title": "Leave/close during generation: upstream aborted, aborted state, no hang",
+      "status": "passed",
+      "action": "POST /local-llm/api/cancel sessionId + reason=navigated-away",
+      "record": {
+        "state": "aborted",
+        "cancelReason": "navigated-away",
+        "cancelRequested": true,
+        "chunks": 52,
+        "partialTextChars": 177,
+        "ttftMs": 39820,
+        "durationMs": 47908
+      },
+      "upstream": {
+        "ollamaLog": "srv stop: cancel task, id_task = 13; stop processing: n_tokens = 2103",
+        "generationSocketClosed": true
+      },
+      "followFrames": {
+        "lastChunkMs": 48617,
+        "turnEnd": "aborted/user"
+      },
+      "uiPathsCoveredByCodeAndTests": [
+        "pagehide -> sendBeacon + cancel",
+        "visibilitychange -> sendBeacon",
+        "panel unmount -> session.cancel + POST /cancel",
+        "tab abort -> cancel tab-closed"
+      ]
+    },
+    {
+      "id": "model_missing",
+      "title": "Model not installed on real Ollama",
+      "status": "passed",
+      "provider": "real Ollama",
+      "requestedModel": "llama3:8b",
+      "record": {
+        "state": "error",
+        "errorCode": "model_missing",
+        "durationMs": 7,
+        "chunks": 0,
+        "providerText": "model 'llama3:8b' not found",
+        "errorAction": "retry-after-install"
+      }
+    },
+    {
+      "id": "model_load_failed",
+      "title": "Model failed to load into memory",
+      "status": "passed",
+      "provider": "fake Ollama (simulation, HTTP 500)",
+      "record": {
+        "state": "error",
+        "errorCode": "model_load_failed",
+        "durationMs": 7,
+        "chunks": 0,
+        "providerText": "failed to load model: invalid gguf header",
+        "errorAction": "unload-and-retry"
+      }
+    },
+    {
+      "id": "provider_unreachable",
+      "title": "Ollama unreachable: explicit error, no silent cloud fallback",
+      "status": "passed",
+      "provider": "temporary patch to closed port 127.0.0.1:11499",
+      "record": {
+        "state": "error",
+        "errorCode": "provider_unreachable",
+        "durationMs": 213,
+        "chunks": 0,
+        "providerText": "Connection error.",
+        "turnEndReason": "error TRANSPORT",
+        "errorAction": "check-ollama"
+      },
+      "cloudFallbackUsed": false
+    },
+    {
+      "id": "oom",
+      "title": "Out of memory handled safely and visibly",
+      "status": "passed",
+      "provider": "fake Ollama (simulation, HTTP 500)",
+      "safety": "real OOM intentionally not executed; 16 GiB machine not stressed; no model files removed",
+      "record": {
+        "state": "error",
+        "errorCode": "oom",
+        "durationMs": 15,
+        "chunks": 0,
+        "providerText": "failed to allocate memory for model",
+        "errorAction": "unload-or-smaller-model"
+      }
+    },
+    {
+      "id": "midstream",
+      "title": "Generation failed mid-answer: partial kept, error visible, no hang",
+      "status": "passed",
+      "provider": "real Ollama behind TCP proxy that destroyed both sockets after 3 SSE events",
+      "record": {
+        "state": "error",
+        "errorCode": "generation_failed_midstream",
+        "chunks": 3,
+        "partialTextChars": 8,
+        "ttftMs": 3406,
+        "durationMs": 3816,
+        "providerText": "terminated",
+        "errorAction": "retry"
+      },
+      "upstream": {
+        "proxyEvents": "chat POST detected; sse events 3; destroying both sockets",
+        "ollamaLog": "POST /v1/chat/completions 3.74s; srv stop: cancel task, id_task = 27; stop processing: n_tokens = 2054"
+      }
+    }
+  ],
+  "artifacts": {
+    "report": "reports/day27-lifecycle.md",
+    "results": "reports/day27-results.json",
+    "t2Baseline": "docs/verification.md",
+    "contract": "docs/day27-contract.md",
+    "hostApi": "docs/host-api.md",
+    "cloudAudit": "docs/cloud-isolation.md"
+  },
+  "cleanup": {
+    "port3088Closed": true,
+    "modelsUnloaded": true,
+    "ollamaPs": "{\"models\":[]}",
+    "port3080": "401 (alive, untouched)",
+    "port3081": "untouched",
+    "temporaryProxyAndFakeStopped": true,
+    "commits": false,
+    "modelDownloads": false,
+    "softwareInstalls": false,
+    "lastRepoCommit": "6c96ed9 Add Day 26 local LLM hardware budget lab"
+  },
+  "limitations": [
+    "Browser visual run not automated (no playwright/puppeteer/jsdom); protocol frames and UI code verified, actual panel appearance/close-tab must be confirmed by the user.",
+    "Main-chat observer probes /api/ps only at attempt start: on a cold main chat phase stays model-load until first token (45.8 s), while weights loaded in ~4 s and the rest is prefill. Host probe reports the 4 s milestone; this is a UI precision limitation, not a hang.",
+    "Real OOM and corrupt model file were simulated with fake Ollama; real OOM was not run for machine safety.",
+    "qwen2.5-coder:3b on the full DSH prompt sometimes emits tool-call-like JSON text; this is model quality, not lifecycle."
+  ],
+  "recheck": {
+    "task": "t8",
+    "title": "Перепроверить Day 27 после ремонта findings",
+    "generatedAt": "2026-12-09T16:12:00Z",
+    "verdict": "pass",
+    "method": "targeted checks after t6/t7; full live suite not rerun",
+    "findings": [
+      {
+        "id": "F1",
+        "status": "passed",
+        "method": "actual persisted user/message payload from .dsh-home/sessions + real client bundle harness",
+        "evidence": {
+          "persistedDataKeys": [
+            "content",
+            "source",
+            "role",
+            "id"
+          ],
+          "dataMessagePresent": false,
+          "sourceKind": "user",
+          "lastUserPromptFilled": true,
+          "legacyMessageFallback": true,
+          "persistedTextLength": 30,
+          "lastUserPromptMatchesPayload": true
+        }
+      },
+      {
+        "id": "F2",
+        "status": "passed",
+        "method": "click through the shipping handleRetry in the materialized client bundle",
+        "evidence": {
+          "withoutPrompt": {
+            "disabled": true,
+            "marker": "disabled",
+            "sessionPromptCalls": 0
+          },
+          "withPrompt": {
+            "disabled": false,
+            "marker": "enabled",
+            "sessionPromptCalls": 1,
+            "contentShape": [
+              {
+                "type": "text"
+              }
+            ],
+            "mode": "queue"
+          },
+          "samePrompt": true
+        }
+      },
+      {
+        "id": "F3",
+        "status": "passed",
+        "method": "real bundle foldWindow(initial=true) is the live prefix mechanism; mergeHostPrefix is a harness-level fallback (active.partialText is empty before settle)",
+        "evidence": {
+          "initialSnapshotTextChars": 7,
+          "initialSnapshotChunks": 3,
+          "prefixPreserved": true,
+          "hostPrefixMergedChars": 7,
+          "hostPrefixMergeIsHarnessLevel": true,
+          "panelTests": "37/37"
+        }
+      },
+      {
+        "id": "F4",
+        "status": "passed",
+        "method": "live Host API scoped status on :3088",
+        "evidence": {
+          "s1": {
+            "sessionId": "t8-s1",
+            "history": 1,
+            "ownRecordsOnly": true
+          },
+          "s2": {
+            "sessionId": "t8-s2",
+            "history": 1,
+            "ownRecordsOnly": true
+          },
+          "unscoped": {
+            "active": null,
+            "history": 0,
+            "queue": 0,
+            "aggregate": true,
+            "sessionId": null,
+            "model": null,
+            "historyCount": 2,
+            "foreignIdsPresent": false
+          },
+          "headerScope": "t8-s2",
+          "activeIsolation": true
+        }
+      },
+      {
+        "id": "F5",
+        "status": "passed",
+        "method": "independent DshObserver turn/end without start",
+        "evidence": {
+          "requestHeaderModel": "deepseek-r1:8b",
+          "requestContextModel": "qwen:1.8b",
+          "noMetadataModel": null,
+          "defaultModelSubstituted": false
+        }
+      }
+    ],
+    "regression": {
+      "npmTest": {
+        "status": "passed",
+        "evidence": "99/99 pass, 0 fail"
+      },
+      "syntaxCheck": {
+        "status": "passed",
+        "evidence": "21 files OK"
+      },
+      "offlineVerify": {
+        "status": "passed",
+        "evidence": "7/7 checks; midstream generation_failed_midstream"
+      },
+      "liveVerify": {
+        "status": "passed",
+        "evidence": "4/4; warm TTFT 502 ms, 3 chunks; cancel aborted partial 3; unload inMemory=false"
+      },
+      "mainChatStreaming": {
+        "chunks": 55,
+        "ttftMs": 39905,
+        "stateBeforeCancel": "streaming",
+        "assistantStreamChunkFrames": 56,
+        "textDeltaChunks": 55
+      },
+      "mainChatQueue": {
+        "httpStatus": 200,
+        "accepted": true,
+        "pendingInsertionEvent": "agent/inbox/spliced target=next-turn",
+        "lost": false
+      },
+      "mainChatCancel": {
+        "state": "aborted",
+        "chunks": 55,
+        "partialTextChars": 197,
+        "cancelReason": "navigated-away",
+        "ollamaLog": "srv stop: cancel task, id_task = 91; stop processing: n_tokens = 2106"
+      },
+      "hostQueue": {
+        "httpStatus": 202,
+        "status": "queued",
+        "queuePosition": 1,
+        "activeState": "streaming",
+        "busy409": false
+      },
+      "modelMissing": {
+        "state": "error",
+        "errorCode": "model_missing",
+        "durationMs": 6,
+        "chunks": 0,
+        "providerText": "model 'llama3:8b' not found"
+      },
+      "midstream": {
+        "provider": "fake Ollama (simulation) app-level",
+        "state": "error",
+        "errorCode": "generation_failed_midstream",
+        "chunks": 1,
+        "partialTextChars": 2,
+        "durationMs": 104,
+        "providerText": "terminated"
+      },
+      "locality": {
+        "dumpConfigRc": 0,
+        "baseURL": "http://127.0.0.1:11434/v1",
+        "routableProviders": [
+          "ollama"
+        ],
+        "defaultModel": "qwen2.5-coder:3b",
+        "models": [
+          "qwen2.5-coder:3b",
+          "deepseek-r1:8b",
+          "qwen:1.8b"
+        ]
+      }
+    },
+    "commands": [
+      {
+        "command": "npm test",
+        "status": "passed",
+        "exitCode": 0,
+        "evidence": "99/99 pass"
+      },
+      {
+        "command": "npm run check",
+        "status": "passed",
+        "exitCode": 0,
+        "evidence": "21 files OK"
+      },
+      {
+        "command": "npm run verify",
+        "status": "passed",
+        "exitCode": 0,
+        "evidence": "7/7 offline checks"
+      },
+      {
+        "command": "npm run verify:live",
+        "status": "passed",
+        "exitCode": 0,
+        "evidence": "4/4 live checks"
+      },
+      {
+        "command": "node /tmp/day27-t8-targeted.mjs",
+        "status": "passed",
+        "exitCode": 0,
+        "evidence": "F1/F2/F3/F5 targeted bundle harness; retry click calls session.prompt exactly once"
+      },
+      {
+        "command": "node /tmp/day27-t8-f4.mjs",
+        "status": "passed",
+        "exitCode": 0,
+        "evidence": "live F4 scoped/unscoped status isolation"
+      },
+      {
+        "command": "session/follow + session/prompt + /local-llm/api/cancel on :3088",
+        "status": "passed",
+        "exitCode": 0,
+        "evidence": "main-chat streaming 55 chunks, queue accepted, cancel aborted/partial, Ollama task stop"
+      },
+      {
+        "command": "app-level fake Ollama midstream via Host API",
+        "status": "passed",
+        "exitCode": 0,
+        "evidence": "generation_failed_midstream, 1 chunk, partial 2 chars, 104 ms"
+      }
+    ],
+    "limitations": [
+      "Browser visual run not automated; F1/F2/F3 were checked on the real client bundle with a fake React/loader, not in a real DOM.",
+      "Real OOM was not executed (16 GiB machine safety); OOM remains covered by fake Ollama and mapping tests.",
+      "t8 midstream was app-level fake Ollama; the real TCP-proxy cut from t4 remains valid for the same implementation.",
+      "Main-chat loading phase precision (model-load vs prefill) is unchanged from t4; Host probe still measures the 4 s load milestone."
+    ],
+    "cleanup": {
+      "port3088Closed": true,
+      "fakeRunnerStopped": true,
+      "modelsUnloaded": true,
+      "ollamaPs": "{\"models\":[]}",
+      "port3080": "401 (alive, untouched)",
+      "commits": false,
+      "modelDownloads": false,
+      "softwareInstalls": false
+    }
+  }
+}

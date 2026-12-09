@@ -1,0 +1,139 @@
+# Day 27 profile patch — the only LLM route in this profile is local Ollama.
+# Verified contract: day27_local_llm_app/docs/day27-contract.md §2.2.
+# No cloud provider may be re-enabled here; docs/cloud-isolation.md audits it.
+
+# ── cloud routes and cloud-side helpers are disabled ───────────────────────
+- id: llm-deepseek
+  disabled: true
+- id: llm-deepseek-account
+  disabled: true
+- id: deepseek-account
+  disabled: true
+- id: web-search-deepseek
+  disabled: true
+- id: web-deepseek-api
+  disabled: true
+- id: account-controller          # otherwise boot warning: pending deepseekAccount
+  disabled: true
+- id: session-title-llm          # auto-title would be an extra local request + panel noise
+  disabled: true
+- id: session-log-deepseek       # tail of the session log to the official API
+  disabled: true
+- id: plugin-package-inventory-deepseek
+  disabled: true
+- id: otel
+  disabled: true
+- id: session-telemetry-otel
+  disabled: true
+
+# ── the single model route: local Ollama ───────────────────────────────────
+- id: llm-pi-ai
+  name: '@deepseek-ai/dsh-llm-pi-ai'
+  config:
+    providers:
+      ollama:
+        displayName: Ollama (local)
+        api: openai-completions
+        baseURL: http://127.0.0.1:11434/v1
+        apiKeyEnv: OLLAMA_API_KEY      # dummy, Ollama ignores it; see contract §2.3(2)
+        streamIdleTimeoutMs: 60000     # default 300000 would hide a hang for five minutes
+        retryPolicy:
+          mode: normal
+          maxRetries: 1
+          retryableCodes: [RATE_LIMIT, SERVER]   # TRANSPORT/TIMEOUT are not retried
+          backoff: { initialDelayMs: 500, maxDelayMs: 2000, jitterRatio: 0.1 }
+        models:
+          - id: qwen2.5-coder:3b
+            name: qwen2.5-coder:3b (local)
+            contextWindow: 32768
+            maxTokens: 2048
+            reasoning: false
+          - id: deepseek-r1:8b
+            name: deepseek-r1:8b (local, slow ~114 s on the DSH prompt)
+            contextWindow: 131072
+            maxTokens: 4096
+            reasoning: true
+          - id: qwen:1.8b
+            name: qwen:1.8b (local, no tools — example of an unsupported chat model)
+            contextWindow: 32768
+            maxTokens: 2048
+            reasoning: false
+
+- id: agent-default-model
+  name: '@deepseek-ai/dsh-agent-default-model'
+  config:
+    provider: ollama
+    model: qwen2.5-coder:3b
+
+# ── chat variant: no tool roster ────────────────────────────────────────────
+# A 3B code-tuned model imitates the tool-call JSON as plain text when DSH sends
+# the catalog. This variant is for chatting with a local model, not for coding:
+# every tool plugin is disabled, so the tool catalog is empty (the `tools`
+# service itself stays mounted because agent-loop requires it).
+- id: tool-plugin-manager
+  disabled: true
+- id: tool-working-directory
+  disabled: true
+- id: tool-bash
+  disabled: true
+- id: tool-pwsh
+  disabled: true
+- id: tool-jobs
+  disabled: true
+- id: tool-fs
+  disabled: true
+- id: tool-fs-search
+  disabled: true
+- id: tool-skill
+  disabled: true
+- id: tool-subagent-control
+  disabled: true
+- id: tool-subagent-list-agents
+  disabled: true
+- id: tool-subagent
+  disabled: true
+- id: tool-subagent-fork
+  disabled: true
+- id: tool-workflow
+  disabled: true
+- id: tool-result-pruner
+  disabled: true
+- id: tool-todo
+  disabled: true
+- id: tool-goal
+  disabled: true
+- id: tool-web
+  disabled: true
+- id: mcp-resources
+  disabled: true
+- id: harness-dev-context
+  disabled: true
+
+# ── chat preset: no session tools, plain chat persona ───────────────────────
+# The web app's default `standard` preset instantiates its own tool plugins in
+# the session scope, so top-level tool disables do not reach it. This preset
+# mounts only a persona and a time context, and the system prompt stops calling
+# the model a coding agent.
+- id: agent-preset-registry
+  config:
+    default: local-chat
+- id: system-prompt
+  config:
+    personaPrefix: >-
+      You are a helpful local chat assistant powered by the {{model}} model.
+      Answer in plain prose, without JSON and without tool calls.
+- insert:
+    - id: preset-local-chat
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: local-chat
+        name: Local Chat
+        description: Chat with the local Ollama model, no tools.
+        order: 1
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: >-
+                Ты — локальный чат-ассистент. Отвечай обычным текстом, кратко и
+                по делу. Не выводи JSON и не изображай вызовы инструментов.

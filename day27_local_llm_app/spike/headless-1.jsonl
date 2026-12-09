@@ -1,0 +1,6 @@
+{"type":"session","sessionId":"session-299c30ff-0981-4205-b5bb-f1690f247f64","cwd":"/Users/krylov/project/AI Advent Challenge/day27_local_llm_app"}
+{"type":"status","phase":"turn_start","turn":1}
+{"type":"status","phase":"step_start","turn":1,"step":1}
+{"type":"status","phase":"step_end","turn":1,"step":1,"usage":{"inputTokens":0,"outputTokens":0,"totalTokens":0}}
+{"type":"status","phase":"turn_end","turn":1,"reason":{"kind":"error","error":{"message":"400: {\"message\":\"registry.ollama.ai/library/qwen:1.8b does not support tools\",\"type\":\"invalid_request_error\",\"param\":null,\"code\":null}","code":"INVALID_REQUEST"}}}
+{"type":"final","text":""}

@@ -1,0 +1,9 @@
+# Local LLM Lab host row. The client half is discovered from package.json#dsh.client
+# (t3) and renders as a right-sidebar panel; this row owns the loopback Host API
+# and the server-side lifecycle observer.
+- insert:
+    - id: local-llm-lab
+      name: '@ilyalivingstone/dsh-local-llm-lab'
+      inject: [webServer, llm, agents]
+      config:
+        model: qwen2.5-coder:3b

@@ -1,0 +1,61 @@
+# Day 27 canonical profile patch (verified in spike)
+- id: llm-deepseek
+  disabled: true
+- id: llm-deepseek-account
+  disabled: true
+- id: deepseek-account
+  disabled: true
+- id: web-search-deepseek
+  disabled: true
+- id: web-deepseek-api
+  disabled: true
+- id: account-controller
+  disabled: true
+- id: session-title-llm
+  disabled: true
+- id: session-log-deepseek
+  disabled: true
+- id: plugin-package-inventory-deepseek
+  disabled: true
+- id: otel
+  disabled: true
+- id: session-telemetry-otel
+  disabled: true
+
+- id: llm-pi-ai
+  name: '@deepseek-ai/dsh-llm-pi-ai'
+  config:
+    providers:
+      ollama:
+        displayName: Ollama (local)
+        api: openai-completions
+        baseURL: http://127.0.0.1:11434/v1
+        apiKeyEnv: OLLAMA_API_KEY
+        streamIdleTimeoutMs: 60000
+        retryPolicy:
+          mode: normal
+          maxRetries: 1
+          retryableCodes: [RATE_LIMIT, SERVER]
+          backoff: { initialDelayMs: 500, maxDelayMs: 2000, jitterRatio: 0.1 }
+        models:
+          - id: qwen2.5-coder:3b
+            name: qwen2.5-coder:3b (local)
+            contextWindow: 32768
+            maxTokens: 2048
+            reasoning: false
+          - id: deepseek-r1:8b
+            name: deepseek-r1:8b (local)
+            contextWindow: 131072
+            maxTokens: 4096
+            reasoning: true
+          - id: qwen:1.8b
+            name: qwen:1.8b (local, no tools)
+            contextWindow: 32768
+            maxTokens: 2048
+            reasoning: false
+
+- id: agent-default-model
+  name: '@deepseek-ai/dsh-agent-default-model'
+  config:
+    provider: ollama
+    model: qwen2.5-coder:3b
