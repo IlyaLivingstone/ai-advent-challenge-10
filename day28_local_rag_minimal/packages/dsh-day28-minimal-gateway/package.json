@@ -1,0 +1,17 @@
+{
+  "name": "@ilyalivingstone/dsh-day28-minimal-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Day 28 minimal gateway: own HTTP/SSE server on 127.0.0.1:3096, DSH agent lane, local RAG pipeline, Day28 import and server-rendered result tables.",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./table-model": "./src/table-model.js",
+    "./import": "./src/import-day28.js",
+    "./render": "./src/render.js"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

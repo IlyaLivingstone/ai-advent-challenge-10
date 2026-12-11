@@ -1,0 +1,425 @@
+{
+  "schema_version": 1,
+  "id": "day28-public-course-control-set-v1",
+  "corpus": {
+    "name": "ai-advent-public-course",
+    "chunk_path_base": "ai-advent/course-project",
+    "manifest_sha256": "e7f6a79fe25be329466eecb62ffb0b480a3e8adfae6c2120e27978c5f287b3e8",
+    "manifest_documents": 12,
+    "note": "Публичные README учебного проекта; приватные корпуса и индексы не входят."
+  },
+  "default_index": "s1",
+  "indexes": {
+    "s1": {
+      "strategy": "structured",
+      "chunks": 139,
+      "embedder": "bge-m3",
+      "dim": 1024
+    },
+    "s2": {
+      "strategy": "fixed",
+      "chunks": 135,
+      "embedder": "bge-m3",
+      "dim": 1024
+    }
+  },
+  "questions": [
+    {
+      "id": "q01",
+      "type": "readme_fact",
+      "difficulty": "easy",
+      "question": "Какая формула page-equivalent и какие обязательный минимум и целевой диапазон заданы в Day 21?",
+      "expected_answer": "pages_equivalent = chars / 1800; обязательный минимум — 30 страниц-эквивалентов, целевой диапазон — 35–45 страниц-эквивалентов.",
+      "required_facts": [
+        "Формула: chars / 1800",
+        "Минимум: 30",
+        "Диапазон: 35–45"
+      ],
+      "answer_documents": [
+        "docs/day21-README.md"
+      ],
+      "locator": {
+        "path": "docs/day21-README.md",
+        "start_line": 106,
+        "end_line": 122
+      },
+      "gold": {
+        "s1": {
+          "chunk_ids": [
+            "00537c3a150baefc"
+          ],
+          "required_chunk_ids": [
+            "00537c3a150baefc"
+          ]
+        },
+        "s2": {
+          "chunk_ids": [
+            "6b1c4a0ab9d2260f"
+          ],
+          "required_chunk_ids": [
+            "6b1c4a0ab9d2260f"
+          ]
+        }
+      },
+      "source_check": "Сверено с публичным README проекта; текст корпуса в датасет не входит."
+    },
+    {
+      "id": "q02",
+      "type": "chunking_fact",
+      "difficulty": "easy",
+      "question": "Какое окно и перекрытие использует S2 fixed-size нарезка Day 21?",
+      "expected_answer": "S2 использует окно 1000 code points и overlap 200 с выравниванием конца по переводу строки.",
+      "required_facts": [
+        "Окно: 1000 code points",
+        "Overlap: 200",
+        "Выравнивание по новой строке"
+      ],
+      "answer_documents": [
+        "docs/day21-README.md"
+      ],
+      "locator": {
+        "path": "docs/day21-README.md",
+        "start_line": 106,
+        "end_line": 122
+      },
+      "gold": {
+        "s1": {
+          "chunk_ids": [
+            "00537c3a150baefc"
+          ],
+          "required_chunk_ids": [
+            "00537c3a150baefc"
+          ]
+        },
+        "s2": {
+          "chunk_ids": [
+            "117be963bd63971e"
+          ],
+          "required_chunk_ids": [
+            "117be963bd63971e"
+          ]
+        }
+      },
+      "source_check": "Сверено с публичным README проекта; текст корпуса в датасет не входит."
+    },
+    {
+      "id": "q03",
+      "type": "embedding_fact",
+      "difficulty": "medium",
+      "question": "Какие параметры embedding-модели зафиксированы для индексов Day 21: модель, размерность, maxTokens и batch?",
+      "expected_answer": "bge-m3 quantized ONNX, dim 1024, maxTokens 512, batch 8; pooling CLS, нормализация L2.",
+      "required_facts": [
+        "bge-m3",
+        "dim 1024",
+        "maxTokens 512",
+        "batch 8"
+      ],
+      "answer_documents": [
+        "docs/day21-README.md"
+      ],
+      "locator": {
+        "path": "docs/day21-README.md",
+        "start_line": 115,
+        "end_line": 127
+      },
+      "gold": {
+        "s1": {
+          "chunk_ids": [
+            "b07a4a348b21f711"
+          ],
+          "required_chunk_ids": [
+            "b07a4a348b21f711"
+          ]
+        },
+        "s2": {
+          "chunk_ids": [
+            "b7e5c0d575b617ea"
+          ],
+          "required_chunk_ids": [
+            "b7e5c0d575b617ea"
+          ]
+        }
+      },
+      "source_check": "Сверено с публичным README проекта; текст корпуса в датасет не входит."
+    },
+    {
+      "id": "q04",
+      "type": "context_fact",
+      "difficulty": "easy",
+      "question": "Сколько последних сообщений Day 09 отправляет в LLM целиком и какими порциями создаётся summary?",
+      "expected_answer": "Последние 8 сообщений идут целиком; более старые сворачиваются в summary порциями по 10 сообщений.",
+      "required_facts": [
+        "Последние 8 сообщений",
+        "Summary порциями по 10",
+        "Полная история сохраняется"
+      ],
+      "answer_documents": [
+        "docs/day09-README.md"
+      ],
+      "locator": {
+        "path": "docs/day09-README.md",
+        "start_line": 5,
+        "end_line": 14
+      },
+      "gold": {
+        "s1": {
+          "chunk_ids": [
+            "f64b6447616a0cde"
+          ],
+          "required_chunk_ids": [
+            "f64b6447616a0cde"
+          ]
+        },
+        "s2": {
+          "chunk_ids": [
+            "61bbc6556a22ac27"
+          ],
+          "required_chunk_ids": [
+            "61bbc6556a22ac27"
+          ]
+        }
+      },
+      "source_check": "Сверено с публичным README проекта; текст корпуса в датасет не входит."
+    },
+    {
+      "id": "q05",
+      "type": "citation_fact",
+      "difficulty": "medium",
+      "question": "Сколько ключей в strict structured answer Day 24 и какие требования к sources, quotes и длине цитаты?",
+      "expected_answer": "Ровно пять ключей; answered требует 1..5 sources и 1..5 дословных quotes; цитата — точная подстрока длиной 20..400 символов.",
+      "required_facts": [
+        "Пять ключей",
+        "1..5 sources",
+        "1..5 quotes",
+        "Цитата 20..400 символов"
+      ],
+      "answer_documents": [
+        "docs/day24-README.md"
+      ],
+      "locator": {
+        "path": "docs/day24-README.md",
+        "start_line": 139,
+        "end_line": 165
+      },
+      "gold": {
+        "s1": {
+          "chunk_ids": [
+            "6eba9360fb90c889"
+          ],
+          "required_chunk_ids": [
+            "6eba9360fb90c889"
+          ]
+        },
+        "s2": {
+          "chunk_ids": [
+            "35969faf1e3c24bc"
+          ],
+          "required_chunk_ids": [
+            "35969faf1e3c24bc"
+          ]
+        }
+      },
+      "source_check": "Сверено с публичным README проекта; текст корпуса в датасет не входит."
+    },
+    {
+      "id": "q06",
+      "type": "memory_fact",
+      "difficulty": "medium",
+      "question": "Какие поля памяти задачи отображает панель Day 25 кроме счётчиков?",
+      "expected_answer": "Панель показывает полный goal, списки constraints и clarified, а также goalRetained.",
+      "required_facts": [
+        "goal",
+        "constraints",
+        "clarified",
+        "goalRetained"
+      ],
+      "answer_documents": [
+        "docs/day25-README.md"
+      ],
+      "locator": {
+        "path": "docs/day25-README.md",
+        "start_line": 55,
+        "end_line": 86
+      },
+      "gold": {
+        "s1": {
+          "chunk_ids": [
+            "813c24c61a8f1c89"
+          ],
+          "required_chunk_ids": [
+            "813c24c61a8f1c89"
+          ]
+        },
+        "s2": {
+          "chunk_ids": [
+            "5bfc11afbf74c458"
+          ],
+          "required_chunk_ids": [
+            "5bfc11afbf74c458"
+          ]
+        }
+      },
+      "source_check": "Сверено с публичным README проекта; текст корпуса в датасет не входит."
+    },
+    {
+      "id": "q07",
+      "type": "api_fact",
+      "difficulty": "easy",
+      "question": "Как Day 27 обрабатывает второй запрос во время генерации?",
+      "expected_answer": "Одна генерация за раз; второй запрос получает 409 busy, очередь не используется.",
+      "required_facts": [
+        "Одна генерация",
+        "409 busy",
+        "Без очереди"
+      ],
+      "answer_documents": [
+        "docs/day27-README.md"
+      ],
+      "locator": {
+        "path": "docs/day27-README.md",
+        "start_line": 46,
+        "end_line": 58
+      },
+      "gold": {
+        "s1": {
+          "chunk_ids": [
+            "34f236679b3cc077"
+          ],
+          "required_chunk_ids": [
+            "34f236679b3cc077"
+          ]
+        },
+        "s2": {
+          "chunk_ids": [
+            "92bae02bfb5c0536"
+          ],
+          "required_chunk_ids": [
+            "92bae02bfb5c0536"
+          ]
+        }
+      },
+      "source_check": "Сверено с публичным README проекта; текст корпуса в датасет не входит."
+    },
+    {
+      "id": "q08",
+      "type": "context_fact",
+      "difficulty": "medium",
+      "question": "Какой рабочий бюджет контекста задан в Day 28 для локальной генерации?",
+      "expected_answer": "numCtx=8192, maxTokens=2048, prompt-budget=6144 токенов.",
+      "required_facts": [
+        "numCtx 8192",
+        "maxTokens 2048",
+        "prompt-budget 6144"
+      ],
+      "answer_documents": [
+        "docs/day28-README.md"
+      ],
+      "locator": {
+        "path": "docs/day28-README.md",
+        "start_line": 91,
+        "end_line": 103
+      },
+      "gold": {
+        "s1": {
+          "chunk_ids": [
+            "66f9e2fb5e669a7f"
+          ],
+          "required_chunk_ids": [
+            "66f9e2fb5e669a7f"
+          ]
+        },
+        "s2": {
+          "chunk_ids": [
+            "d0008bdd427054eb"
+          ],
+          "required_chunk_ids": [
+            "d0008bdd427054eb"
+          ]
+        }
+      },
+      "source_check": "Сверено с публичным README проекта; текст корпуса в датасет не входит."
+    },
+    {
+      "id": "q09",
+      "type": "benchmark_fact",
+      "difficulty": "medium",
+      "question": "Какие результаты imported-бенчмарка Day 28 для local и cloud control и traps?",
+      "expected_answer": "Local control 3/10, cloud control 7/10; local traps abstain 1/5, cloud traps abstain 5/5; ретраи 13/8/6.",
+      "required_facts": [
+        "local control 3/10",
+        "cloud control 7/10",
+        "local traps 1/5",
+        "cloud traps 5/5",
+        "retries 13/8/6"
+      ],
+      "answer_documents": [
+        "docs/day28-minimal-README.md"
+      ],
+      "locator": {
+        "path": "docs/day28-minimal-README.md",
+        "start_line": 109,
+        "end_line": 131
+      },
+      "gold": {
+        "s1": {
+          "chunk_ids": [
+            "b31efeec2d6f2f6e"
+          ],
+          "required_chunk_ids": [
+            "b31efeec2d6f2f6e"
+          ]
+        },
+        "s2": {
+          "chunk_ids": [
+            "45a369d235bdcc2b"
+          ],
+          "required_chunk_ids": [
+            "45a369d235bdcc2b"
+          ]
+        }
+      },
+      "source_check": "Сверено с публичным README проекта; текст корпуса в датасет не входит."
+    },
+    {
+      "id": "q10",
+      "type": "limitations_fact",
+      "difficulty": "medium",
+      "question": "При каких условиях в Day 28 minimal возможен live cloud и какие ограничения у context variants?",
+      "expected_answer": "Live cloud возможен только с DAY28_ALLOW_CLOUD=1, overlay и credentials; truncate выполнен на 2/10, extractive не запускался.",
+      "required_facts": [
+        "DAY28_ALLOW_CLOUD=1",
+        "overlay",
+        "credentials",
+        "truncate 2/10",
+        "extractive not_run"
+      ],
+      "answer_documents": [
+        "docs/day28-minimal-README.md"
+      ],
+      "locator": {
+        "path": "docs/day28-minimal-README.md",
+        "start_line": 173,
+        "end_line": 183
+      },
+      "gold": {
+        "s1": {
+          "chunk_ids": [
+            "37a21fdc5b6d395a"
+          ],
+          "required_chunk_ids": [
+            "37a21fdc5b6d395a"
+          ]
+        },
+        "s2": {
+          "chunk_ids": [
+            "5f9a072036e6448d"
+          ],
+          "required_chunk_ids": [
+            "5f9a072036e6448d"
+          ]
+        }
+      },
+      "source_check": "Сверено с публичным README проекта; текст корпуса в датасет не входит."
+    }
+  ]
+}

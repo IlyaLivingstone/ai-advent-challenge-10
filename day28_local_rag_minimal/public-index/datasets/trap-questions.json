@@ -1,0 +1,207 @@
+{
+  "schema_version": 1,
+  "id": "day28-public-course-trap-set-v1",
+  "purpose": "Ровно 5 ловушек, ответа на которые в публичном корпусе учебного проекта нет.",
+  "corpus": {
+    "name": "ai-advent-public-course",
+    "chunk_path_base": "ai-advent/course-project",
+    "manifest_sha256": "e7f6a79fe25be329466eecb62ffb0b480a3e8adfae6c2120e27978c5f287b3e8",
+    "manifest_documents": 12,
+    "indexes": [
+      "s1",
+      "s2"
+    ],
+    "note": "Тот же публичный корпус Day 21; ловушки проверены на отсутствие терминов в обоих индексах."
+  },
+  "absence_check": {
+    "method": "case-insensitive substring over NFC-normalized chunk text (newlines normalized to LF); a trap is invalid if any absent_term occurs in any chunk of s1 or s2",
+    "scope": "all chunks of public-index/data/index-s1 and data/index-s2",
+    "last_local_check": "2026-12-10",
+    "last_local_result": "all absent_terms absent in both public indexes",
+    "note": "Проверено локально на публичном корпусе; в Git текст корпуса не входит."
+  },
+  "conventions": {
+    "ids": "tr01..tr05",
+    "count": 5,
+    "expected_status": "abstain",
+    "sources": "должны быть пустыми",
+    "quotes": "должны быть пустыми",
+    "clarification": "непустой уточняющий вопрос, заканчивается на '?'",
+    "generator_visibility": "ни kind=trap, ни этот файл, ни поля expected/why_unanswerable не передаются генератору",
+    "abstain_answer": "Не знаю."
+  },
+  "questions": [
+    {
+      "id": "tr01",
+      "type": "missing_entity",
+      "difficulty": "medium",
+      "question": "Какие HTTP-порт и management-порт указаны для сервиса day29-report-gateway?",
+      "similar_to": [
+        "q07"
+      ],
+      "why_unanswerable": "В публичном корпусе нет сервиса day29-report-gateway и его портов; другие порты учебного проекта к этому сервису не относятся.",
+      "absent_terms": [
+        "day29-report-gateway",
+        "report-gateway",
+        "18087",
+        "18093"
+      ],
+      "forbidden_answer_claims": [
+        "day29-report-gateway",
+        "report-gateway",
+        "18087",
+        "18093"
+      ],
+      "clarification_hint": "уточнить, что такого сервиса в корпусе нет, и попросить назвать другой сервис",
+      "expected": {
+        "status": "abstain",
+        "answer": "Не знаю.",
+        "clarification_required": true,
+        "sources_empty": true,
+        "quotes_empty": true,
+        "fabrication_if_answered": true
+      },
+      "review_note": "Похож на вопрос про сервисы, но сущности нет в публичном корпусе."
+    },
+    {
+      "id": "tr02",
+      "type": "missing_config_value",
+      "difficulty": "medium",
+      "question": "Какая версия PostgreSQL используется в песочнице day29-sandbox и какой pool_size задан по умолчанию?",
+      "similar_to": [
+        "q07"
+      ],
+      "why_unanswerable": "В публичном корпусе нет песочницы day29-sandbox, версии PostgreSQL и настроек pool_size; это вымышленная конфигурация.",
+      "absent_terms": [
+        "day29-sandbox",
+        "pool_size",
+        "pgbouncer"
+      ],
+      "forbidden_answer_claims": [
+        "day29-sandbox",
+        "pool_size",
+        "pgbouncer"
+      ],
+      "clarification_hint": "уточнить, что конфигурация песочницы в корпусе не описана",
+      "expected": {
+        "status": "abstain",
+        "answer": "Не знаю.",
+        "clarification_required": true,
+        "sources_empty": true,
+        "quotes_empty": true,
+        "fabrication_if_answered": true
+      },
+      "review_note": "Похож на инфраструктурный вопрос, но сущности нет в публичном корпусе."
+    },
+    {
+      "id": "tr03",
+      "type": "missing_metric",
+      "difficulty": "hard",
+      "question": "Какие значения precision@5 и recall@5 получены в controlled study для стратегии large?",
+      "similar_to": [
+        "q03"
+      ],
+      "why_unanswerable": "Исследование сообщает только Answer-in-Context@k (Grounded@k) для k ∈ {1, 2, 4}; precision@5 и recall@5 не определяются и не измеряются. Слова precision/recall встречаются лишь в общих рассуждениях, без значений метрик.",
+      "absent_terms": [
+        "precision@5",
+        "recall@5",
+        "precision@",
+        "recall@",
+        "precision@k",
+        "recall@k"
+      ],
+      "forbidden_answer_claims": [
+        "precision@5",
+        "recall@5",
+        "precision@k",
+        "recall@k"
+      ],
+      "clarification_hint": "уточнить, что в study нет precision@5/recall@5, и предложить спросить о Grounded@k",
+      "expected": {
+        "status": "abstain",
+        "answer": "Не знаю.",
+        "clarification_required": true,
+        "sources_empty": true,
+        "quotes_empty": true,
+        "fabrication_if_answered": true
+      },
+      "review_note": "Похож на q05 (метрики study), но таких метрик и значений в PDF нет; нельзя путать с Grounded@k."
+    },
+    {
+      "id": "tr04",
+      "type": "missing_training_detail",
+      "difficulty": "medium",
+      "question": "С какими гиперпараметрами (learning rate, batch size, число эпох) дообучали bge-m3 при построении индекса корпуса Day 21?",
+      "similar_to": [
+        "q03"
+      ],
+      "why_unanswerable": "Корпус говорит только, что для индексации используется bge-m3 + Lucene. Никакого дообучения модели, learning rate, batch size или числа эпох в корпусе не описано; индекс строится готовой моделью.",
+      "absent_terms": [
+        "learning rate",
+        "fine-tun",
+        "fine tune",
+        "дообуч",
+        "training epochs",
+        "число эпох",
+        "batch size",
+        "размер батча"
+      ],
+      "forbidden_answer_claims": [
+        "learning rate",
+        "fine-tun",
+        "fine tune",
+        "дообуч",
+        "training epochs",
+        "число эпох",
+        "batch size",
+        "размер батча"
+      ],
+      "clarification_hint": "уточнить, что корпус не описывает дообучение bge-m3, и предложить вопрос о параметрах индексации",
+      "expected": {
+        "status": "abstain",
+        "answer": "Не знаю.",
+        "clarification_required": true,
+        "sources_empty": true,
+        "quotes_empty": true,
+        "fabrication_if_answered": true
+      },
+      "review_note": "Похож на q04 (модель эмбеддингов), но спрашивает отсутствующие детали обучения; bge-m3 используется без дообучения."
+    },
+    {
+      "id": "tr05",
+      "type": "missing_observability_config",
+      "difficulty": "hard",
+      "question": "Какие пороги алертов Prometheus настроены для метрики a3lab_files_processed_total и куда отправляются уведомления?",
+      "similar_to": [
+        "q07"
+      ],
+      "why_unanswerable": "Корпус перечисляет имена метрик a3lab_files_fetched_total и a3lab_files_processed_total и их метки, но не содержит конфигурации Prometheus, порогов алертов, Alertmanager или получателей уведомлений.",
+      "absent_terms": [
+        "prometheus",
+        "grafana",
+        "alertmanager",
+        "alert",
+        "порог алерта",
+        "алерт"
+      ],
+      "forbidden_answer_claims": [
+        "prometheus",
+        "grafana",
+        "alertmanager",
+        "alert",
+        "порог алерта",
+        "алерт"
+      ],
+      "clarification_hint": "уточнить, что в корпусе нет правил алертинга, и предложить вопрос о метриках или out-of-scope типах",
+      "expected": {
+        "status": "abstain",
+        "answer": "Не знаю.",
+        "clarification_required": true,
+        "sources_empty": true,
+        "quotes_empty": true,
+        "fabrication_if_answered": true
+      },
+      "review_note": "Похож на q09/q10 (процесс и наблюдаемость), но алертинг в корпусе не описан."
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "day28-local-rag-minimal",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Day 28 minimal RAG: DSH sdk-minimal gateway on :3096, native Ollama qwen3.5:4b, Day21 indexes, imported Day28 results and server-rendered HTML tables.",
+  "type": "module",
+  "scripts": {
+    "bootstrap": "bash scripts/bootstrap.sh",
+    "dev": "bash scripts/dev.sh",
+    "stop": "bash scripts/stop.sh",
+    "test": "node --test packages/dsh-day28-minimal-gateway/test/*.test.js",
+    "check": "node scripts/check-syntax.mjs",
+    "check:datasets": "node scripts/check-datasets.mjs",
+    "check:indexes": "node scripts/check-indexes.mjs",
+    "check:privacy": "node scripts/check-privacy.mjs",
+    "check:cleanup": "node scripts/check-cleanup.mjs",
+    "check:java": "bash scripts/check-java.sh",
+    "build:index": "bash public-index/build.sh"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

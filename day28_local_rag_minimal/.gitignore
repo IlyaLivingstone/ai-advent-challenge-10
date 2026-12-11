@@ -1,0 +1,16 @@
+.dsh-home/
+node_modules/
+reports/
+data/
+public-index/corpus-public/
+public-index/runs/
+public-index/reports/
+runner/target/
+runner/.m2-local/
+.m2-local/
+target/
+*.log
+.env
+.env.*
+.DS_Store
+*.tmp

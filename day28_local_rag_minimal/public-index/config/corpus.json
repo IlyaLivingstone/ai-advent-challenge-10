@@ -1,0 +1,157 @@
+{
+  "schema_version": 1,
+  "corpus": {
+    "root": "corpus-public",
+    "unit": "ai-advent/course-project",
+    "raw": "raw",
+    "git_marker": false
+  },
+  "sources": {
+    "transport": {
+      "kind": "plain-directory",
+      "repo": "ai-advent-challenge",
+      "default": "../.."
+    }
+  },
+  "page_equivalent": {
+    "chars_per_page": 1800,
+    "counting": "normalized_chars_without_page_markers",
+    "target_min": 30,
+    "target_range": [
+      35,
+      45
+    ],
+    "enforce_min": false
+  },
+  "normalization": {
+    "unicode_form": "NFC",
+    "newline": "LF",
+    "strip_trailing_whitespace": true,
+    "max_blank_lines": 1
+  },
+  "exclude_patterns": [
+    "**/node_modules/**",
+    "**/.dsh-home/**",
+    "**/data/**",
+    "**/target/**",
+    "**/*.mov",
+    "**/*.mp4",
+    "**/*.png",
+    "**/*.jpg",
+    "**/*.webp"
+  ],
+  "documents": [
+    {
+      "source": "transport",
+      "path": "README.md",
+      "dest": "README.md",
+      "source_type": "readme",
+      "format": "markdown",
+      "profile": "verbatim",
+      "title": "AI Advent Challenge — обзор курса"
+    },
+    {
+      "source": "transport",
+      "path": "day01_llm_api/README.md",
+      "dest": "docs/day01-README.md",
+      "source_type": "article",
+      "format": "markdown",
+      "profile": "verbatim",
+      "title": "Day 01 — LLM API"
+    },
+    {
+      "source": "transport",
+      "path": "day02_response_control/README.md",
+      "dest": "docs/day02-README.md",
+      "source_type": "article",
+      "format": "markdown",
+      "profile": "verbatim",
+      "title": "Day 02 — контроль формата ответа"
+    },
+    {
+      "source": "transport",
+      "path": "day08_token_budget/README.md",
+      "dest": "docs/day08-README.md",
+      "source_type": "article",
+      "format": "markdown",
+      "profile": "verbatim",
+      "title": "Day 08 — бюджет токенов"
+    },
+    {
+      "source": "transport",
+      "path": "day09_context_compression/README.md",
+      "dest": "docs/day09-README.md",
+      "source_type": "article",
+      "format": "markdown",
+      "profile": "verbatim",
+      "title": "Day 09 — сжатие истории"
+    },
+    {
+      "source": "transport",
+      "path": "day21_document_indexing/README.md",
+      "dest": "docs/day21-README.md",
+      "source_type": "article",
+      "format": "markdown",
+      "profile": "verbatim",
+      "title": "Day 21 — индексация документов"
+    },
+    {
+      "source": "transport",
+      "path": "day22_rag_query/README.md",
+      "dest": "docs/day22-README.md",
+      "source_type": "article",
+      "format": "markdown",
+      "profile": "verbatim",
+      "title": "Day 22 — RAG-запросы"
+    },
+    {
+      "source": "transport",
+      "path": "day24_rag_citations_dsh/README.md",
+      "dest": "docs/day24-README.md",
+      "source_type": "article",
+      "format": "markdown",
+      "profile": "verbatim",
+      "title": "Day 24 — цитаты и анти-галлюцинации"
+    },
+    {
+      "source": "transport",
+      "path": "day25_rag_memory_dsh/README.md",
+      "dest": "docs/day25-README.md",
+      "source_type": "article",
+      "format": "markdown",
+      "profile": "verbatim",
+      "title": "Day 25 — RAG и память"
+    },
+    {
+      "source": "transport",
+      "path": "day27_local_llm_app/README.md",
+      "dest": "docs/day27-README.md",
+      "source_type": "article",
+      "format": "markdown",
+      "profile": "verbatim",
+      "title": "Day 27 — локальная LLM в приложении"
+    },
+    {
+      "source": "transport",
+      "path": "day28_local_rag/README.md",
+      "dest": "docs/day28-README.md",
+      "source_type": "article",
+      "format": "markdown",
+      "profile": "verbatim",
+      "title": "Day 28 — локальная LLM и RAG"
+    },
+    {
+      "source": "transport",
+      "path": "day28_local_rag_minimal/README.md",
+      "dest": "docs/day28-minimal-README.md",
+      "source_type": "article",
+      "format": "markdown",
+      "profile": "verbatim",
+      "title": "Day 28 minimal — minimal gateway"
+    }
+  ],
+  "require_source_types": [
+    "readme",
+    "article"
+  ]
+}

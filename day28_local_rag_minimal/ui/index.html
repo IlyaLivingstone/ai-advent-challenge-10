@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ru" data-day28-minimal="1">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Day 28 minimal · Local RAG</title>
+  <link rel="stylesheet" href="/ui/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="eyebrow">Day 28 · minimal · :3096</span>
+      <h1>Local RAG</h1>
+    </div>
+    <button type="button" id="panel-toggle" aria-controls="panel" aria-expanded="false">Панель</button>
+  </header>
+
+  <div class="layout">
+    <main id="chat" aria-label="Чат">
+      <div id="messages" role="log" aria-live="polite">
+        <p class="msg system">Локальная модель через gateway :3096. Сценарии RAG — в панели справа.</p>
+      </div>
+    </main>
+
+    <aside id="panel" aria-label="Local RAG" data-open="false">
+      <div class="panel-head">
+        <h2>Local RAG</h2>
+        <button type="button" id="panel-close" aria-label="Закрыть панель">×</button>
+      </div>
+      <p id="model-line" title="Local RAG">— · connecting… · cloud: unknown</p>
+
+      <div class="scenario-buttons">
+        <button type="button" data-scenario="local-control">10 control · local</button>
+        <button type="button" data-scenario="local-traps">5 traps · local</button>
+        <button type="button" data-scenario="context-variants" title="full / topK3 / truncate / extractive">Context variants</button>
+        <button type="button" data-scenario="cloud" id="scenario-cloud" disabled title="DAY28_ALLOW_CLOUD=1">Cloud baseline</button>
+      </div>
+
+      <div class="run-actions">
+        <button type="button" id="cancel-run" disabled>Отменить</button>
+        <button type="button" id="clear-live">Очистить</button>
+      </div>
+
+      <div id="run-progress" data-active="false" role="status" aria-live="polite">
+        <div class="bar"><div id="progress-fill"></div></div>
+        <p id="progress-text">idle</p>
+      </div>
+
+      <p id="panel-error" role="alert" hidden></p>
+      <button type="button" id="open-results" class="primary">Результаты</button>
+    </aside>
+  </div>
+
+  <footer class="composer">
+    <form id="chat-form" autocomplete="off">
+      <textarea id="chat-input" rows="2" placeholder="Сообщение локальной модели… (Enter — отправить, Shift+Enter — перенос)"></textarea>
+      <div class="composer-actions">
+        <button type="button" id="rag-toggle" class="secondary" aria-pressed="false" title="RAG: вопрос идёт в retrieval + strict local answer">RAG: off</button>
+        <button type="submit" id="chat-send" class="primary">Отправить</button>
+        <button type="button" id="chat-cancel" class="secondary" disabled>Стоп</button>
+      </div>
+    </form>
+  </footer>
+
+  <dialog id="results-dialog" aria-labelledby="results-title" aria-describedby="results-provenance" data-imported="pending">
+    <header class="results-head">
+      <div>
+        <h2 id="results-title">Результаты</h2>
+        <p id="results-provenance"><!-- SERVER_RENDER_PROVENANCE --></p>
+      </div>
+      <button type="button" id="results-close" aria-label="Закрыть">×</button>
+    </header>
+    <div id="results-content">
+      <!-- SERVER_RENDER_RESULTS -->
+    </div>
+  </dialog>
+
+  <noscript>
+    <style>
+      body { height: auto; overflow: auto; }
+      .layout { display: block; }
+      main#chat { display: none; }
+      #results-dialog {
+        display: block;
+        position: static;
+        width: auto;
+        max-height: none;
+        margin: 16px;
+        border: 1px solid #23262e;
+      }
+      #results-dialog::backdrop { display: none; }
+      #panel-toggle,
+      #panel-close,
+      .scenario-buttons,
+      .run-actions,
+      #run-progress,
+      #chat-form { display: none; }
+    </style>
+    <p class="noscript-note">JavaScript отключён: таблицы и «Вывод» показаны статически; кнопки сценариев и чат недоступны.</p>
+  </noscript>
+
+  <script type="module" src="/ui/app.js"></script>
+</body>
+</html>

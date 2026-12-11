@@ -1,0 +1,113 @@
+# Minimal Day 28 profile patch.
+# Tree: @deepseek-ai/dsh-sdk-minimal. No @deepseek-ai/dsh-web-app, no
+# client/right-sidebar bundle, no React, no coding tools, no cloud adapter.
+# The stdio JSON-RPC app is replaced by one own HTTP/SSE RAG gateway on :3096.
+
+# ── SDK app / JSON-RPC / automatic cloud helpers are disabled ───────────────
+- id: sdk-app-startup
+  disabled: true
+- id: sdk-jsonrpc-server
+  disabled: true
+- id: deepseek-llm-api-extensions
+  disabled: true
+- id: llm-deepseek
+  disabled: true
+- id: session-log-deepseek
+  disabled: true
+- id: plugin-package-inventory-deepseek
+  disabled: true
+- id: session-title
+  disabled: true
+- id: mcp-resources
+  disabled: true
+- id: jobs
+  disabled: true
+- id: pty
+  disabled: true
+- id: terminal-bash
+  disabled: true
+- id: terminal-pwsh
+  disabled: true
+- id: persistent-bash
+  disabled: true
+- id: persistent-pwsh
+  disabled: true
+- id: tool-fs
+  disabled: true
+- id: tool-working-directory
+  disabled: true
+- id: working-directory
+  disabled: true
+- id: compaction-basic
+  disabled: true
+- id: image-offload
+  disabled: true
+- id: sandbox
+  disabled: true
+- id: sandbox-policy
+  disabled: true
+- id: filesystem
+  disabled: true
+- id: subprocess
+  disabled: true
+- id: attachment-local
+  disabled: true
+
+# ── short system prompt for the Day27-compatible agent lane ────────────────
+- id: system-prompt
+  config:
+    personaPrefix: >-
+      You are a helpful local chat assistant powered by the {{model}} model.
+      Answer in plain prose, briefly, without JSON and without tool calls.
+
+# ── local Ollama route: status, model catalog, agent lane ───────────────────
+# RAG generation uses native POST /api/chat from the gateway so that
+# num_ctx=8192 and think=false are explicit. The OpenAI-compatible route
+# below is used only for agent-lane status/catalog/default-model purposes.
+- insert:
+    - id: llm-pi-ai
+      name: '@deepseek-ai/dsh-llm-pi-ai'
+      config:
+        providers:
+          ollama:
+            displayName: Ollama (local)
+            api: openai-completions
+            baseURL: http://127.0.0.1:11434/v1
+            apiKeyEnv: OLLAMA_API_KEY
+            reasoning: off
+            streamIdleTimeoutMs: 60000
+            retryPolicy:
+              mode: normal
+              maxRetries: 1
+              retryableCodes: [RATE_LIMIT, SERVER]
+            models:
+              - id: qwen3.5:4b
+                name: qwen3.5:4b (local, RAG)
+                contextWindow: 262144
+                maxTokens: 2048
+                reasoning: true
+                reasoningEfforts:
+                  off: "none"
+                  minimal: "minimal"
+                  low: "low"
+                  medium: "medium"
+                  high: "high"
+              - id: qwen2.5:1.5b
+                name: qwen2.5:1.5b (local, fast demo)
+                contextWindow: 32768
+                maxTokens: 2048
+                reasoning: false
+              - id: qwen3.5:2b
+                name: qwen3.5:2b (local, small)
+                contextWindow: 262144
+                maxTokens: 2048
+                reasoning: false
+
+    - id: day28-minimal-gateway
+      name: '@ilyalivingstone/dsh-day28-minimal-gateway'
+      inject: [agents, llm]
+      config:
+        port: 3096
+        host: 127.0.0.1
+        provider: ollama
+        model: !!js process.env.DAY28_LOCAL_MODEL || 'qwen3.5:4b'

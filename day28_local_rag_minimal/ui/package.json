@@ -1,0 +1,11 @@
+{
+  "name": "day28-minimal-ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Static Day 28 minimal page: scenario buttons, SSE progress, auto tables.",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "check": "node --check table-render.js && node --check app.js && node --check server-render.mjs"
+  }
+}

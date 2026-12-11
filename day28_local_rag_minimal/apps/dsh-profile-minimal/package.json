@@ -1,0 +1,13 @@
+{
+  "name": "dsh-profile-day28-minimal",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Minimal Day 28 profile: sdk-minimal tree, local Ollama route, one own HTTP/SSE RAG gateway, no web-app/client bundle.",
+  "dsh": {
+    "profile": {
+      "bundles": [
+        "@deepseek-ai/dsh-sdk-minimal"
+      ]
+    }
+  }
+}
