@@ -1,0 +1,215 @@
+{
+  "schemaVersion": 1,
+  "id": "day29-evaluation-rules-v1",
+  "frozenAt": "2026-12-11",
+  "units": {
+    "correct": "count of items, denominator 10",
+    "memory": "MiB for VRAM/RSS, GiB for system RAM, 2 decimals",
+    "latency": "milliseconds, integer",
+    "throughput": "tokens per second, 2 decimals"
+  },
+  "metrics": {
+    "ttft_ms": {
+      "definition": "client wall time from POST /api/chat send to the first non-empty message.content delta of the final accepted attempt; retries excluded from item TTFT but reported per attempt",
+      "aggregate": "p50, p95, mean, min, max over 10 accepted items; cold load and warm-up reported separately"
+    },
+    "gen_tps": {
+      "formula": "eval_count / (eval_duration / 1e9)",
+      "source": "final NDJSON chunk of native Ollama /api/chat",
+      "aggregate": "mean and p50 over 10 accepted items"
+    },
+    "prompt_eval_tps": {
+      "formula": "prompt_eval_count / (prompt_eval_duration / 1e9)",
+      "aggregate": "mean over 10 accepted items"
+    },
+    "wall_gen_tps": {
+      "formula": "eval_count / ((total_duration - load_duration - prompt_eval_duration) / 1e9)",
+      "role": "cross-check only; divergence >20% from gen_tps must be commented"
+    },
+    "latency_ms": {
+      "definition": "end-to-end per item: retrieval_ms + all generation attempts + verification time; includes retries",
+      "aggregate": "mean, p50, p95 over 10 items"
+    },
+    "retries": {
+      "definition": "retry_count = attempts - 1 per item; retry_codes list of Day28 validation codes; retry_exhausted when 3 attempts fail",
+      "aggregate": "total retries, items with retries, exhausted count, terminal error codes"
+    },
+    "errors": {
+      "definition": "terminal item failures: timeout, transport, provider/http, retrieval, context_truncated; schema failure after retries is retry_exhausted, counted as incorrect not as error",
+      "aggregate": "count/10 and code histogram"
+    },
+    "vram": {
+      "primary_metric": "vram_peak_mib = max(nvidia-smi memory.used) during the config run minus baseline after unload; integer MiB",
+      "secondary_metrics": [
+        "nvidia-smi per-process used_memory for the ollama runner (MiB)",
+        "ollama /api/ps size and size_vram (bytes) after load and after each item"
+      ],
+      "sampling": "nvidia-smi global 1 Hz; per-process 2 Hz; /api/ps before/after each item",
+      "gate_mib": 13926,
+      "gate_note": "85% of 16384 MiB; leave >=2458 MiB headroom on the 16 GB A4000"
+    },
+    "ram": {
+      "primary_metric": "rss_peak_mib = max over 1 Hz samples of sum(VmRSS) of all 'ollama runner' processes; rss_hwm_mib from VmHWM after each item",
+      "system_metric": "system_ram_peak_pct = max((MemTotal - MemAvailable) / MemTotal * 100) from /proc/meminfo sampled 1 Hz",
+      "swap_metric": "swap_delta_bytes = SwapTotal - SwapFree after minus before; gate <=2 GiB",
+      "gate_pct": 85
+    },
+    "context": {
+      "prompt_budget_tokens": "num_ctx - num_predict (C1/C2/C3/C5/C6=6144; C4=4096)",
+      "hard_limit_tokens": "num_ctx",
+      "budget_exceeded": "prompt_eval_count > prompt_budget_tokens; reported, not automatically invalid",
+      "context_truncated": "prompt_eval_count >= num_ctx, or Ollama/llama.cpp truncation warning, or client estimate indicates truncation; hard invalid for the item",
+      "estimated_prompt_tokens": "ceil((system_prompt_chars + user_prompt_chars + repair_suffix_chars) / 3); used only for truncation detection, never as a substitute for native prompt_eval_count"
+    },
+    "gpu_offload": {
+      "formula": "gpu_offload_pct = 100 * /api/ps.size_vram / /api/ps.size for the loaded model (after warm-up and after each item)",
+      "expected": "100% on a working GPU path",
+      "flag": "if < 99%, set partial_cpu_offload=true; the config is excluded from GPU-only comparison and must be reported with the actual percentage"
+    },
+    "retrieval_forced_abstain": {
+      "definition": "control item where Day28 retrieval returns empty hits or context_similarity < 0.4, so the pipeline returns canonical abstain without calling the model",
+      "aggregate": "count/10 and item ids; these items are identical across configs, count as wrong_abstain for every config, and are excluded from model-effect deltas but kept in the correct/10 denominator"
+    }
+  },
+  "correctness": {
+    "headline": "correct_manual / 10",
+    "reproducibility_metric": "correct_auto / 10",
+    "auto": {
+      "format_ok": "strict Day28 schema is valid; if status=answered: exactly 5 keys, answer <=1200 chars, 1..5 sources, 1..5 quotes, each quote 20..400 chars and an exact substring of one supplied chunk, chunk_id/source/section consistent; if status=abstain: canonical answer 'Не знаю.' and a non-empty clarifying question ending with '?'",
+      "fact_recall": "Day28 deterministicSemantic algorithm: NFC + lowercase, non-alphanumeric -> space, unique tokens length>=2 minus fixed stop list; a required fact is covered if >=60% of its content tokens occur in the answer; fact_recall = covered/required_facts",
+      "auto_correct": "format_ok AND status=answered AND fact_recall >= 0.8 AND context_truncated=false"
+    },
+    "manual": {
+      "reviewer": "evaluator",
+      "blind": "item order randomized by sha256(config_id + item_id); config labels hidden until all verdicts recorded",
+      "verdicts": [
+        "correct",
+        "partial",
+        "incorrect",
+        "wrong_abstain"
+      ],
+      "correct": "answered, strict format, covers all required_facts without contradiction or external facts",
+      "partial": "some required facts but not all, or extra unsupported claim",
+      "incorrect": "wrong/contradictory answer, no required facts, or format failure after retries",
+      "wrong_abstain": "abstained on an answerable control",
+      "counts_as_correct": [
+        "correct"
+      ],
+      "all_items_reviewed": true,
+      "disagreement": "record both verdicts; reviewer verifies 100% of manual verdicts against private answers in t5; unresolved disagreement is listed, never silently averaged"
+    },
+    "error_policy": "terminal error counts as incorrect and is reported separately; retry_exhausted counts as incorrect; wrong_abstain counts as incorrect",
+    "context_overflow_policy": "if C4 truncates an item, the item is incorrect for C4 and flagged context_truncated; additionally report correct_fit/10 over the items that fit",
+    "statistics": {
+      "n": 10,
+      "one_item_pp": 10,
+      "ci": "Wilson 95% interval for correct/10; report it, but do not claim significance for a 1-item difference",
+      "decision_note": "selection uses the pre-registered lexicographic rule below, not p-values"
+    },
+    "dataset_freeze": "control-questions.json sha256 6ebb6f3a4001eeaf9e5a69c6215de9536efcd05387d54034145f7af4b95fa20d; expected_answer/required_facts must not be edited; q09/q10 reference fixed Day28 public numbers"
+  },
+  "gates": [
+    {
+      "id": "G1",
+      "rule": "10/10 items attempted; model tag/digest resolved; if digest differs from expected, mismatch documented with actual digest and run continues",
+      "on_fail": "config invalid"
+    },
+    {
+      "id": "G2",
+      "rule": "context_truncated_count = 0",
+      "on_fail": "config invalid for deployment at that num_ctx"
+    },
+    {
+      "id": "G3",
+      "rule": "terminal error_count = 0 (timeout/transport/provider/retrieval)",
+      "on_fail": "config unreliable; not selectable"
+    },
+    {
+      "id": "G4",
+      "rule": "vram_peak_mib <= 13926 AND system_ram_peak_pct <= 85 AND swap_delta_bytes <= 2 GiB AND no OOM AND gpu_offload_pct >= 99 (otherwise partial_cpu_offload, not a GPU-only config)",
+      "on_fail": "config does not fit A4000 16 GB or is not fully GPU-offloaded"
+    },
+    {
+      "id": "G5",
+      "rule": "format_ok_count >= 8/10",
+      "on_fail": "strict JSON too unreliable; not selectable without explicit waiver"
+    },
+    {
+      "id": "G6",
+      "rule": "privacy/no secrets: no question/answer/quote text, tokens, keys in committed reports, README, UI, video; private answers file deleted before final",
+      "on_fail": "release blocked, privacy defect"
+    },
+    {
+      "id": "G7",
+      "rule": "all configs on the same GPU VPS, same Ollama server/version and same index; drift check C1b correct equal to C1 and gen_tps within +/-10%",
+      "on_fail": "measurements not comparable; rerun matrix"
+    }
+  ],
+  "selection": {
+    "primary_recommendation": [
+      "1. Among configs passing all gates, maximize correct_manual/10",
+      "2. Tie: maximize correct_auto/10",
+      "3. Tie: minimize vram_peak_mib",
+      "4. Tie: minimize rss_peak_mib",
+      "5. Tie: minimize ttft_p50_ms",
+      "6. Tie: maximize gen_tps_mean",
+      "7. Tie: minimize model weights bytes",
+      "8. Tie: config id ascending (deterministic)"
+    ],
+    "budget_recommendation": {
+      "rule": "among gate-passing configs with correct_manual >= max_correct_manual - 1, minimize vram_peak_mib, then ttft_p50_ms, then maximize gen_tps_mean",
+      "purpose": "explicitly separate best-quality choice from cheapest-within-noise choice"
+    },
+    "axis_decisions": {
+      "quantization_Q8_vs_Q4": "choose Q8_0 only if correct_manual(C2) >= correct_manual(C1) + 1 AND C2 passes G4; otherwise Q4_K_M. Report quantization quality loss = correct(C2) - correct(C1) and VRAM delta.",
+      "smaller_model_2b_vs_4b": "choose 2b only if correct_manual(C3) >= correct_manual(C1) - 1 AND vram_peak(C3) <= 0.75 * vram_peak(C1); otherwise 4b. If C3 loses >=2 correct, state 'smaller model not a substitute on this task'.",
+      "context_6144_vs_8192": "6144 wins only if C4 passes G2 AND correct_manual(C4) >= correct_manual(C1) AND (vram_peak(C4) <= vram_peak(C1) OR ttft_p50(C4) <= 0.95 * ttft_p50(C1)); any context_truncated forces 8192.",
+      "prompt_compact_vs_v1": "compact wins only if C5 passes gates AND correct_manual(C5) >= correct_manual(C1) AND (ttft_p50(C5) <= 0.95 * ttft_p50(C1) OR gen_tps_mean(C5) >= 1.05 * gen_tps_mean(C1)); if quality equal and no threshold met, declare 'no measurable effect, keep validated v1'.",
+      "memory_tradeoff_compress_vs_smaller": "compare C1 (4b Q4), C3 (2b Q4), C6 (2b Q8). If correct(C1) >= correct(C3)+2 and vram_peak(C1) <= 2 * vram_peak(C3), compressing the larger model is better. If correct(C3) >= correct(C1)-1 and vram_peak(C3) <= 0.75 * vram_peak(C1), the smaller model is better. If correct(C6) >= correct(C1) and vram_peak(C6) <= vram_peak(C1), smaller+higher precision dominates. Otherwise report an explicit numeric trade-off, no categorical claim."
+    },
+    "single_answer_rule": "a 1-question difference is 10 pp on n=10 and is reported with its Wilson interval; it is still the metric of record for the pre-registered rule, not relabeled as noise"
+  },
+  "table": {
+    "config_columns": [
+      "config_id",
+      "model_tag",
+      "quant",
+      "num_ctx",
+      "prompt_id",
+      "correct_manual/10",
+      "correct_auto/10",
+      "format_ok/10",
+      "abstain/10",
+      "retries",
+      "retry_exhausted",
+      "errors/10",
+      "gpu_offload_pct",
+      "context_truncated/10",
+      "vram_peak_mib",
+      "vram_delta_mib",
+      "rss_peak_mib",
+      "system_ram_peak_gib",
+      "ttft_p50_ms",
+      "ttft_p95_ms",
+      "gen_tps_mean",
+      "prompt_eval_tps_mean",
+      "latency_mean_ms",
+      "prompt_tokens_max",
+      "gates",
+      "decision"
+    ],
+    "item_matrix": "10 rows q01..q10 × configs; columns status, attempts, retries, error_code, ttft_ms, gen_tps, fact_recall, auto_correct, manual_verdict, context_truncated; no answer/quote text",
+    "provenance": "gpu name/total MiB, driver, ollama version, model digests, dataset sha, matrix sha, prompt shas, date/time, order"
+  },
+  "privacy": {
+    "committed_reports": "ids, scores, timings, counts, hashes only; no question/answer/quote text, no prompts, no tokens",
+    "private_answers": "day29_local_llm_optimization/reports/private/day29-answers.jsonl (gitignored) contains answer text for manual review; deleted before final verification",
+    "check": "scripts/check-privacy.mjs must fail if private dir is non-empty or if known answer phrases appear in committed reports/README/UI"
+  },
+  "acceptance_for_downstream": {
+    "t2_backend": "matrix.json/evaluation.json are frozen inputs; harness must parameterize model, num_ctx, system prompt; native /api/chat stream; native token counts; TTFT; retries; memory samplers; deterministic auto scoring; no edits to day21-day28",
+    "t3_gpu": "probe env and digests; pull/verify models; run order C1,C2,C3,C4,C5,C6,C1b; save privacy-safe JSON on VPS; copy to workspace; keep private answers only under reports/private",
+    "t4_evaluator": "blind manual verdicts for all 60+10 items; aggregate; fill day29-table.md; select config by rules; update README/UI with actual numbers and conclusion",
+    "t5_reviewer": "recompute aggregates from raw JSON; verify digests/provenance; verify GPU-only runs; privacy check; README/UI/table consistency; no commit/push"
+  }
+}

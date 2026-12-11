@@ -1,0 +1,569 @@
+{
+  "schemaVersion": 1,
+  "id": "day29-manual-verdicts-v1",
+  "reviewer": "evaluator (t4)",
+  "method": "blind-manual",
+  "reviewedAt": "2026-12-11T19:30:00.000Z",
+  "verdicts": [
+    {
+      "configId": "C1",
+      "questionId": "q01",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C1",
+      "questionId": "q02",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C1",
+      "questionId": "q03",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C1",
+      "questionId": "q04",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C1",
+      "questionId": "q05",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C1",
+      "questionId": "q06",
+      "verdict": "incorrect",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C1",
+      "questionId": "q07",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C1",
+      "questionId": "q08",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C1",
+      "questionId": "q09",
+      "verdict": "incorrect",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C1",
+      "questionId": "q10",
+      "verdict": "wrong_abstain",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C2",
+      "questionId": "q01",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C2",
+      "questionId": "q02",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C2",
+      "questionId": "q03",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C2",
+      "questionId": "q04",
+      "verdict": "incorrect",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C2",
+      "questionId": "q05",
+      "verdict": "wrong_abstain",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C2",
+      "questionId": "q06",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C2",
+      "questionId": "q07",
+      "verdict": "wrong_abstain",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C2",
+      "questionId": "q08",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C2",
+      "questionId": "q09",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C2",
+      "questionId": "q10",
+      "verdict": "wrong_abstain",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C3",
+      "questionId": "q01",
+      "verdict": "incorrect",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C3",
+      "questionId": "q02",
+      "verdict": "incorrect",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C3",
+      "questionId": "q03",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C3",
+      "questionId": "q04",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C3",
+      "questionId": "q05",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C3",
+      "questionId": "q06",
+      "verdict": "incorrect",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C3",
+      "questionId": "q07",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C3",
+      "questionId": "q08",
+      "verdict": "incorrect",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C3",
+      "questionId": "q09",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C3",
+      "questionId": "q10",
+      "verdict": "incorrect",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C4",
+      "questionId": "q01",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C4",
+      "questionId": "q02",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C4",
+      "questionId": "q03",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C4",
+      "questionId": "q04",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C4",
+      "questionId": "q05",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C4",
+      "questionId": "q06",
+      "verdict": "incorrect",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C4",
+      "questionId": "q07",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C4",
+      "questionId": "q08",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C4",
+      "questionId": "q09",
+      "verdict": "incorrect",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C4",
+      "questionId": "q10",
+      "verdict": "wrong_abstain",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C5",
+      "questionId": "q01",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C5",
+      "questionId": "q02",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C5",
+      "questionId": "q03",
+      "verdict": "incorrect",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C5",
+      "questionId": "q04",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C5",
+      "questionId": "q05",
+      "verdict": "incorrect",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C5",
+      "questionId": "q06",
+      "verdict": "wrong_abstain",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C5",
+      "questionId": "q07",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C5",
+      "questionId": "q08",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C5",
+      "questionId": "q09",
+      "verdict": "incorrect",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C5",
+      "questionId": "q10",
+      "verdict": "wrong_abstain",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C6",
+      "questionId": "q01",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C6",
+      "questionId": "q02",
+      "verdict": "wrong_abstain",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C6",
+      "questionId": "q03",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C6",
+      "questionId": "q04",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C6",
+      "questionId": "q05",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C6",
+      "questionId": "q06",
+      "verdict": "wrong_abstain",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C6",
+      "questionId": "q07",
+      "verdict": "wrong_abstain",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C6",
+      "questionId": "q08",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C6",
+      "questionId": "q09",
+      "verdict": "incorrect",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C6",
+      "questionId": "q10",
+      "verdict": "incorrect",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C1b",
+      "questionId": "q01",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C1b",
+      "questionId": "q02",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C1b",
+      "questionId": "q03",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C1b",
+      "questionId": "q04",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C1b",
+      "questionId": "q05",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C1b",
+      "questionId": "q06",
+      "verdict": "incorrect",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C1b",
+      "questionId": "q07",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C1b",
+      "questionId": "q08",
+      "verdict": "correct",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C1b",
+      "questionId": "q09",
+      "verdict": "incorrect",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    },
+    {
+      "configId": "C1b",
+      "questionId": "q10",
+      "verdict": "wrong_abstain",
+      "reviewer": "evaluator (t4)",
+      "reviewedAt": "2026-12-11T19:30:00.000Z",
+      "method": "blind-manual"
+    }
+  ]
+}

@@ -1,0 +1,1448 @@
+{
+  "schemaVersion": 1,
+  "id": "day29-matrix-results-v1",
+  "generatedAt": "2026-12-11T19:27:12.532Z",
+  "provenance": {
+    "matrixSha256": "cd9bead8093f73d0125156bca9de2cc9a9fca1e1825cf816263b535f3e1cf59a",
+    "evaluationSha256": "5ef91fe76406cbc08001f8d3536fa23c435301afabf5146f7c9d6f4ba38d1148",
+    "datasetSha256": "6ebb6f3a4001eeaf9e5a69c6215de9536efcd05387d54034145f7af4b95fa20d",
+    "chunksSha256": "68154fb49c6b56f4b4619949e1d53e52a304a17bb5f1d6d5391cc03b41b435db",
+    "corpusIndex": {
+      "index": "s1",
+      "strategy": "structured",
+      "path": "day28_local_rag_minimal/public-index/data/index-s1",
+      "chunks": 139,
+      "chunksSha256": "68154fb49c6b56f4b4619949e1d53e52a304a17bb5f1d6d5391cc03b41b435db",
+      "embedder": "bge-m3",
+      "dim": 1024,
+      "maxTokens": 512,
+      "batch": 8,
+      "normalize": "l2",
+      "readOnly": true,
+      "note": "Индекс и корпус Day28 только читаются; Day21–Day28 не изменяются."
+    },
+    "prompts": {
+      "strict-v1": "97e3754b469de2d946af2a121135c58b8d86c11a71cdf63454b10385e0d82a95",
+      "strict-compact-v2": "500160f2274767c5e3c96603ff57272df19f1516e66ad870aafb44ee78ce32de"
+    },
+    "order": [
+      "C1",
+      "C2",
+      "C3",
+      "C4",
+      "C5",
+      "C6",
+      "C1b"
+    ],
+    "missingConfigs": [],
+    "retrieval": {
+      "mode": "snapshot",
+      "createdAt": "2026-12-11T18:40:27.617Z",
+      "host": "cv8479809.novalocal (linux 6.8.0-106-generic)",
+      "index": "s1",
+      "topK": 5,
+      "datasetSha256": "6ebb6f3a4001eeaf9e5a69c6215de9536efcd05387d54034145f7af4b95fa20d",
+      "chunksSha256": "68154fb49c6b56f4b4619949e1d53e52a304a17bb5f1d6d5391cc03b41b435db",
+      "scoreSemantics": "lucene-cosine",
+      "retrieval": {
+        "mode": "java",
+        "index": "s1",
+        "modelPathConfigured": true,
+        "startedAt": "2026-12-11T18:40:26.847Z"
+      }
+    },
+    "environment": {
+      "checkedAt": "2026-12-11T19:04:44.133Z",
+      "node": "v22.24.0",
+      "platform": "linux",
+      "arch": "x64",
+      "ollama": {
+        "available": true,
+        "version": "0.40.22",
+        "baseUrl": "http://127.0.0.1:11434"
+      },
+      "gpu": {
+        "available": true,
+        "gpus": [
+          {
+            "name": "NVIDIA RTX A4000",
+            "totalMiB": 16376,
+            "driver": "595.45.04"
+          }
+        ],
+        "name": "NVIDIA RTX A4000",
+        "totalMiB": 16376,
+        "driver": "595.45.04"
+      }
+    },
+    "modelPackagingCheck": {
+      "ok": true,
+      "uniqueTemplateParamLayers": 1,
+      "note": "template layer и параметры (без учёта порядка строк) совпадают у всех тегов"
+    },
+    "modelPackaging": {
+      "templateSha256": "b507b9c2f6ca642bffcd06665ea7c91f235fd32daeefdf875a0f938db05fb315",
+      "parametersSha256": "c7f3a462076d3f09e9378c7a143c5a83f7a7b9807e838014ee34a71f29e1c254",
+      "parametersNormalizedSha256": "c7f3a462076d3f09e9378c7a143c5a83f7a7b9807e838014ee34a71f29e1c254"
+    }
+  },
+  "configs": [
+    {
+      "configId": "C1",
+      "series": "main",
+      "axis": "baseline",
+      "label": "baseline · qwen3.5:4b Q4_K_M · ctx 8192 · strict-v1",
+      "modelTag": "qwen3.5:4b-q4_K_M",
+      "modelAlias": "qwen3.5:4b",
+      "quantization": "Q4_K_M",
+      "parametersB": 4,
+      "numCtx": 8192,
+      "numPredict": 2048,
+      "promptId": "strict-v1",
+      "promptSha256": "97e3754b469de2d946af2a121135c58b8d86c11a71cdf63454b10385e0d82a95",
+      "itemCount": 10,
+      "expectedItems": 10,
+      "statusCounts": {
+        "answered": 7,
+        "abstain": 1,
+        "error": 2
+      },
+      "formatOk": 8,
+      "correctAuto": 4,
+      "abstain": 1,
+      "wrongAbstain": 1,
+      "forcedAbstain": 0,
+      "generatorFormatFailures": 1,
+      "retries": 12,
+      "itemsWithRetries": 7,
+      "retryExhausted": 3,
+      "errors": 0,
+      "errorCodes": {
+        "retry_exhausted": 2
+      },
+      "retryCodeHistogram": {
+        "schema_invalid": 11,
+        "answered_without_sources": 4
+      },
+      "contextTruncated": 0,
+      "budgetExceeded": 0,
+      "correctManual": 7,
+      "correctManualInterval": {
+        "n": 10,
+        "successes": 7,
+        "p": 0.7,
+        "low": 0.397,
+        "high": 0.892,
+        "z": 1.96
+      },
+      "manualReviewed": 10,
+      "manualComplete": true,
+      "verdictCounts": {
+        "correct": 7,
+        "partial": 0,
+        "incorrect": 2,
+        "wrong_abstain": 1,
+        "unreviewed": 0
+      },
+      "ttftMs": {
+        "n": 8,
+        "p50": 375,
+        "p95": 919.4,
+        "mean": 554.63,
+        "min": 339,
+        "max": 932
+      },
+      "genTpsMean": 95.02,
+      "genTpsP50": 95.22,
+      "genTpsN": 8,
+      "genTpsWallMean": 93.89,
+      "genTpsDivergenceMaxPct": 3.5,
+      "promptEvalTpsMean": 5288.06,
+      "latencyMeanMs": 10212.2,
+      "latencyP50Ms": 9044.5,
+      "latencyP95Ms": 21423.8,
+      "llmLatencyMeanMs": 10149.9,
+      "promptTokensMax": 3422,
+      "promptTokensMean": 2428.3,
+      "completionTokensMean": 405.6,
+      "reasoningCharsTotal": 0,
+      "evaluationVersion": "day29-evaluation-rules-v1",
+      "ttftP50Ms": 375,
+      "ttftP95Ms": 919.4,
+      "formatOkCount": 8,
+      "gpuName": "NVIDIA RTX A4000",
+      "gpuTotalMib": 16376,
+      "gpuDriver": "595.45.04",
+      "vramPeakMib": 4068,
+      "vramPeakUsedMib": 4069,
+      "vramBaselineMib": 1,
+      "vramTotalMib": 16376,
+      "rssPeakMib": 4107,
+      "rssHwmMib": 4107,
+      "systemRamPeakPct": 22.68,
+      "systemRamPeakGib": 7.11,
+      "systemRamTotalGib": 31.34,
+      "swapDeltaBytes": 0,
+      "oomDetected": false,
+      "memorySamples": 317,
+      "memoryAvailable": {
+        "vram": true,
+        "rss": true,
+        "system": true
+      },
+      "gpuOffloadPct": 100,
+      "gpuOffloadLastPct": 100,
+      "partialCpuOffload": false,
+      "modelDigest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+      "modelDigestExpected": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+      "modelDigestMatches": true,
+      "modelSizeBytes": 3324173934,
+      "templateSha256": "b507b9c2f6ca642bffcd06665ea7c91f235fd32daeefdf875a0f938db05fb315",
+      "parametersSha256": "c7f3a462076d3f09e9378c7a143c5a83f7a7b9807e838014ee34a71f29e1c254",
+      "parametersNormalizedSha256": "c7f3a462076d3f09e9378c7a143c5a83f7a7b9807e838014ee34a71f29e1c254",
+      "nativeContextLength": 262144,
+      "warmup": {
+        "ok": true,
+        "promptChars": 257,
+        "promptTokens": 425,
+        "completionTokens": 61,
+        "ttftMs": 3109,
+        "loadDurationMs": 2853,
+        "totalDurationMs": 3724,
+        "evalDurationMs": 617,
+        "doneReason": "stop",
+        "thinkingChars": 0
+      },
+      "partial": false,
+      "gates": {
+        "G1": {
+          "status": "pass",
+          "detail": "10/10 attempted; tag и digest разрешены",
+          "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+          "digestMatches": true
+        },
+        "G2": {
+          "status": "pass",
+          "detail": "context_truncated=0"
+        },
+        "G3": {
+          "status": "pass",
+          "detail": "terminal errors=0"
+        },
+        "G4": {
+          "status": "pass",
+          "detail": "VRAM 4068 MiB, RAM 22.68%, GPU offload 100%"
+        },
+        "G5": {
+          "status": "pass",
+          "detail": "format_ok=8/10"
+        },
+        "G6": {
+          "status": "pass",
+          "detail": "в отчётах нет текста вопросов/ответов/цитат"
+        },
+        "G7": {
+          "status": "global",
+          "detail": "drift check C1/C1b вычисляется на уровне матрицы"
+        }
+      },
+      "qualityGatesPass": true,
+      "gatesAllPass": true,
+      "decision": "candidate"
+    },
+    {
+      "configId": "C2",
+      "series": "main",
+      "axis": "quantization",
+      "label": "qwen3.5:4b Q8_0 · ctx 8192 · strict-v1",
+      "modelTag": "qwen3.5:4b-q8_0",
+      "modelAlias": "qwen3.5:4b-q8_0",
+      "quantization": "Q8_0",
+      "parametersB": 4,
+      "numCtx": 8192,
+      "numPredict": 2048,
+      "promptId": "strict-v1",
+      "promptSha256": "97e3754b469de2d946af2a121135c58b8d86c11a71cdf63454b10385e0d82a95",
+      "itemCount": 10,
+      "expectedItems": 10,
+      "statusCounts": {
+        "answered": 6,
+        "abstain": 3,
+        "error": 1
+      },
+      "formatOk": 9,
+      "correctAuto": 6,
+      "abstain": 3,
+      "wrongAbstain": 3,
+      "forcedAbstain": 0,
+      "generatorFormatFailures": 3,
+      "retries": 8,
+      "itemsWithRetries": 4,
+      "retryExhausted": 4,
+      "errors": 0,
+      "errorCodes": {
+        "retry_exhausted": 1
+      },
+      "retryCodeHistogram": {
+        "schema_invalid": 3,
+        "answered_without_sources": 7,
+        "invalid_json": 2
+      },
+      "contextTruncated": 0,
+      "budgetExceeded": 0,
+      "correctManual": 6,
+      "correctManualInterval": {
+        "n": 10,
+        "successes": 6,
+        "p": 0.6,
+        "low": 0.313,
+        "high": 0.832,
+        "z": 1.96
+      },
+      "manualReviewed": 10,
+      "manualComplete": true,
+      "verdictCounts": {
+        "correct": 6,
+        "partial": 0,
+        "incorrect": 1,
+        "wrong_abstain": 3,
+        "unreviewed": 0
+      },
+      "ttftMs": {
+        "n": 9,
+        "p50": 711,
+        "p95": 904,
+        "mean": 636.78,
+        "min": 353,
+        "max": 918
+      },
+      "genTpsMean": 68.6,
+      "genTpsP50": 68.72,
+      "genTpsN": 9,
+      "genTpsWallMean": 67.7,
+      "genTpsDivergenceMaxPct": 2.4,
+      "promptEvalTpsMean": 4699.29,
+      "latencyMeanMs": 10663,
+      "latencyP50Ms": 8379,
+      "latencyP95Ms": 21236.3,
+      "llmLatencyMeanMs": 10600.7,
+      "promptTokensMax": 3422,
+      "promptTokensMean": 2417,
+      "completionTokensMean": 349.1,
+      "reasoningCharsTotal": 0,
+      "evaluationVersion": "day29-evaluation-rules-v1",
+      "ttftP50Ms": 711,
+      "ttftP95Ms": 904,
+      "formatOkCount": 9,
+      "gpuName": "NVIDIA RTX A4000",
+      "gpuTotalMib": 16376,
+      "gpuDriver": "595.45.04",
+      "vramPeakMib": 5818,
+      "vramPeakUsedMib": 5819,
+      "vramBaselineMib": 1,
+      "vramTotalMib": 16376,
+      "rssPeakMib": 4635,
+      "rssHwmMib": 4635,
+      "systemRamPeakPct": 22.05,
+      "systemRamPeakGib": 6.91,
+      "systemRamTotalGib": 31.34,
+      "swapDeltaBytes": 0,
+      "oomDetected": false,
+      "memorySamples": 332,
+      "memoryAvailable": {
+        "vram": true,
+        "rss": true,
+        "system": true
+      },
+      "gpuOffloadPct": 100,
+      "gpuOffloadLastPct": 100,
+      "partialCpuOffload": false,
+      "modelDigest": "e15635ee93129fd2086640926e900c37589c5167561104abc3914bd6644c7e07",
+      "modelDigestExpected": "e15635ee93129fd2086640926e900c37589c5167561104abc3914bd6644c7e07",
+      "modelDigestMatches": true,
+      "modelSizeBytes": 5157983852,
+      "templateSha256": "b507b9c2f6ca642bffcd06665ea7c91f235fd32daeefdf875a0f938db05fb315",
+      "parametersSha256": "621204d96ebc02f9f6308a88131997374101c9774ef3bd672ef883237c6b6d9b",
+      "parametersNormalizedSha256": "c7f3a462076d3f09e9378c7a143c5a83f7a7b9807e838014ee34a71f29e1c254",
+      "nativeContextLength": 262144,
+      "warmup": {
+        "ok": true,
+        "promptChars": 257,
+        "promptTokens": 425,
+        "completionTokens": 64,
+        "ttftMs": 3597,
+        "loadDurationMs": 3408,
+        "totalDurationMs": 4505,
+        "evalDurationMs": 909,
+        "doneReason": "length",
+        "thinkingChars": 0
+      },
+      "partial": false,
+      "gates": {
+        "G1": {
+          "status": "pass",
+          "detail": "10/10 attempted; tag и digest разрешены",
+          "digest": "e15635ee93129fd2086640926e900c37589c5167561104abc3914bd6644c7e07",
+          "digestMatches": true
+        },
+        "G2": {
+          "status": "pass",
+          "detail": "context_truncated=0"
+        },
+        "G3": {
+          "status": "pass",
+          "detail": "terminal errors=0"
+        },
+        "G4": {
+          "status": "pass",
+          "detail": "VRAM 5818 MiB, RAM 22.05%, GPU offload 100%"
+        },
+        "G5": {
+          "status": "pass",
+          "detail": "format_ok=9/10"
+        },
+        "G6": {
+          "status": "pass",
+          "detail": "в отчётах нет текста вопросов/ответов/цитат"
+        },
+        "G7": {
+          "status": "global",
+          "detail": "drift check C1/C1b вычисляется на уровне матрицы"
+        }
+      },
+      "qualityGatesPass": true,
+      "gatesAllPass": true,
+      "decision": "candidate"
+    },
+    {
+      "configId": "C3",
+      "series": "main",
+      "axis": "model_size",
+      "label": "qwen3.5:2b Q4_K_M · ctx 8192 · strict-v1",
+      "modelTag": "qwen3.5:2b-q4_K_M",
+      "modelAlias": "qwen3.5:2b-q4_K_M",
+      "quantization": "Q4_K_M",
+      "parametersB": 2,
+      "numCtx": 8192,
+      "numPredict": 2048,
+      "promptId": "strict-v1",
+      "promptSha256": "97e3754b469de2d946af2a121135c58b8d86c11a71cdf63454b10385e0d82a95",
+      "itemCount": 10,
+      "expectedItems": 10,
+      "statusCounts": {
+        "answered": 5,
+        "abstain": 0,
+        "error": 5
+      },
+      "formatOk": 5,
+      "correctAuto": 2,
+      "abstain": 0,
+      "wrongAbstain": 0,
+      "forcedAbstain": 0,
+      "generatorFormatFailures": 0,
+      "retries": 12,
+      "itemsWithRetries": 7,
+      "retryExhausted": 5,
+      "errors": 0,
+      "errorCodes": {
+        "retry_exhausted": 5
+      },
+      "retryCodeHistogram": {
+        "schema_invalid": 11,
+        "answered_without_sources": 2,
+        "finish_length": 4
+      },
+      "contextTruncated": 0,
+      "budgetExceeded": 0,
+      "correctManual": 5,
+      "correctManualInterval": {
+        "n": 10,
+        "successes": 5,
+        "p": 0.5,
+        "low": 0.237,
+        "high": 0.763,
+        "z": 1.96
+      },
+      "manualReviewed": 10,
+      "manualComplete": true,
+      "verdictCounts": {
+        "correct": 5,
+        "partial": 0,
+        "incorrect": 5,
+        "wrong_abstain": 0,
+        "unreviewed": 0
+      },
+      "ttftMs": {
+        "n": 5,
+        "p50": 281,
+        "p95": 358.8,
+        "mean": 272.4,
+        "min": 182,
+        "max": 370
+      },
+      "genTpsMean": 170.45,
+      "genTpsP50": 170.39,
+      "genTpsN": 5,
+      "genTpsWallMean": 167.75,
+      "genTpsDivergenceMaxPct": 2.9,
+      "promptEvalTpsMean": 9684.48,
+      "latencyMeanMs": 10710.4,
+      "latencyP50Ms": 7067.5,
+      "latencyP95Ms": 29646.05,
+      "llmLatencyMeanMs": 10648.1,
+      "promptTokensMax": 3462,
+      "promptTokensMean": 2428.2,
+      "completionTokensMean": 664.9,
+      "reasoningCharsTotal": 0,
+      "evaluationVersion": "day29-evaluation-rules-v1",
+      "ttftP50Ms": 281,
+      "ttftP95Ms": 358.8,
+      "formatOkCount": 5,
+      "gpuName": "NVIDIA RTX A4000",
+      "gpuTotalMib": 16376,
+      "gpuDriver": "595.45.04",
+      "vramPeakMib": 2512,
+      "vramPeakUsedMib": 2513,
+      "vramBaselineMib": 1,
+      "vramTotalMib": 16376,
+      "rssPeakMib": 2247,
+      "rssHwmMib": 2247,
+      "systemRamPeakPct": 17.28,
+      "systemRamPeakGib": 5.42,
+      "systemRamTotalGib": 31.34,
+      "swapDeltaBytes": 0,
+      "oomDetected": false,
+      "memorySamples": 329,
+      "memoryAvailable": {
+        "vram": true,
+        "rss": true,
+        "system": true
+      },
+      "gpuOffloadPct": 100,
+      "gpuOffloadLastPct": 100,
+      "partialCpuOffload": false,
+      "modelDigest": "1e2d21a4f03ab9e4a9c1976a4b7e88f21de61d65f2c5485d8fde8942be73f1e7",
+      "modelDigestExpected": "1e2d21a4f03ab9e4a9c1976a4b7e88f21de61d65f2c5485d8fde8942be73f1e7",
+      "modelDigestMatches": true,
+      "modelSizeBytes": 1945781358,
+      "templateSha256": "b507b9c2f6ca642bffcd06665ea7c91f235fd32daeefdf875a0f938db05fb315",
+      "parametersSha256": "6290a4f3b88445e37918439f7730e11dfb1e5f5012138755a4c705a4aebe3185",
+      "parametersNormalizedSha256": "c7f3a462076d3f09e9378c7a143c5a83f7a7b9807e838014ee34a71f29e1c254",
+      "nativeContextLength": 262144,
+      "warmup": {
+        "ok": true,
+        "promptChars": 257,
+        "promptTokens": 425,
+        "completionTokens": 63,
+        "ttftMs": 2631,
+        "loadDurationMs": 2470,
+        "totalDurationMs": 2993,
+        "evalDurationMs": 364,
+        "doneReason": "stop",
+        "thinkingChars": 0
+      },
+      "partial": false,
+      "gates": {
+        "G1": {
+          "status": "pass",
+          "detail": "10/10 attempted; tag и digest разрешены",
+          "digest": "1e2d21a4f03ab9e4a9c1976a4b7e88f21de61d65f2c5485d8fde8942be73f1e7",
+          "digestMatches": true
+        },
+        "G2": {
+          "status": "pass",
+          "detail": "context_truncated=0"
+        },
+        "G3": {
+          "status": "pass",
+          "detail": "terminal errors=0"
+        },
+        "G4": {
+          "status": "pass",
+          "detail": "VRAM 2512 MiB, RAM 17.28%, GPU offload 100%"
+        },
+        "G5": {
+          "status": "fail",
+          "detail": "format_ok=5/10 < 8"
+        },
+        "G6": {
+          "status": "pass",
+          "detail": "в отчётах нет текста вопросов/ответов/цитат"
+        },
+        "G7": {
+          "status": "global",
+          "detail": "drift check C1/C1b вычисляется на уровне матрицы"
+        }
+      },
+      "qualityGatesPass": false,
+      "gatesAllPass": false,
+      "decision": "excluded"
+    },
+    {
+      "configId": "C4",
+      "series": "main",
+      "axis": "context",
+      "label": "qwen3.5:4b Q4_K_M · ctx 6144 · strict-v1",
+      "modelTag": "qwen3.5:4b-q4_K_M",
+      "modelAlias": "qwen3.5:4b",
+      "quantization": "Q4_K_M",
+      "parametersB": 4,
+      "numCtx": 6144,
+      "numPredict": 2048,
+      "promptId": "strict-v1",
+      "promptSha256": "97e3754b469de2d946af2a121135c58b8d86c11a71cdf63454b10385e0d82a95",
+      "itemCount": 10,
+      "expectedItems": 10,
+      "statusCounts": {
+        "answered": 7,
+        "abstain": 1,
+        "error": 2
+      },
+      "formatOk": 8,
+      "correctAuto": 4,
+      "abstain": 1,
+      "wrongAbstain": 1,
+      "forcedAbstain": 0,
+      "generatorFormatFailures": 1,
+      "retries": 12,
+      "itemsWithRetries": 7,
+      "retryExhausted": 3,
+      "errors": 0,
+      "errorCodes": {
+        "retry_exhausted": 2
+      },
+      "retryCodeHistogram": {
+        "schema_invalid": 11,
+        "answered_without_sources": 4
+      },
+      "contextTruncated": 0,
+      "budgetExceeded": 0,
+      "correctManual": 7,
+      "correctManualInterval": {
+        "n": 10,
+        "successes": 7,
+        "p": 0.7,
+        "low": 0.397,
+        "high": 0.892,
+        "z": 1.96
+      },
+      "manualReviewed": 10,
+      "manualComplete": true,
+      "verdictCounts": {
+        "correct": 7,
+        "partial": 0,
+        "incorrect": 2,
+        "wrong_abstain": 1,
+        "unreviewed": 0
+      },
+      "ttftMs": {
+        "n": 8,
+        "p50": 364.5,
+        "p95": 933.5,
+        "mean": 556.88,
+        "min": 353,
+        "max": 944
+      },
+      "genTpsMean": 94.58,
+      "genTpsP50": 94.48,
+      "genTpsN": 8,
+      "genTpsWallMean": 93.45,
+      "genTpsDivergenceMaxPct": 3.5,
+      "promptEvalTpsMean": 5325.7,
+      "latencyMeanMs": 10170.4,
+      "latencyP50Ms": 9002.5,
+      "latencyP95Ms": 21099.8,
+      "llmLatencyMeanMs": 10108.1,
+      "promptTokensMax": 3422,
+      "promptTokensMean": 2428.3,
+      "completionTokensMean": 405.6,
+      "reasoningCharsTotal": 0,
+      "evaluationVersion": "day29-evaluation-rules-v1",
+      "ttftP50Ms": 364.5,
+      "ttftP95Ms": 933.5,
+      "formatOkCount": 8,
+      "gpuName": "NVIDIA RTX A4000",
+      "gpuTotalMib": 16376,
+      "gpuDriver": "595.45.04",
+      "vramPeakMib": 4000,
+      "vramPeakUsedMib": 4001,
+      "vramBaselineMib": 1,
+      "vramTotalMib": 16376,
+      "rssPeakMib": 4102,
+      "rssHwmMib": 4102,
+      "systemRamPeakPct": 22.72,
+      "systemRamPeakGib": 7.12,
+      "systemRamTotalGib": 31.34,
+      "swapDeltaBytes": 0,
+      "oomDetected": false,
+      "memorySamples": 316,
+      "memoryAvailable": {
+        "vram": true,
+        "rss": true,
+        "system": true
+      },
+      "gpuOffloadPct": 100,
+      "gpuOffloadLastPct": 100,
+      "partialCpuOffload": false,
+      "modelDigest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+      "modelDigestExpected": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+      "modelDigestMatches": true,
+      "modelSizeBytes": 3324173934,
+      "templateSha256": "b507b9c2f6ca642bffcd06665ea7c91f235fd32daeefdf875a0f938db05fb315",
+      "parametersSha256": "c7f3a462076d3f09e9378c7a143c5a83f7a7b9807e838014ee34a71f29e1c254",
+      "parametersNormalizedSha256": "c7f3a462076d3f09e9378c7a143c5a83f7a7b9807e838014ee34a71f29e1c254",
+      "nativeContextLength": 262144,
+      "warmup": {
+        "ok": true,
+        "promptChars": 257,
+        "promptTokens": 425,
+        "completionTokens": 61,
+        "ttftMs": 3119,
+        "loadDurationMs": 2861,
+        "totalDurationMs": 3738,
+        "evalDurationMs": 621,
+        "doneReason": "stop",
+        "thinkingChars": 0
+      },
+      "partial": false,
+      "gates": {
+        "G1": {
+          "status": "pass",
+          "detail": "10/10 attempted; tag и digest разрешены",
+          "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+          "digestMatches": true
+        },
+        "G2": {
+          "status": "pass",
+          "detail": "context_truncated=0"
+        },
+        "G3": {
+          "status": "pass",
+          "detail": "terminal errors=0"
+        },
+        "G4": {
+          "status": "pass",
+          "detail": "VRAM 4000 MiB, RAM 22.72%, GPU offload 100%"
+        },
+        "G5": {
+          "status": "pass",
+          "detail": "format_ok=8/10"
+        },
+        "G6": {
+          "status": "pass",
+          "detail": "в отчётах нет текста вопросов/ответов/цитат"
+        },
+        "G7": {
+          "status": "global",
+          "detail": "drift check C1/C1b вычисляется на уровне матрицы"
+        }
+      },
+      "qualityGatesPass": true,
+      "gatesAllPass": true,
+      "decision": "primary"
+    },
+    {
+      "configId": "C5",
+      "series": "main",
+      "axis": "prompt",
+      "label": "qwen3.5:4b Q4_K_M · ctx 8192 · strict-compact-v2",
+      "modelTag": "qwen3.5:4b-q4_K_M",
+      "modelAlias": "qwen3.5:4b",
+      "quantization": "Q4_K_M",
+      "parametersB": 4,
+      "numCtx": 8192,
+      "numPredict": 2048,
+      "promptId": "strict-compact-v2",
+      "promptSha256": "500160f2274767c5e3c96603ff57272df19f1516e66ad870aafb44ee78ce32de",
+      "itemCount": 10,
+      "expectedItems": 10,
+      "statusCounts": {
+        "answered": 5,
+        "abstain": 2,
+        "error": 3
+      },
+      "formatOk": 7,
+      "correctAuto": 2,
+      "abstain": 2,
+      "wrongAbstain": 2,
+      "forcedAbstain": 0,
+      "generatorFormatFailures": 1,
+      "retries": 10,
+      "itemsWithRetries": 5,
+      "retryExhausted": 4,
+      "errors": 0,
+      "errorCodes": {
+        "retry_exhausted": 3
+      },
+      "retryCodeHistogram": {
+        "schema_invalid": 8,
+        "answered_without_sources": 4,
+        "invalid_json": 2
+      },
+      "contextTruncated": 0,
+      "budgetExceeded": 0,
+      "correctManual": 5,
+      "correctManualInterval": {
+        "n": 10,
+        "successes": 5,
+        "p": 0.5,
+        "low": 0.237,
+        "high": 0.763,
+        "z": 1.96
+      },
+      "manualReviewed": 10,
+      "manualComplete": true,
+      "verdictCounts": {
+        "correct": 5,
+        "partial": 0,
+        "incorrect": 3,
+        "wrong_abstain": 2,
+        "unreviewed": 0
+      },
+      "ttftMs": {
+        "n": 7,
+        "p50": 713,
+        "p95": 910,
+        "mean": 652.14,
+        "min": 349,
+        "max": 913
+      },
+      "genTpsMean": 95.3,
+      "genTpsP50": 94.8,
+      "genTpsN": 7,
+      "genTpsWallMean": 89.61,
+      "genTpsDivergenceMaxPct": 27.6,
+      "promptEvalTpsMean": 4297.12,
+      "latencyMeanMs": 7660.1,
+      "latencyP50Ms": 5270,
+      "latencyP95Ms": 14039.1,
+      "llmLatencyMeanMs": 7597.8,
+      "promptTokensMax": 3337,
+      "promptTokensMean": 2335.9,
+      "completionTokensMean": 261.3,
+      "reasoningCharsTotal": 0,
+      "evaluationVersion": "day29-evaluation-rules-v1",
+      "ttftP50Ms": 713,
+      "ttftP95Ms": 910,
+      "formatOkCount": 7,
+      "gpuName": "NVIDIA RTX A4000",
+      "gpuTotalMib": 16376,
+      "gpuDriver": "595.45.04",
+      "vramPeakMib": 4068,
+      "vramPeakUsedMib": 4069,
+      "vramBaselineMib": 1,
+      "vramTotalMib": 16376,
+      "rssPeakMib": 3934,
+      "rssHwmMib": 3934,
+      "systemRamPeakPct": 22.21,
+      "systemRamPeakGib": 6.96,
+      "systemRamTotalGib": 31.34,
+      "swapDeltaBytes": 0,
+      "oomDetected": false,
+      "memorySamples": 239,
+      "memoryAvailable": {
+        "vram": true,
+        "rss": true,
+        "system": true
+      },
+      "gpuOffloadPct": 100,
+      "gpuOffloadLastPct": 100,
+      "partialCpuOffload": false,
+      "modelDigest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+      "modelDigestExpected": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+      "modelDigestMatches": true,
+      "modelSizeBytes": 3324173934,
+      "templateSha256": "b507b9c2f6ca642bffcd06665ea7c91f235fd32daeefdf875a0f938db05fb315",
+      "parametersSha256": "c7f3a462076d3f09e9378c7a143c5a83f7a7b9807e838014ee34a71f29e1c254",
+      "parametersNormalizedSha256": "c7f3a462076d3f09e9378c7a143c5a83f7a7b9807e838014ee34a71f29e1c254",
+      "nativeContextLength": 262144,
+      "warmup": {
+        "ok": true,
+        "promptChars": 257,
+        "promptTokens": 340,
+        "completionTokens": 24,
+        "ttftMs": 3131,
+        "loadDurationMs": 2897,
+        "totalDurationMs": 3368,
+        "evalDurationMs": 238,
+        "doneReason": "stop",
+        "thinkingChars": 0
+      },
+      "partial": false,
+      "gates": {
+        "G1": {
+          "status": "pass",
+          "detail": "10/10 attempted; tag и digest разрешены",
+          "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+          "digestMatches": true
+        },
+        "G2": {
+          "status": "pass",
+          "detail": "context_truncated=0"
+        },
+        "G3": {
+          "status": "pass",
+          "detail": "terminal errors=0"
+        },
+        "G4": {
+          "status": "pass",
+          "detail": "VRAM 4068 MiB, RAM 22.21%, GPU offload 100%"
+        },
+        "G5": {
+          "status": "fail",
+          "detail": "format_ok=7/10 < 8"
+        },
+        "G6": {
+          "status": "pass",
+          "detail": "в отчётах нет текста вопросов/ответов/цитат"
+        },
+        "G7": {
+          "status": "global",
+          "detail": "drift check C1/C1b вычисляется на уровне матрицы"
+        }
+      },
+      "qualityGatesPass": false,
+      "gatesAllPass": false,
+      "decision": "excluded"
+    },
+    {
+      "configId": "C6",
+      "series": "supplementary",
+      "axis": "memory_tradeoff",
+      "label": "qwen3.5:2b Q8_0 · ctx 8192 · strict-v1",
+      "modelTag": "qwen3.5:2b-q8_0",
+      "modelAlias": "qwen3.5:2b-q8_0",
+      "quantization": "Q8_0",
+      "parametersB": 2,
+      "numCtx": 8192,
+      "numPredict": 2048,
+      "promptId": "strict-v1",
+      "promptSha256": "97e3754b469de2d946af2a121135c58b8d86c11a71cdf63454b10385e0d82a95",
+      "itemCount": 10,
+      "expectedItems": 10,
+      "statusCounts": {
+        "answered": 5,
+        "abstain": 3,
+        "error": 2
+      },
+      "formatOk": 8,
+      "correctAuto": 3,
+      "abstain": 3,
+      "wrongAbstain": 3,
+      "forcedAbstain": 0,
+      "generatorFormatFailures": 2,
+      "retries": 8,
+      "itemsWithRetries": 4,
+      "retryExhausted": 4,
+      "errors": 0,
+      "errorCodes": {
+        "retry_exhausted": 2
+      },
+      "retryCodeHistogram": {
+        "schema_invalid": 4,
+        "answered_without_sources": 6,
+        "finish_length": 2
+      },
+      "contextTruncated": 0,
+      "budgetExceeded": 0,
+      "correctManual": 5,
+      "correctManualInterval": {
+        "n": 10,
+        "successes": 5,
+        "p": 0.5,
+        "low": 0.237,
+        "high": 0.763,
+        "z": 1.96
+      },
+      "manualReviewed": 10,
+      "manualComplete": true,
+      "verdictCounts": {
+        "correct": 5,
+        "partial": 0,
+        "incorrect": 2,
+        "wrong_abstain": 3,
+        "unreviewed": 0
+      },
+      "ttftMs": {
+        "n": 8,
+        "p50": 321.5,
+        "p95": 399.7,
+        "mean": 300.5,
+        "min": 167,
+        "max": 413
+      },
+      "genTpsMean": 130.85,
+      "genTpsP50": 130.54,
+      "genTpsN": 8,
+      "genTpsWallMean": 127.93,
+      "genTpsDivergenceMaxPct": 9.6,
+      "promptEvalTpsMean": 10619.95,
+      "latencyMeanMs": 11013.2,
+      "latencyP50Ms": 5848,
+      "latencyP95Ms": 36820.05,
+      "llmLatencyMeanMs": 10950.9,
+      "promptTokensMax": 3422,
+      "promptTokensMean": 2417,
+      "completionTokensMean": 650.3,
+      "reasoningCharsTotal": 0,
+      "evaluationVersion": "day29-evaluation-rules-v1",
+      "ttftP50Ms": 321.5,
+      "ttftP95Ms": 399.7,
+      "formatOkCount": 8,
+      "gpuName": "NVIDIA RTX A4000",
+      "gpuTotalMib": 16376,
+      "gpuDriver": "595.45.04",
+      "vramPeakMib": 3216,
+      "vramPeakUsedMib": 3217,
+      "vramBaselineMib": 1,
+      "vramTotalMib": 16376,
+      "rssPeakMib": 2279,
+      "rssHwmMib": 2279,
+      "systemRamPeakPct": 17.02,
+      "systemRamPeakGib": 5.33,
+      "systemRamTotalGib": 31.34,
+      "swapDeltaBytes": 0,
+      "oomDetected": false,
+      "memorySamples": 341,
+      "memoryAvailable": {
+        "vram": true,
+        "rss": true,
+        "system": true
+      },
+      "gpuOffloadPct": 100,
+      "gpuOffloadLastPct": 100,
+      "partialCpuOffload": false,
+      "modelDigest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+      "modelDigestExpected": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+      "modelDigestMatches": true,
+      "modelSizeBytes": 2683396812,
+      "templateSha256": "b507b9c2f6ca642bffcd06665ea7c91f235fd32daeefdf875a0f938db05fb315",
+      "parametersSha256": "621204d96ebc02f9f6308a88131997374101c9774ef3bd672ef883237c6b6d9b",
+      "parametersNormalizedSha256": "c7f3a462076d3f09e9378c7a143c5a83f7a7b9807e838014ee34a71f29e1c254",
+      "nativeContextLength": 262144,
+      "warmup": {
+        "ok": true,
+        "promptChars": 257,
+        "promptTokens": 425,
+        "completionTokens": 64,
+        "ttftMs": 3156,
+        "loadDurationMs": 3042,
+        "totalDurationMs": 3631,
+        "evalDurationMs": 476,
+        "doneReason": "length",
+        "thinkingChars": 0
+      },
+      "partial": false,
+      "gates": {
+        "G1": {
+          "status": "pass",
+          "detail": "10/10 attempted; tag и digest разрешены",
+          "digest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+          "digestMatches": true
+        },
+        "G2": {
+          "status": "pass",
+          "detail": "context_truncated=0"
+        },
+        "G3": {
+          "status": "pass",
+          "detail": "terminal errors=0"
+        },
+        "G4": {
+          "status": "pass",
+          "detail": "VRAM 3216 MiB, RAM 17.02%, GPU offload 100%"
+        },
+        "G5": {
+          "status": "pass",
+          "detail": "format_ok=8/10"
+        },
+        "G6": {
+          "status": "pass",
+          "detail": "в отчётах нет текста вопросов/ответов/цитат"
+        },
+        "G7": {
+          "status": "global",
+          "detail": "drift check C1/C1b вычисляется на уровне матрицы"
+        }
+      },
+      "qualityGatesPass": true,
+      "gatesAllPass": true,
+      "decision": "candidate"
+    },
+    {
+      "configId": "C1b",
+      "series": "drift-check",
+      "axis": "drift",
+      "label": "drift check · baseline · qwen3.5:4b Q4_K_M · ctx 8192 · strict-v1",
+      "modelTag": "qwen3.5:4b-q4_K_M",
+      "modelAlias": "qwen3.5:4b",
+      "quantization": "Q4_K_M",
+      "parametersB": 4,
+      "numCtx": 8192,
+      "numPredict": 2048,
+      "promptId": "strict-v1",
+      "promptSha256": "97e3754b469de2d946af2a121135c58b8d86c11a71cdf63454b10385e0d82a95",
+      "itemCount": 10,
+      "expectedItems": 10,
+      "statusCounts": {
+        "answered": 7,
+        "abstain": 1,
+        "error": 2
+      },
+      "formatOk": 8,
+      "correctAuto": 4,
+      "abstain": 1,
+      "wrongAbstain": 1,
+      "forcedAbstain": 0,
+      "generatorFormatFailures": 1,
+      "retries": 12,
+      "itemsWithRetries": 7,
+      "retryExhausted": 3,
+      "errors": 0,
+      "errorCodes": {
+        "retry_exhausted": 2
+      },
+      "retryCodeHistogram": {
+        "schema_invalid": 11,
+        "answered_without_sources": 4
+      },
+      "contextTruncated": 0,
+      "budgetExceeded": 0,
+      "correctManual": 7,
+      "correctManualInterval": {
+        "n": 10,
+        "successes": 7,
+        "p": 0.7,
+        "low": 0.397,
+        "high": 0.892,
+        "z": 1.96
+      },
+      "manualReviewed": 10,
+      "manualComplete": true,
+      "verdictCounts": {
+        "correct": 7,
+        "partial": 0,
+        "incorrect": 2,
+        "wrong_abstain": 1,
+        "unreviewed": 0
+      },
+      "ttftMs": {
+        "n": 8,
+        "p50": 388,
+        "p95": 1004,
+        "mean": 594.75,
+        "min": 364,
+        "max": 1032
+      },
+      "genTpsMean": 92.77,
+      "genTpsP50": 92.84,
+      "genTpsN": 8,
+      "genTpsWallMean": 91.42,
+      "genTpsDivergenceMaxPct": 5,
+      "promptEvalTpsMean": 5024.05,
+      "latencyMeanMs": 10430.2,
+      "latencyP50Ms": 9246.5,
+      "latencyP95Ms": 21542.4,
+      "llmLatencyMeanMs": 10367.9,
+      "promptTokensMax": 3422,
+      "promptTokensMean": 2428.3,
+      "completionTokensMean": 405.6,
+      "reasoningCharsTotal": 0,
+      "evaluationVersion": "day29-evaluation-rules-v1",
+      "ttftP50Ms": 388,
+      "ttftP95Ms": 1004,
+      "formatOkCount": 8,
+      "gpuName": "NVIDIA RTX A4000",
+      "gpuTotalMib": 16376,
+      "gpuDriver": "595.45.04",
+      "vramPeakMib": 4068,
+      "vramPeakUsedMib": 4069,
+      "vramBaselineMib": 1,
+      "vramTotalMib": 16376,
+      "rssPeakMib": 4107,
+      "rssHwmMib": 4107,
+      "systemRamPeakPct": 22.83,
+      "systemRamPeakGib": 7.16,
+      "systemRamTotalGib": 31.34,
+      "swapDeltaBytes": 0,
+      "oomDetected": false,
+      "memorySamples": 325,
+      "memoryAvailable": {
+        "vram": true,
+        "rss": true,
+        "system": true
+      },
+      "gpuOffloadPct": 100,
+      "gpuOffloadLastPct": 100,
+      "partialCpuOffload": false,
+      "modelDigest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+      "modelDigestExpected": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+      "modelDigestMatches": true,
+      "modelSizeBytes": 3324173934,
+      "templateSha256": "b507b9c2f6ca642bffcd06665ea7c91f235fd32daeefdf875a0f938db05fb315",
+      "parametersSha256": "c7f3a462076d3f09e9378c7a143c5a83f7a7b9807e838014ee34a71f29e1c254",
+      "parametersNormalizedSha256": "c7f3a462076d3f09e9378c7a143c5a83f7a7b9807e838014ee34a71f29e1c254",
+      "nativeContextLength": 262144,
+      "warmup": {
+        "ok": true,
+        "promptChars": 257,
+        "promptTokens": 425,
+        "completionTokens": 61,
+        "ttftMs": 3591,
+        "loadDurationMs": 3313,
+        "totalDurationMs": 4226,
+        "evalDurationMs": 636,
+        "doneReason": "stop",
+        "thinkingChars": 0
+      },
+      "partial": false,
+      "gates": {
+        "G1": {
+          "status": "pass",
+          "detail": "10/10 attempted; tag и digest разрешены",
+          "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+          "digestMatches": true
+        },
+        "G2": {
+          "status": "pass",
+          "detail": "context_truncated=0"
+        },
+        "G3": {
+          "status": "pass",
+          "detail": "terminal errors=0"
+        },
+        "G4": {
+          "status": "pass",
+          "detail": "VRAM 4068 MiB, RAM 22.83%, GPU offload 100%"
+        },
+        "G5": {
+          "status": "pass",
+          "detail": "format_ok=8/10"
+        },
+        "G6": {
+          "status": "pass",
+          "detail": "в отчётах нет текста вопросов/ответов/цитат"
+        },
+        "G7": {
+          "status": "global",
+          "detail": "drift check C1/C1b вычисляется на уровне матрицы"
+        }
+      },
+      "qualityGatesPass": true,
+      "gatesAllPass": true,
+      "decision": "candidate"
+    }
+  ],
+  "driftCheck": {
+    "available": true,
+    "status": "pass",
+    "baseId": "C1",
+    "repeatId": "C1b",
+    "correct": {
+      "base": 7,
+      "repeat": 7,
+      "equal": true
+    },
+    "genTps": {
+      "base": 95.02,
+      "repeat": 92.77,
+      "deltaPct": -2.37,
+      "tolerancePct": 10,
+      "ok": true
+    },
+    "vramPeakMib": {
+      "base": 4068,
+      "repeat": 4068,
+      "deltaPct": 0,
+      "tolerancePct": 5,
+      "ok": true
+    },
+    "detail": "C1b воспроизводит C1: correct равен, tok/s и VRAM в допуске"
+  },
+  "gates": {
+    "G7": {
+      "status": "pass",
+      "detail": "C1b воспроизводит C1: correct равен, tok/s и VRAM в допуске"
+    },
+    "G6": {
+      "status": "pass",
+      "detail": "committed reports text-free"
+    }
+  },
+  "selection": {
+    "schemaVersion": 1,
+    "status": "decided",
+    "mainConfigs": [
+      "C1",
+      "C2",
+      "C3",
+      "C4",
+      "C5",
+      "C6"
+    ],
+    "gatePassing": [
+      "C1",
+      "C2",
+      "C4",
+      "C6"
+    ],
+    "excluded": [
+      {
+        "configId": "C3",
+        "reason": "G5: format_ok=5/10 < 8"
+      },
+      {
+        "configId": "C5",
+        "reason": "G5: format_ok=7/10 < 8"
+      }
+    ],
+    "g7Status": "pass",
+    "g6Pending": false,
+    "manualComplete": true,
+    "primary": {
+      "configId": "C4",
+      "label": "qwen3.5:4b Q4_K_M · ctx 6144 · strict-v1",
+      "correctManual": 7,
+      "correctAuto": 4,
+      "vramPeakMib": 4000,
+      "rssPeakMib": 4102,
+      "ttftP50Ms": 364.5,
+      "genTpsMean": 94.58,
+      "interval": {
+        "n": 10,
+        "successes": 7,
+        "p": 0.7,
+        "low": 0.397,
+        "high": 0.892,
+        "z": 1.96
+      },
+      "rule": "lexicographic: correct_manual → correct_auto → VRAM → RSS → TTFT p50 → gen tok/s → model bytes → id"
+    },
+    "budget": {
+      "configId": "C4",
+      "label": "qwen3.5:4b Q4_K_M · ctx 6144 · strict-v1",
+      "correctManual": 7,
+      "vramPeakMib": 4000,
+      "ttftP50Ms": 364.5,
+      "genTpsMean": 94.58,
+      "rule": "correct_manual >= max-1 (6) → min VRAM → min TTFT p50 → max tok/s"
+    },
+    "rationale": [
+      "Лучшая по правилу: C4 (qwen3.5:4b Q4_K_M · ctx 6144 · strict-v1) — correct_manual 7/10 [95% CI 0.397–0.892], correct_auto 4/10, VRAM 4000 MiB, TTFT p50 364.5 мс, 94.58 tok/s.",
+      "quantization: Q4_K_M — прирост качества -1 < +1 — точность не оправдывает VRAM",
+      "smallerModel: Q4_K_M_4b — 2b теряет >=2 correct — не замена 4b",
+      "contextWindow: 6144 — 6144 не теряет correct и даёт выигрыш по VRAM или TTFT",
+      "prompt: strict-v1 — compact-промпт теряет качество — остаётся strict-v1",
+      "memoryTradeoff: compress_larger — 4b Q4_K_M даёт >=+2 correct и занимает не более 2× VRAM — выгоднее сжимать большую модель",
+      "Исключены из выбора: C3 (G5: format_ok=5/10 < 8); C5 (G5: format_ok=7/10 < 8)."
+    ],
+    "note": "n=10; разница в 1 вопрос = 10 п.п.; Wilson CI приводится, но решение принимается по заранее зафиксированному правилу",
+    "provisional": false,
+    "axisDecisions": {
+      "quantization": {
+        "axis": "quantization",
+        "decision": "Q4_K_M",
+        "rule": "Q8_0 выбирается только если correct(C2) >= correct(C1)+1 и C2 проходит G4",
+        "qualityGainC2MinusC1": -1,
+        "correctC1": 7,
+        "correctC2": 6,
+        "vramDeltaMiB": 1750,
+        "c2GatesPass": true,
+        "reason": "прирост качества -1 < +1 — точность не оправдывает VRAM"
+      },
+      "smallerModel": {
+        "axis": "smaller_model",
+        "decision": "Q4_K_M_4b",
+        "rule": "2b выбирается только если correct(C3) >= correct(C1)-1 и VRAM(C3) <= 0.75*VRAM(C1)",
+        "correctC1": 7,
+        "correctC3": 5,
+        "lossC1MinusC3": 2,
+        "vramRatioC3toC1": 0.618,
+        "vramC1Mib": 4068,
+        "vramC3Mib": 2512,
+        "c3GatesPass": false,
+        "note": "меньшая модель теряет >=2 correct: на этой задаче она не замена 4b",
+        "reason": "2b теряет >=2 correct — не замена 4b"
+      },
+      "contextWindow": {
+        "axis": "context",
+        "decision": "6144",
+        "rule": "6144 выбирается только если G2 пройден, correct(C4)>=correct(C1) и (VRAM<=VRAM(C1) или TTFT<=0.95*TTFT(C1))",
+        "correctC1": 7,
+        "correctC4": 7,
+        "contextTruncatedC4": 0,
+        "vramC1Mib": 4068,
+        "vramC4Mib": 4000,
+        "ttftP50C1Ms": 375,
+        "ttftP50C4Ms": 364.5,
+        "fasterTtft": false,
+        "cheaperVram": true,
+        "reason": "6144 не теряет correct и даёт выигрыш по VRAM или TTFT"
+      },
+      "prompt": {
+        "axis": "prompt",
+        "decision": "strict-v1",
+        "rule": "compact выбирается только если C5 проходит гейты, correct(C5)>=correct(C1) и (TTFT<=0.95*TTFT(C1) или tok/s>=1.05*tok/s(C1))",
+        "correctC1": 7,
+        "correctC5": 5,
+        "ttftP50C1Ms": 375,
+        "ttftP50C5Ms": 713,
+        "genTpsC1": 95.02,
+        "genTpsC5": 95.3,
+        "fasterTtft": false,
+        "fasterGen": false,
+        "reason": "compact-промпт теряет качество — остаётся strict-v1"
+      },
+      "memoryTradeoff": {
+        "axis": "memory_tradeoff",
+        "decision": "compress_larger",
+        "rule": "compare C1 (4b Q4), C3 (2b Q4), C6 (2b Q8) by quality and VRAM",
+        "correctC1": 7,
+        "correctC3": 5,
+        "correctC6": 5,
+        "vramC1Mib": 4068,
+        "vramC3Mib": 2512,
+        "vramC6Mib": 3216,
+        "vramRatioC1toC3": 1.62,
+        "vramRatioC3toC1": 0.62,
+        "reason": "4b Q4_K_M даёт >=+2 correct и занимает не более 2× VRAM — выгоднее сжимать большую модель"
+      }
+    },
+    "axisManualComplete": true
+  },
+  "privacy": {
+    "ok": true,
+    "phase": "dev",
+    "checkedFiles": [
+      "README.md",
+      "ui/index.html",
+      "reports/day29-table.md",
+      "reports/day29-table.json",
+      "reports/day29-items.json",
+      "reports/day29-matrix.json",
+      "reports/day29-verdicts.json",
+      "reports/day29-items.json",
+      "reports/day29-matrix.json",
+      "reports/day29-review-notes.md",
+      "reports/day29-scope-baseline.json",
+      "reports/day29-table.json",
+      "reports/day29-table.md",
+      "reports/day29-verdicts.json",
+      "reports/raw/C1.json",
+      "reports/raw/C1b.json",
+      "reports/raw/C2.json",
+      "reports/raw/C3.json",
+      "reports/raw/C4.json",
+      "reports/raw/C5.json",
+      "reports/raw/C6.json"
+    ],
+    "privateArtifacts": [
+      "day29-answers.jsonl",
+      "day29-context.json"
+    ],
+    "privateDir": "reports/private",
+    "publicTextCount": 139,
+    "errors": [],
+    "note": "проверяются reports/README/UI; config/prompts — замороженный публичный вход, private/ — только на машине прогона; текст, уже присутствующий в публичном корпусе, утечкой не считается"
+  }
+}

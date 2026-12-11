@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Day 29 · Local LLM Lab</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="eyebrow">DAY 29 · LOCAL LLM LAB</span>
+    <h1>Квантование, размер, контекст, prompt</h1>
+  </div>
+  <div class="top-actions">
+    <span class="saved">сохранённые прогоны · без перезапуска</span>
+    <a class="secondary" href="/report" target="_blank" rel="noopener">Полный отчёт</a>
+    <button type="button" id="panel-toggle" class="secondary" aria-controls="panel" aria-expanded="false">Панель</button>
+  </div>
+</header>
+
+<div class="layout">
+  <main id="chat" aria-label="Чат по результатам Day 29">
+    <div id="messages" role="log" aria-live="polite">
+      <div class="msg system">7 прогонов C1–C6 + C1b на NVIDIA RTX A4000. Источник — <span class="mono">reports/day29-table.json</span>. Сценарии не перезапускаются.</div>
+    </div>
+    <div class="suggestions" id="suggestions">
+      <button type="button" data-prompt="Почему выбрана C4?">Почему C4?</button>
+      <button type="button" data-prompt="Что дало квантование Q4 против Q8?">Q4 vs Q8</button>
+      <button type="button" data-prompt="Что выгоднее: сжать 4B или взять 2B?">4B или 2B</button>
+      <button type="button" data-prompt="Что с контекстом 6144 против 8192?">Контекст</button>
+      <button type="button" data-prompt="Помог ли compact prompt?">Prompt</button>
+    </div>
+  </main>
+
+  <aside id="panel" aria-label="Конфигурации Day 29" data-open="false">
+    <div class="panel-head">
+      <div>
+        <h2>Конфигурации</h2>
+        <p>7 сохранённых прогонов</p>
+      </div>
+      <button type="button" id="panel-close" aria-label="Закрыть панель">×</button>
+    </div>
+    <div class="config-list" id="config-list"></div>
+    <section class="detail" id="config-detail" aria-live="polite"></section>
+    <section class="mini">
+      <div class="mini-head">
+        <h2>Сводка</h2>
+        <span>correct / VRAM / TTFT / tok/s</span>
+      </div>
+      <div id="mini-table"></div>
+    </section>
+  </aside>
+</div>
+
+<footer class="composer">
+  <form id="chat-form" autocomplete="off">
+    <textarea id="chat-input" rows="2" placeholder="Спроси про C4, Q4/Q8, 2B, контекст, prompt, VRAM, TTFT…"></textarea>
+    <div class="composer-actions">
+      <button type="submit" id="chat-send" class="primary">Спросить</button>
+      <button type="button" id="chat-clear" class="secondary">Очистить</button>
+    </div>
+  </form>
+</footer>
+
+<script type="module" src="/app.js"></script>
+</body>
+</html>

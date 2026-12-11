@@ -1,0 +1,2025 @@
+{
+  "schemaVersion": 1,
+  "id": "day29-table-model-v1",
+  "generatedAt": "2026-12-11T19:27:12.871Z",
+  "provenance": {
+    "matrixSha256": "cd9bead8093f73d0125156bca9de2cc9a9fca1e1825cf816263b535f3e1cf59a",
+    "evaluationSha256": "5ef91fe76406cbc08001f8d3536fa23c435301afabf5146f7c9d6f4ba38d1148",
+    "datasetSha256": "6ebb6f3a4001eeaf9e5a69c6215de9536efcd05387d54034145f7af4b95fa20d",
+    "chunksSha256": "68154fb49c6b56f4b4619949e1d53e52a304a17bb5f1d6d5391cc03b41b435db",
+    "corpusIndex": {
+      "index": "s1",
+      "strategy": "structured",
+      "path": "day28_local_rag_minimal/public-index/data/index-s1",
+      "chunks": 139,
+      "chunksSha256": "68154fb49c6b56f4b4619949e1d53e52a304a17bb5f1d6d5391cc03b41b435db",
+      "embedder": "bge-m3",
+      "dim": 1024,
+      "maxTokens": 512,
+      "batch": 8,
+      "normalize": "l2",
+      "readOnly": true,
+      "note": "Индекс и корпус Day28 только читаются; Day21–Day28 не изменяются."
+    },
+    "prompts": {
+      "strict-v1": "97e3754b469de2d946af2a121135c58b8d86c11a71cdf63454b10385e0d82a95",
+      "strict-compact-v2": "500160f2274767c5e3c96603ff57272df19f1516e66ad870aafb44ee78ce32de"
+    },
+    "order": [
+      "C1",
+      "C2",
+      "C3",
+      "C4",
+      "C5",
+      "C6",
+      "C1b"
+    ],
+    "missingConfigs": [],
+    "retrieval": {
+      "mode": "snapshot",
+      "createdAt": "2026-12-11T18:40:27.617Z",
+      "host": "cv8479809.novalocal (linux 6.8.0-106-generic)",
+      "index": "s1",
+      "topK": 5,
+      "datasetSha256": "6ebb6f3a4001eeaf9e5a69c6215de9536efcd05387d54034145f7af4b95fa20d",
+      "chunksSha256": "68154fb49c6b56f4b4619949e1d53e52a304a17bb5f1d6d5391cc03b41b435db",
+      "scoreSemantics": "lucene-cosine",
+      "retrieval": {
+        "mode": "java",
+        "index": "s1",
+        "modelPathConfigured": true,
+        "startedAt": "2026-12-11T18:40:26.847Z"
+      }
+    },
+    "environment": {
+      "checkedAt": "2026-12-11T19:04:44.133Z",
+      "node": "v22.24.0",
+      "platform": "linux",
+      "arch": "x64",
+      "ollama": {
+        "available": true,
+        "version": "0.40.22",
+        "baseUrl": "http://127.0.0.1:11434"
+      },
+      "gpu": {
+        "available": true,
+        "gpus": [
+          {
+            "name": "NVIDIA RTX A4000",
+            "totalMiB": 16376,
+            "driver": "595.45.04"
+          }
+        ],
+        "name": "NVIDIA RTX A4000",
+        "totalMiB": 16376,
+        "driver": "595.45.04"
+      }
+    },
+    "modelPackagingCheck": {
+      "ok": true,
+      "uniqueTemplateParamLayers": 1,
+      "note": "template layer и параметры (без учёта порядка строк) совпадают у всех тегов"
+    },
+    "modelPackaging": {
+      "templateSha256": "b507b9c2f6ca642bffcd06665ea7c91f235fd32daeefdf875a0f938db05fb315",
+      "parametersSha256": "c7f3a462076d3f09e9378c7a143c5a83f7a7b9807e838014ee34a71f29e1c254",
+      "parametersNormalizedSha256": "c7f3a462076d3f09e9378c7a143c5a83f7a7b9807e838014ee34a71f29e1c254"
+    }
+  },
+  "matrixGates": {
+    "G7": {
+      "status": "pass",
+      "detail": "C1b воспроизводит C1: correct равен, tok/s и VRAM в допуске"
+    },
+    "G6": {
+      "status": "pass",
+      "detail": "committed reports text-free"
+    }
+  },
+  "configs": [
+    {
+      "configId": "C1",
+      "series": "main",
+      "axis": "baseline",
+      "label": "baseline · qwen3.5:4b Q4_K_M · ctx 8192 · strict-v1",
+      "modelTag": "qwen3.5:4b-q4_K_M",
+      "quantization": "Q4_K_M",
+      "numCtx": 8192,
+      "promptId": "strict-v1",
+      "correctManual": 7,
+      "correctAuto": 4,
+      "interval": {
+        "n": 10,
+        "successes": 7,
+        "p": 0.7,
+        "low": 0.397,
+        "high": 0.892,
+        "z": 1.96
+      },
+      "formatOk": 8,
+      "abstain": 1,
+      "retries": 12,
+      "retryExhausted": 3,
+      "errors": 0,
+      "contextTruncated": 0,
+      "vramPeakMib": 4068,
+      "rssPeakMib": 4107,
+      "systemRamPeakGib": 7.11,
+      "gpuOffloadPct": 100,
+      "ttftP50Ms": 375,
+      "ttftP95Ms": 919.4,
+      "genTpsMean": 95.02,
+      "promptEvalTpsMean": 5288.06,
+      "latencyMeanMs": 10212.2,
+      "promptTokensMax": 3422,
+      "gates": {
+        "G1": {
+          "status": "pass",
+          "detail": "10/10 attempted; tag и digest разрешены",
+          "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+          "digestMatches": true
+        },
+        "G2": {
+          "status": "pass",
+          "detail": "context_truncated=0"
+        },
+        "G3": {
+          "status": "pass",
+          "detail": "terminal errors=0"
+        },
+        "G4": {
+          "status": "pass",
+          "detail": "VRAM 4068 MiB, RAM 22.68%, GPU offload 100%"
+        },
+        "G5": {
+          "status": "pass",
+          "detail": "format_ok=8/10"
+        },
+        "G6": {
+          "status": "pass",
+          "detail": "в отчётах нет текста вопросов/ответов/цитат"
+        },
+        "G7": {
+          "status": "global",
+          "detail": "drift check C1/C1b вычисляется на уровне матрицы"
+        }
+      },
+      "decision": "candidate"
+    },
+    {
+      "configId": "C2",
+      "series": "main",
+      "axis": "quantization",
+      "label": "qwen3.5:4b Q8_0 · ctx 8192 · strict-v1",
+      "modelTag": "qwen3.5:4b-q8_0",
+      "quantization": "Q8_0",
+      "numCtx": 8192,
+      "promptId": "strict-v1",
+      "correctManual": 6,
+      "correctAuto": 6,
+      "interval": {
+        "n": 10,
+        "successes": 6,
+        "p": 0.6,
+        "low": 0.313,
+        "high": 0.832,
+        "z": 1.96
+      },
+      "formatOk": 9,
+      "abstain": 3,
+      "retries": 8,
+      "retryExhausted": 4,
+      "errors": 0,
+      "contextTruncated": 0,
+      "vramPeakMib": 5818,
+      "rssPeakMib": 4635,
+      "systemRamPeakGib": 6.91,
+      "gpuOffloadPct": 100,
+      "ttftP50Ms": 711,
+      "ttftP95Ms": 904,
+      "genTpsMean": 68.6,
+      "promptEvalTpsMean": 4699.29,
+      "latencyMeanMs": 10663,
+      "promptTokensMax": 3422,
+      "gates": {
+        "G1": {
+          "status": "pass",
+          "detail": "10/10 attempted; tag и digest разрешены",
+          "digest": "e15635ee93129fd2086640926e900c37589c5167561104abc3914bd6644c7e07",
+          "digestMatches": true
+        },
+        "G2": {
+          "status": "pass",
+          "detail": "context_truncated=0"
+        },
+        "G3": {
+          "status": "pass",
+          "detail": "terminal errors=0"
+        },
+        "G4": {
+          "status": "pass",
+          "detail": "VRAM 5818 MiB, RAM 22.05%, GPU offload 100%"
+        },
+        "G5": {
+          "status": "pass",
+          "detail": "format_ok=9/10"
+        },
+        "G6": {
+          "status": "pass",
+          "detail": "в отчётах нет текста вопросов/ответов/цитат"
+        },
+        "G7": {
+          "status": "global",
+          "detail": "drift check C1/C1b вычисляется на уровне матрицы"
+        }
+      },
+      "decision": "candidate"
+    },
+    {
+      "configId": "C3",
+      "series": "main",
+      "axis": "model_size",
+      "label": "qwen3.5:2b Q4_K_M · ctx 8192 · strict-v1",
+      "modelTag": "qwen3.5:2b-q4_K_M",
+      "quantization": "Q4_K_M",
+      "numCtx": 8192,
+      "promptId": "strict-v1",
+      "correctManual": 5,
+      "correctAuto": 2,
+      "interval": {
+        "n": 10,
+        "successes": 5,
+        "p": 0.5,
+        "low": 0.237,
+        "high": 0.763,
+        "z": 1.96
+      },
+      "formatOk": 5,
+      "abstain": 0,
+      "retries": 12,
+      "retryExhausted": 5,
+      "errors": 0,
+      "contextTruncated": 0,
+      "vramPeakMib": 2512,
+      "rssPeakMib": 2247,
+      "systemRamPeakGib": 5.42,
+      "gpuOffloadPct": 100,
+      "ttftP50Ms": 281,
+      "ttftP95Ms": 358.8,
+      "genTpsMean": 170.45,
+      "promptEvalTpsMean": 9684.48,
+      "latencyMeanMs": 10710.4,
+      "promptTokensMax": 3462,
+      "gates": {
+        "G1": {
+          "status": "pass",
+          "detail": "10/10 attempted; tag и digest разрешены",
+          "digest": "1e2d21a4f03ab9e4a9c1976a4b7e88f21de61d65f2c5485d8fde8942be73f1e7",
+          "digestMatches": true
+        },
+        "G2": {
+          "status": "pass",
+          "detail": "context_truncated=0"
+        },
+        "G3": {
+          "status": "pass",
+          "detail": "terminal errors=0"
+        },
+        "G4": {
+          "status": "pass",
+          "detail": "VRAM 2512 MiB, RAM 17.28%, GPU offload 100%"
+        },
+        "G5": {
+          "status": "fail",
+          "detail": "format_ok=5/10 < 8"
+        },
+        "G6": {
+          "status": "pass",
+          "detail": "в отчётах нет текста вопросов/ответов/цитат"
+        },
+        "G7": {
+          "status": "global",
+          "detail": "drift check C1/C1b вычисляется на уровне матрицы"
+        }
+      },
+      "decision": "excluded"
+    },
+    {
+      "configId": "C4",
+      "series": "main",
+      "axis": "context",
+      "label": "qwen3.5:4b Q4_K_M · ctx 6144 · strict-v1",
+      "modelTag": "qwen3.5:4b-q4_K_M",
+      "quantization": "Q4_K_M",
+      "numCtx": 6144,
+      "promptId": "strict-v1",
+      "correctManual": 7,
+      "correctAuto": 4,
+      "interval": {
+        "n": 10,
+        "successes": 7,
+        "p": 0.7,
+        "low": 0.397,
+        "high": 0.892,
+        "z": 1.96
+      },
+      "formatOk": 8,
+      "abstain": 1,
+      "retries": 12,
+      "retryExhausted": 3,
+      "errors": 0,
+      "contextTruncated": 0,
+      "vramPeakMib": 4000,
+      "rssPeakMib": 4102,
+      "systemRamPeakGib": 7.12,
+      "gpuOffloadPct": 100,
+      "ttftP50Ms": 364.5,
+      "ttftP95Ms": 933.5,
+      "genTpsMean": 94.58,
+      "promptEvalTpsMean": 5325.7,
+      "latencyMeanMs": 10170.4,
+      "promptTokensMax": 3422,
+      "gates": {
+        "G1": {
+          "status": "pass",
+          "detail": "10/10 attempted; tag и digest разрешены",
+          "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+          "digestMatches": true
+        },
+        "G2": {
+          "status": "pass",
+          "detail": "context_truncated=0"
+        },
+        "G3": {
+          "status": "pass",
+          "detail": "terminal errors=0"
+        },
+        "G4": {
+          "status": "pass",
+          "detail": "VRAM 4000 MiB, RAM 22.72%, GPU offload 100%"
+        },
+        "G5": {
+          "status": "pass",
+          "detail": "format_ok=8/10"
+        },
+        "G6": {
+          "status": "pass",
+          "detail": "в отчётах нет текста вопросов/ответов/цитат"
+        },
+        "G7": {
+          "status": "global",
+          "detail": "drift check C1/C1b вычисляется на уровне матрицы"
+        }
+      },
+      "decision": "primary"
+    },
+    {
+      "configId": "C5",
+      "series": "main",
+      "axis": "prompt",
+      "label": "qwen3.5:4b Q4_K_M · ctx 8192 · strict-compact-v2",
+      "modelTag": "qwen3.5:4b-q4_K_M",
+      "quantization": "Q4_K_M",
+      "numCtx": 8192,
+      "promptId": "strict-compact-v2",
+      "correctManual": 5,
+      "correctAuto": 2,
+      "interval": {
+        "n": 10,
+        "successes": 5,
+        "p": 0.5,
+        "low": 0.237,
+        "high": 0.763,
+        "z": 1.96
+      },
+      "formatOk": 7,
+      "abstain": 2,
+      "retries": 10,
+      "retryExhausted": 4,
+      "errors": 0,
+      "contextTruncated": 0,
+      "vramPeakMib": 4068,
+      "rssPeakMib": 3934,
+      "systemRamPeakGib": 6.96,
+      "gpuOffloadPct": 100,
+      "ttftP50Ms": 713,
+      "ttftP95Ms": 910,
+      "genTpsMean": 95.3,
+      "promptEvalTpsMean": 4297.12,
+      "latencyMeanMs": 7660.1,
+      "promptTokensMax": 3337,
+      "gates": {
+        "G1": {
+          "status": "pass",
+          "detail": "10/10 attempted; tag и digest разрешены",
+          "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+          "digestMatches": true
+        },
+        "G2": {
+          "status": "pass",
+          "detail": "context_truncated=0"
+        },
+        "G3": {
+          "status": "pass",
+          "detail": "terminal errors=0"
+        },
+        "G4": {
+          "status": "pass",
+          "detail": "VRAM 4068 MiB, RAM 22.21%, GPU offload 100%"
+        },
+        "G5": {
+          "status": "fail",
+          "detail": "format_ok=7/10 < 8"
+        },
+        "G6": {
+          "status": "pass",
+          "detail": "в отчётах нет текста вопросов/ответов/цитат"
+        },
+        "G7": {
+          "status": "global",
+          "detail": "drift check C1/C1b вычисляется на уровне матрицы"
+        }
+      },
+      "decision": "excluded"
+    },
+    {
+      "configId": "C6",
+      "series": "supplementary",
+      "axis": "memory_tradeoff",
+      "label": "qwen3.5:2b Q8_0 · ctx 8192 · strict-v1",
+      "modelTag": "qwen3.5:2b-q8_0",
+      "quantization": "Q8_0",
+      "numCtx": 8192,
+      "promptId": "strict-v1",
+      "correctManual": 5,
+      "correctAuto": 3,
+      "interval": {
+        "n": 10,
+        "successes": 5,
+        "p": 0.5,
+        "low": 0.237,
+        "high": 0.763,
+        "z": 1.96
+      },
+      "formatOk": 8,
+      "abstain": 3,
+      "retries": 8,
+      "retryExhausted": 4,
+      "errors": 0,
+      "contextTruncated": 0,
+      "vramPeakMib": 3216,
+      "rssPeakMib": 2279,
+      "systemRamPeakGib": 5.33,
+      "gpuOffloadPct": 100,
+      "ttftP50Ms": 321.5,
+      "ttftP95Ms": 399.7,
+      "genTpsMean": 130.85,
+      "promptEvalTpsMean": 10619.95,
+      "latencyMeanMs": 11013.2,
+      "promptTokensMax": 3422,
+      "gates": {
+        "G1": {
+          "status": "pass",
+          "detail": "10/10 attempted; tag и digest разрешены",
+          "digest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+          "digestMatches": true
+        },
+        "G2": {
+          "status": "pass",
+          "detail": "context_truncated=0"
+        },
+        "G3": {
+          "status": "pass",
+          "detail": "terminal errors=0"
+        },
+        "G4": {
+          "status": "pass",
+          "detail": "VRAM 3216 MiB, RAM 17.02%, GPU offload 100%"
+        },
+        "G5": {
+          "status": "pass",
+          "detail": "format_ok=8/10"
+        },
+        "G6": {
+          "status": "pass",
+          "detail": "в отчётах нет текста вопросов/ответов/цитат"
+        },
+        "G7": {
+          "status": "global",
+          "detail": "drift check C1/C1b вычисляется на уровне матрицы"
+        }
+      },
+      "decision": "candidate"
+    },
+    {
+      "configId": "C1b",
+      "series": "drift-check",
+      "axis": "drift",
+      "label": "drift check · baseline · qwen3.5:4b Q4_K_M · ctx 8192 · strict-v1",
+      "modelTag": "qwen3.5:4b-q4_K_M",
+      "quantization": "Q4_K_M",
+      "numCtx": 8192,
+      "promptId": "strict-v1",
+      "correctManual": 7,
+      "correctAuto": 4,
+      "interval": {
+        "n": 10,
+        "successes": 7,
+        "p": 0.7,
+        "low": 0.397,
+        "high": 0.892,
+        "z": 1.96
+      },
+      "formatOk": 8,
+      "abstain": 1,
+      "retries": 12,
+      "retryExhausted": 3,
+      "errors": 0,
+      "contextTruncated": 0,
+      "vramPeakMib": 4068,
+      "rssPeakMib": 4107,
+      "systemRamPeakGib": 7.16,
+      "gpuOffloadPct": 100,
+      "ttftP50Ms": 388,
+      "ttftP95Ms": 1004,
+      "genTpsMean": 92.77,
+      "promptEvalTpsMean": 5024.05,
+      "latencyMeanMs": 10430.2,
+      "promptTokensMax": 3422,
+      "gates": {
+        "G1": {
+          "status": "pass",
+          "detail": "10/10 attempted; tag и digest разрешены",
+          "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+          "digestMatches": true
+        },
+        "G2": {
+          "status": "pass",
+          "detail": "context_truncated=0"
+        },
+        "G3": {
+          "status": "pass",
+          "detail": "terminal errors=0"
+        },
+        "G4": {
+          "status": "pass",
+          "detail": "VRAM 4068 MiB, RAM 22.83%, GPU offload 100%"
+        },
+        "G5": {
+          "status": "pass",
+          "detail": "format_ok=8/10"
+        },
+        "G6": {
+          "status": "pass",
+          "detail": "в отчётах нет текста вопросов/ответов/цитат"
+        },
+        "G7": {
+          "status": "global",
+          "detail": "drift check C1/C1b вычисляется на уровне матрицы"
+        }
+      },
+      "decision": "candidate"
+    }
+  ],
+  "headline": [
+    {
+      "configId": "C1",
+      "quant": "Q4_K_M",
+      "numCtx": 8192,
+      "promptId": "strict-v1",
+      "correctManual": 7,
+      "correctAuto": 4,
+      "vramPeakMib": 4068,
+      "ttftP50Ms": 375,
+      "genTpsMean": 95.02,
+      "decision": "candidate"
+    },
+    {
+      "configId": "C2",
+      "quant": "Q8_0",
+      "numCtx": 8192,
+      "promptId": "strict-v1",
+      "correctManual": 6,
+      "correctAuto": 6,
+      "vramPeakMib": 5818,
+      "ttftP50Ms": 711,
+      "genTpsMean": 68.6,
+      "decision": "candidate"
+    },
+    {
+      "configId": "C3",
+      "quant": "Q4_K_M",
+      "numCtx": 8192,
+      "promptId": "strict-v1",
+      "correctManual": 5,
+      "correctAuto": 2,
+      "vramPeakMib": 2512,
+      "ttftP50Ms": 281,
+      "genTpsMean": 170.45,
+      "decision": "excluded"
+    },
+    {
+      "configId": "C4",
+      "quant": "Q4_K_M",
+      "numCtx": 6144,
+      "promptId": "strict-v1",
+      "correctManual": 7,
+      "correctAuto": 4,
+      "vramPeakMib": 4000,
+      "ttftP50Ms": 364.5,
+      "genTpsMean": 94.58,
+      "decision": "primary"
+    },
+    {
+      "configId": "C5",
+      "quant": "Q4_K_M",
+      "numCtx": 8192,
+      "promptId": "strict-compact-v2",
+      "correctManual": 5,
+      "correctAuto": 2,
+      "vramPeakMib": 4068,
+      "ttftP50Ms": 713,
+      "genTpsMean": 95.3,
+      "decision": "excluded"
+    },
+    {
+      "configId": "C6",
+      "quant": "Q8_0",
+      "numCtx": 8192,
+      "promptId": "strict-v1",
+      "correctManual": 5,
+      "correctAuto": 3,
+      "vramPeakMib": 3216,
+      "ttftP50Ms": 321.5,
+      "genTpsMean": 130.85,
+      "decision": "candidate"
+    }
+  ],
+  "items": [
+    {
+      "configId": "C1",
+      "questionId": "q01",
+      "status": "answered",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 896,
+      "genTpsNative": 94.95,
+      "factRecall": 1,
+      "autoCorrect": true,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C1",
+      "questionId": "q02",
+      "status": "answered",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 932,
+      "genTpsNative": 95.04,
+      "factRecall": 1,
+      "autoCorrect": true,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C1",
+      "questionId": "q03",
+      "status": "answered",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 797,
+      "genTpsNative": 95.59,
+      "factRecall": 0.75,
+      "autoCorrect": false,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C1",
+      "questionId": "q04",
+      "status": "answered",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "schema_invalid",
+        "schema_invalid"
+      ],
+      "errorCode": null,
+      "ttftMs": 339,
+      "genTpsNative": 96.41,
+      "factRecall": 0.67,
+      "autoCorrect": false,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C1",
+      "questionId": "q05",
+      "status": "answered",
+      "attempts": 2,
+      "retryCount": 1,
+      "retryCodes": [
+        "answered_without_sources"
+      ],
+      "errorCode": null,
+      "ttftMs": 361,
+      "genTpsNative": 95.48,
+      "factRecall": 1,
+      "autoCorrect": true,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C1",
+      "questionId": "q06",
+      "status": "error",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "schema_invalid",
+        "answered_without_sources",
+        "schema_invalid"
+      ],
+      "errorCode": "retry_exhausted",
+      "ttftMs": 360,
+      "genTpsNative": 97.42,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "incorrect",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C1",
+      "questionId": "q07",
+      "status": "answered",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "schema_invalid",
+        "schema_invalid"
+      ],
+      "errorCode": null,
+      "ttftMs": 363,
+      "genTpsNative": 95.39,
+      "factRecall": 0.67,
+      "autoCorrect": false,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C1",
+      "questionId": "q08",
+      "status": "answered",
+      "attempts": 2,
+      "retryCount": 1,
+      "retryCodes": [
+        "schema_invalid"
+      ],
+      "errorCode": null,
+      "ttftMs": 387,
+      "genTpsNative": 92.6,
+      "factRecall": 1,
+      "autoCorrect": true,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C1",
+      "questionId": "q09",
+      "status": "error",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "schema_invalid",
+        "schema_invalid",
+        "schema_invalid"
+      ],
+      "errorCode": "retry_exhausted",
+      "ttftMs": 372,
+      "genTpsNative": 93.35,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "incorrect",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C1",
+      "questionId": "q10",
+      "status": "abstain",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "schema_invalid",
+        "answered_without_sources",
+        "answered_without_sources"
+      ],
+      "errorCode": null,
+      "ttftMs": 362,
+      "genTpsNative": 94.66,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "wrong_abstain",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C1b",
+      "questionId": "q01",
+      "status": "answered",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 952,
+      "genTpsNative": 91.75,
+      "factRecall": 1,
+      "autoCorrect": true,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C1b",
+      "questionId": "q02",
+      "status": "answered",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 1032,
+      "genTpsNative": 91.91,
+      "factRecall": 1,
+      "autoCorrect": true,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C1b",
+      "questionId": "q03",
+      "status": "answered",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 873,
+      "genTpsNative": 93.38,
+      "factRecall": 0.75,
+      "autoCorrect": false,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C1b",
+      "questionId": "q04",
+      "status": "answered",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "schema_invalid",
+        "schema_invalid"
+      ],
+      "errorCode": null,
+      "ttftMs": 364,
+      "genTpsNative": 93.66,
+      "factRecall": 0.67,
+      "autoCorrect": false,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C1b",
+      "questionId": "q05",
+      "status": "answered",
+      "attempts": 2,
+      "retryCount": 1,
+      "retryCodes": [
+        "answered_without_sources"
+      ],
+      "errorCode": null,
+      "ttftMs": 392,
+      "genTpsNative": 92.72,
+      "factRecall": 1,
+      "autoCorrect": true,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C1b",
+      "questionId": "q06",
+      "status": "error",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "schema_invalid",
+        "answered_without_sources",
+        "schema_invalid"
+      ],
+      "errorCode": "retry_exhausted",
+      "ttftMs": 374,
+      "genTpsNative": 94.41,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "incorrect",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C1b",
+      "questionId": "q07",
+      "status": "answered",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "schema_invalid",
+        "schema_invalid"
+      ],
+      "errorCode": null,
+      "ttftMs": 380,
+      "genTpsNative": 93.08,
+      "factRecall": 0.67,
+      "autoCorrect": false,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C1b",
+      "questionId": "q08",
+      "status": "answered",
+      "attempts": 2,
+      "retryCount": 1,
+      "retryCodes": [
+        "schema_invalid"
+      ],
+      "errorCode": null,
+      "ttftMs": 384,
+      "genTpsNative": 92.84,
+      "factRecall": 1,
+      "autoCorrect": true,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C1b",
+      "questionId": "q09",
+      "status": "error",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "schema_invalid",
+        "schema_invalid",
+        "schema_invalid"
+      ],
+      "errorCode": "retry_exhausted",
+      "ttftMs": 370,
+      "genTpsNative": 93.18,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "incorrect",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C1b",
+      "questionId": "q10",
+      "status": "abstain",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "schema_invalid",
+        "answered_without_sources",
+        "answered_without_sources"
+      ],
+      "errorCode": null,
+      "ttftMs": 381,
+      "genTpsNative": 92.83,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "wrong_abstain",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C2",
+      "questionId": "q01",
+      "status": "answered",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 883,
+      "genTpsNative": 68.28,
+      "factRecall": 1,
+      "autoCorrect": true,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C2",
+      "questionId": "q02",
+      "status": "answered",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 918,
+      "genTpsNative": 68.26,
+      "factRecall": 1,
+      "autoCorrect": true,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C2",
+      "questionId": "q03",
+      "status": "answered",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 788,
+      "genTpsNative": 68.55,
+      "factRecall": 1,
+      "autoCorrect": true,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C2",
+      "questionId": "q04",
+      "status": "error",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "schema_invalid",
+        "schema_invalid",
+        "schema_invalid"
+      ],
+      "errorCode": "retry_exhausted",
+      "ttftMs": 349,
+      "genTpsNative": 69.1,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "incorrect",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C2",
+      "questionId": "q05",
+      "status": "abstain",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "answered_without_sources",
+        "answered_without_sources",
+        "answered_without_sources"
+      ],
+      "errorCode": null,
+      "ttftMs": 366,
+      "genTpsNative": 68.76,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "wrong_abstain",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C2",
+      "questionId": "q06",
+      "status": "answered",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 723,
+      "genTpsNative": 68.33,
+      "factRecall": 1,
+      "autoCorrect": true,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C2",
+      "questionId": "q07",
+      "status": "abstain",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "invalid_json",
+        "answered_without_sources",
+        "answered_without_sources"
+      ],
+      "errorCode": null,
+      "ttftMs": 353,
+      "genTpsNative": 68.74,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "wrong_abstain",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C2",
+      "questionId": "q08",
+      "status": "answered",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 711,
+      "genTpsNative": 68.74,
+      "factRecall": 1,
+      "autoCorrect": true,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C2",
+      "questionId": "q09",
+      "status": "answered",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 623,
+      "genTpsNative": 69.06,
+      "factRecall": 0.8,
+      "autoCorrect": true,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C2",
+      "questionId": "q10",
+      "status": "abstain",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "invalid_json",
+        "answered_without_sources",
+        "answered_without_sources"
+      ],
+      "errorCode": null,
+      "ttftMs": 366,
+      "genTpsNative": 68.72,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "wrong_abstain",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C3",
+      "questionId": "q01",
+      "status": "error",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "schema_invalid",
+        "schema_invalid",
+        "schema_invalid"
+      ],
+      "errorCode": "retry_exhausted",
+      "ttftMs": 179,
+      "genTpsNative": 169.22,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "incorrect",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C3",
+      "questionId": "q02",
+      "status": "error",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "answered_without_sources",
+        "schema_invalid",
+        "schema_invalid"
+      ],
+      "errorCode": "retry_exhausted",
+      "ttftMs": 189,
+      "genTpsNative": 169.17,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "incorrect",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C3",
+      "questionId": "q03",
+      "status": "answered",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 370,
+      "genTpsNative": 169.58,
+      "factRecall": 1,
+      "autoCorrect": true,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C3",
+      "questionId": "q04",
+      "status": "answered",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 281,
+      "genTpsNative": 172.02,
+      "factRecall": 0.67,
+      "autoCorrect": false,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C3",
+      "questionId": "q05",
+      "status": "answered",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 314,
+      "genTpsNative": 170.39,
+      "factRecall": 0.75,
+      "autoCorrect": false,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C3",
+      "questionId": "q06",
+      "status": "error",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "finish_length",
+        "finish_length",
+        "finish_length"
+      ],
+      "errorCode": "retry_exhausted",
+      "ttftMs": 181,
+      "genTpsNative": 168.7,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "incorrect",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C3",
+      "questionId": "q07",
+      "status": "answered",
+      "attempts": 2,
+      "retryCount": 1,
+      "retryCodes": [
+        "answered_without_sources"
+      ],
+      "errorCode": null,
+      "ttftMs": 182,
+      "genTpsNative": 169.62,
+      "factRecall": 0.33,
+      "autoCorrect": false,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C3",
+      "questionId": "q08",
+      "status": "error",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "schema_invalid",
+        "schema_invalid",
+        "schema_invalid"
+      ],
+      "errorCode": "retry_exhausted",
+      "ttftMs": 172,
+      "genTpsNative": 170.76,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "incorrect",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C3",
+      "questionId": "q09",
+      "status": "answered",
+      "attempts": 2,
+      "retryCount": 1,
+      "retryCodes": [
+        "finish_length"
+      ],
+      "errorCode": null,
+      "ttftMs": 215,
+      "genTpsNative": 170.63,
+      "factRecall": 1,
+      "autoCorrect": true,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C3",
+      "questionId": "q10",
+      "status": "error",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "schema_invalid",
+        "schema_invalid",
+        "schema_invalid"
+      ],
+      "errorCode": "retry_exhausted",
+      "ttftMs": 187,
+      "genTpsNative": 169.98,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "incorrect",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C4",
+      "questionId": "q01",
+      "status": "answered",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 914,
+      "genTpsNative": 93.71,
+      "factRecall": 1,
+      "autoCorrect": true,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C4",
+      "questionId": "q02",
+      "status": "answered",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 944,
+      "genTpsNative": 94.21,
+      "factRecall": 1,
+      "autoCorrect": true,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C4",
+      "questionId": "q03",
+      "status": "answered",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 802,
+      "genTpsNative": 94.64,
+      "factRecall": 0.75,
+      "autoCorrect": false,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C4",
+      "questionId": "q04",
+      "status": "answered",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "schema_invalid",
+        "schema_invalid"
+      ],
+      "errorCode": null,
+      "ttftMs": 353,
+      "genTpsNative": 95.49,
+      "factRecall": 0.67,
+      "autoCorrect": false,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C4",
+      "questionId": "q05",
+      "status": "answered",
+      "attempts": 2,
+      "retryCount": 1,
+      "retryCodes": [
+        "answered_without_sources"
+      ],
+      "errorCode": null,
+      "ttftMs": 360,
+      "genTpsNative": 94.6,
+      "factRecall": 1,
+      "autoCorrect": true,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C4",
+      "questionId": "q06",
+      "status": "error",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "schema_invalid",
+        "answered_without_sources",
+        "schema_invalid"
+      ],
+      "errorCode": "retry_exhausted",
+      "ttftMs": 352,
+      "genTpsNative": 96.27,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "incorrect",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C4",
+      "questionId": "q07",
+      "status": "answered",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "schema_invalid",
+        "schema_invalid"
+      ],
+      "errorCode": null,
+      "ttftMs": 353,
+      "genTpsNative": 95.29,
+      "factRecall": 0.67,
+      "autoCorrect": false,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C4",
+      "questionId": "q08",
+      "status": "answered",
+      "attempts": 2,
+      "retryCount": 1,
+      "retryCodes": [
+        "schema_invalid"
+      ],
+      "errorCode": null,
+      "ttftMs": 368,
+      "genTpsNative": 94.36,
+      "factRecall": 1,
+      "autoCorrect": true,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C4",
+      "questionId": "q09",
+      "status": "error",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "schema_invalid",
+        "schema_invalid",
+        "schema_invalid"
+      ],
+      "errorCode": "retry_exhausted",
+      "ttftMs": 364,
+      "genTpsNative": 94.82,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "incorrect",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C4",
+      "questionId": "q10",
+      "status": "abstain",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "schema_invalid",
+        "answered_without_sources",
+        "answered_without_sources"
+      ],
+      "errorCode": null,
+      "ttftMs": 361,
+      "genTpsNative": 94.31,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "wrong_abstain",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C5",
+      "questionId": "q01",
+      "status": "answered",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 903,
+      "genTpsNative": 93.9,
+      "factRecall": 1,
+      "autoCorrect": true,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C5",
+      "questionId": "q02",
+      "status": "answered",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 913,
+      "genTpsNative": 94.49,
+      "factRecall": 0.67,
+      "autoCorrect": false,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C5",
+      "questionId": "q03",
+      "status": "error",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "schema_invalid",
+        "schema_invalid",
+        "schema_invalid"
+      ],
+      "errorCode": "retry_exhausted",
+      "ttftMs": 382,
+      "genTpsNative": 94.27,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "incorrect",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C5",
+      "questionId": "q04",
+      "status": "answered",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "schema_invalid",
+        "schema_invalid"
+      ],
+      "errorCode": null,
+      "ttftMs": 349,
+      "genTpsNative": 95.97,
+      "factRecall": 0.67,
+      "autoCorrect": false,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C5",
+      "questionId": "q05",
+      "status": "error",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "answered_without_sources",
+        "invalid_json",
+        "invalid_json"
+      ],
+      "errorCode": "retry_exhausted",
+      "ttftMs": 361,
+      "genTpsNative": 95.31,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "incorrect",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C5",
+      "questionId": "q06",
+      "status": "abstain",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 713,
+      "genTpsNative": 98.36,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "wrong_abstain",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C5",
+      "questionId": "q07",
+      "status": "answered",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 609,
+      "genTpsNative": 94.95,
+      "factRecall": 0.67,
+      "autoCorrect": false,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C5",
+      "questionId": "q08",
+      "status": "answered",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 713,
+      "genTpsNative": 94.8,
+      "factRecall": 1,
+      "autoCorrect": true,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C5",
+      "questionId": "q09",
+      "status": "error",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "schema_invalid",
+        "schema_invalid",
+        "schema_invalid"
+      ],
+      "errorCode": "retry_exhausted",
+      "ttftMs": 350,
+      "genTpsNative": 94.98,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "incorrect",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C5",
+      "questionId": "q10",
+      "status": "abstain",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "answered_without_sources",
+        "answered_without_sources",
+        "answered_without_sources"
+      ],
+      "errorCode": null,
+      "ttftMs": 365,
+      "genTpsNative": 94.66,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "wrong_abstain",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C6",
+      "questionId": "q01",
+      "status": "answered",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 413,
+      "genTpsNative": 130.22,
+      "factRecall": 0.67,
+      "autoCorrect": false,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C6",
+      "questionId": "q02",
+      "status": "abstain",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "schema_invalid",
+        "answered_without_sources",
+        "answered_without_sources"
+      ],
+      "errorCode": null,
+      "ttftMs": 182,
+      "genTpsNative": 130.42,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "wrong_abstain",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C6",
+      "questionId": "q03",
+      "status": "answered",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 375,
+      "genTpsNative": 129.89,
+      "factRecall": 1,
+      "autoCorrect": true,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C6",
+      "questionId": "q04",
+      "status": "answered",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 274,
+      "genTpsNative": 131.9,
+      "factRecall": 0.67,
+      "autoCorrect": false,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C6",
+      "questionId": "q05",
+      "status": "answered",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 298,
+      "genTpsNative": 131.57,
+      "factRecall": 1,
+      "autoCorrect": true,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C6",
+      "questionId": "q06",
+      "status": "abstain",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 350,
+      "genTpsNative": 130.26,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "wrong_abstain",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C6",
+      "questionId": "q07",
+      "status": "abstain",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "answered_without_sources",
+        "answered_without_sources",
+        "answered_without_sources"
+      ],
+      "errorCode": null,
+      "ttftMs": 167,
+      "genTpsNative": 131.91,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "wrong_abstain",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C6",
+      "questionId": "q08",
+      "status": "answered",
+      "attempts": 1,
+      "retryCount": 0,
+      "retryCodes": [],
+      "errorCode": null,
+      "ttftMs": 345,
+      "genTpsNative": 130.67,
+      "factRecall": 1,
+      "autoCorrect": true,
+      "manualVerdict": "correct",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C6",
+      "questionId": "q09",
+      "status": "error",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "finish_length",
+        "schema_invalid",
+        "finish_length"
+      ],
+      "errorCode": "retry_exhausted",
+      "ttftMs": 166,
+      "genTpsNative": 130.55,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "incorrect",
+      "contextTruncated": false
+    },
+    {
+      "configId": "C6",
+      "questionId": "q10",
+      "status": "error",
+      "attempts": 3,
+      "retryCount": 2,
+      "retryCodes": [
+        "answered_without_sources",
+        "schema_invalid",
+        "schema_invalid"
+      ],
+      "errorCode": "retry_exhausted",
+      "ttftMs": 179,
+      "genTpsNative": 130.16,
+      "factRecall": 0,
+      "autoCorrect": false,
+      "manualVerdict": "incorrect",
+      "contextTruncated": false
+    }
+  ],
+  "driftCheck": {
+    "available": true,
+    "status": "pass",
+    "baseId": "C1",
+    "repeatId": "C1b",
+    "correct": {
+      "base": 7,
+      "repeat": 7,
+      "equal": true
+    },
+    "genTps": {
+      "base": 95.02,
+      "repeat": 92.77,
+      "deltaPct": -2.37,
+      "tolerancePct": 10,
+      "ok": true
+    },
+    "vramPeakMib": {
+      "base": 4068,
+      "repeat": 4068,
+      "deltaPct": 0,
+      "tolerancePct": 5,
+      "ok": true
+    },
+    "detail": "C1b воспроизводит C1: correct равен, tok/s и VRAM в допуске"
+  },
+  "selection": {
+    "schemaVersion": 1,
+    "status": "decided",
+    "mainConfigs": [
+      "C1",
+      "C2",
+      "C3",
+      "C4",
+      "C5",
+      "C6"
+    ],
+    "gatePassing": [
+      "C1",
+      "C2",
+      "C4",
+      "C6"
+    ],
+    "excluded": [
+      {
+        "configId": "C3",
+        "reason": "G5: format_ok=5/10 < 8"
+      },
+      {
+        "configId": "C5",
+        "reason": "G5: format_ok=7/10 < 8"
+      }
+    ],
+    "g7Status": "pass",
+    "g6Pending": false,
+    "manualComplete": true,
+    "primary": {
+      "configId": "C4",
+      "label": "qwen3.5:4b Q4_K_M · ctx 6144 · strict-v1",
+      "correctManual": 7,
+      "correctAuto": 4,
+      "vramPeakMib": 4000,
+      "rssPeakMib": 4102,
+      "ttftP50Ms": 364.5,
+      "genTpsMean": 94.58,
+      "interval": {
+        "n": 10,
+        "successes": 7,
+        "p": 0.7,
+        "low": 0.397,
+        "high": 0.892,
+        "z": 1.96
+      },
+      "rule": "lexicographic: correct_manual → correct_auto → VRAM → RSS → TTFT p50 → gen tok/s → model bytes → id"
+    },
+    "budget": {
+      "configId": "C4",
+      "label": "qwen3.5:4b Q4_K_M · ctx 6144 · strict-v1",
+      "correctManual": 7,
+      "vramPeakMib": 4000,
+      "ttftP50Ms": 364.5,
+      "genTpsMean": 94.58,
+      "rule": "correct_manual >= max-1 (6) → min VRAM → min TTFT p50 → max tok/s"
+    },
+    "rationale": [
+      "Лучшая по правилу: C4 (qwen3.5:4b Q4_K_M · ctx 6144 · strict-v1) — correct_manual 7/10 [95% CI 0.397–0.892], correct_auto 4/10, VRAM 4000 MiB, TTFT p50 364.5 мс, 94.58 tok/s.",
+      "quantization: Q4_K_M — прирост качества -1 < +1 — точность не оправдывает VRAM",
+      "smallerModel: Q4_K_M_4b — 2b теряет >=2 correct — не замена 4b",
+      "contextWindow: 6144 — 6144 не теряет correct и даёт выигрыш по VRAM или TTFT",
+      "prompt: strict-v1 — compact-промпт теряет качество — остаётся strict-v1",
+      "memoryTradeoff: compress_larger — 4b Q4_K_M даёт >=+2 correct и занимает не более 2× VRAM — выгоднее сжимать большую модель",
+      "Исключены из выбора: C3 (G5: format_ok=5/10 < 8); C5 (G5: format_ok=7/10 < 8)."
+    ],
+    "note": "n=10; разница в 1 вопрос = 10 п.п.; Wilson CI приводится, но решение принимается по заранее зафиксированному правилу",
+    "provisional": false,
+    "axisDecisions": {
+      "quantization": {
+        "axis": "quantization",
+        "decision": "Q4_K_M",
+        "rule": "Q8_0 выбирается только если correct(C2) >= correct(C1)+1 и C2 проходит G4",
+        "qualityGainC2MinusC1": -1,
+        "correctC1": 7,
+        "correctC2": 6,
+        "vramDeltaMiB": 1750,
+        "c2GatesPass": true,
+        "reason": "прирост качества -1 < +1 — точность не оправдывает VRAM"
+      },
+      "smallerModel": {
+        "axis": "smaller_model",
+        "decision": "Q4_K_M_4b",
+        "rule": "2b выбирается только если correct(C3) >= correct(C1)-1 и VRAM(C3) <= 0.75*VRAM(C1)",
+        "correctC1": 7,
+        "correctC3": 5,
+        "lossC1MinusC3": 2,
+        "vramRatioC3toC1": 0.618,
+        "vramC1Mib": 4068,
+        "vramC3Mib": 2512,
+        "c3GatesPass": false,
+        "note": "меньшая модель теряет >=2 correct: на этой задаче она не замена 4b",
+        "reason": "2b теряет >=2 correct — не замена 4b"
+      },
+      "contextWindow": {
+        "axis": "context",
+        "decision": "6144",
+        "rule": "6144 выбирается только если G2 пройден, correct(C4)>=correct(C1) и (VRAM<=VRAM(C1) или TTFT<=0.95*TTFT(C1))",
+        "correctC1": 7,
+        "correctC4": 7,
+        "contextTruncatedC4": 0,
+        "vramC1Mib": 4068,
+        "vramC4Mib": 4000,
+        "ttftP50C1Ms": 375,
+        "ttftP50C4Ms": 364.5,
+        "fasterTtft": false,
+        "cheaperVram": true,
+        "reason": "6144 не теряет correct и даёт выигрыш по VRAM или TTFT"
+      },
+      "prompt": {
+        "axis": "prompt",
+        "decision": "strict-v1",
+        "rule": "compact выбирается только если C5 проходит гейты, correct(C5)>=correct(C1) и (TTFT<=0.95*TTFT(C1) или tok/s>=1.05*tok/s(C1))",
+        "correctC1": 7,
+        "correctC5": 5,
+        "ttftP50C1Ms": 375,
+        "ttftP50C5Ms": 713,
+        "genTpsC1": 95.02,
+        "genTpsC5": 95.3,
+        "fasterTtft": false,
+        "fasterGen": false,
+        "reason": "compact-промпт теряет качество — остаётся strict-v1"
+      },
+      "memoryTradeoff": {
+        "axis": "memory_tradeoff",
+        "decision": "compress_larger",
+        "rule": "compare C1 (4b Q4), C3 (2b Q4), C6 (2b Q8) by quality and VRAM",
+        "correctC1": 7,
+        "correctC3": 5,
+        "correctC6": 5,
+        "vramC1Mib": 4068,
+        "vramC3Mib": 2512,
+        "vramC6Mib": 3216,
+        "vramRatioC1toC3": 1.62,
+        "vramRatioC3toC1": 0.62,
+        "reason": "4b Q4_K_M даёт >=+2 correct и занимает не более 2× VRAM — выгоднее сжимать большую модель"
+      }
+    },
+    "axisManualComplete": true
+  },
+  "limitations": [
+    "n=10; 1 item = 10 percentage points; Wilson CI is reported, not used as a significance test",
+    "headline is manual; auto metric is a deterministic lexical proxy",
+    "retrieval is replayed identically for all configs",
+    "real measurements are GPU-VPS only",
+    "C1b is a drift check and is excluded from selection"
+  ]
+}

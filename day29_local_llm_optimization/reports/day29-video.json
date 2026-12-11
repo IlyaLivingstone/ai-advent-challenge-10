@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "id": "day29-video-v1",
+  "generatedAt": "2026-12-11T19:36:50.469Z",
+  "file": "Demo29.mov",
+  "bytes": 7074448,
+  "sha256": "6d7f67c67afa24c935c68e06eff326a25bb21a97cba1584d6296e8a38ca85251",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "videoCodec": "h264",
+  "audioCodec": "aac",
+  "narrationVoice": "Milena",
+  "durationSeconds": 225,
+  "framing": "narrated slideshow из реальных артефактов; не live screen recording",
+  "sourceArtifacts": [
+    "reports/day29-table.json",
+    "reports/raw/C4.json",
+    "reports/day29-items.json"
+  ],
+  "slides": [
+    {
+      "slide": 1,
+      "id": "title",
+      "title": "Day 29 — оптимизация локальной LLM",
+      "durationSeconds": 21.84,
+      "source": "reports/day29-table.json, reports/raw/C4.json"
+    },
+    {
+      "slide": 2,
+      "id": "provenance",
+      "title": "Где и на чём измерено",
+      "durationSeconds": 26.61,
+      "source": "reports/day29-matrix.json provenance, reports/raw/C4.json"
+    },
+    {
+      "slide": 3,
+      "id": "rag-q01",
+      "title": "RAG q01 на VPS: путь одного ответа",
+      "durationSeconds": 34.71,
+      "source": "reports/raw/C4.json item q01, reports/day29-items.json (verdict)"
+    },
+    {
+      "slide": 4,
+      "id": "chosen",
+      "title": "Выбранная конфигурация: C4",
+      "durationSeconds": 40.8,
+      "source": "reports/day29-table.json selection.primary"
+    },
+    {
+      "slide": 5,
+      "id": "axes",
+      "title": "Почему C4: решения по осям",
+      "durationSeconds": 37.32,
+      "source": "reports/day29-table.json selection.axisDecisions"
+    },
+    {
+      "slide": 6,
+      "id": "table",
+      "title": "Итоговая таблица (фрагмент)",
+      "durationSeconds": 27.95,
+      "source": "reports/day29-table.md, reports/day29-table.json"
+    },
+    {
+      "slide": 7,
+      "id": "drift",
+      "title": "Drift check C1b",
+      "durationSeconds": 13.85,
+      "source": "reports/day29-table.json driftCheck"
+    },
+    {
+      "slide": 8,
+      "id": "repro",
+      "title": "Воспроизводимость и артефакты",
+      "durationSeconds": 21.92,
+      "source": "package.json, reports/day29-verdicts.json, README.md"
+    }
+  ]
+}

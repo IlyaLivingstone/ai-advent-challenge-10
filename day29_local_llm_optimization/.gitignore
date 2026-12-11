@@ -1,0 +1,13 @@
+# No dependencies are installed by this project; keep the tree clean anyway.
+node_modules/
+
+# Private, text-bearing run artifacts (question/answer/quote/chunk text).
+# They are created on the measurement host and must not be committed; the
+# privacy check fails the release while this directory is non-empty.
+reports/private/
+
+# Raw per-config run files can be copied from the GPU VPS; the aggregate
+# products (day29-matrix.json / day29-table.md) are the committed artifacts.
+reports/raw/
+
+.DS_Store

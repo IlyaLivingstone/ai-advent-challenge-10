@@ -1,0 +1,28 @@
+{
+  "name": "day29-local-llm-optimization",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Day 29: reproducible local-LLM matrix (quantization, model size, context window, system prompt) over the read-only Day 28 public corpus/index/dataset, with native Ollama metrics, memory samplers, automatic table and selection rules.",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "check": "node scripts/check-syntax.mjs",
+    "check:privacy": "node scripts/check-privacy.mjs --phase dev",
+    "check:privacy:final": "node scripts/check-privacy.mjs --phase final",
+    "check:results": "node scripts/check-results.mjs",
+    "check:scope": "node scripts/check-scope.mjs",
+    "build:ui": "node scripts/build-ui.mjs",
+    "validate": "node src/cli.js validate",
+    "preflight": "node src/cli.js preflight",
+    "build:video": "node scripts/build-video.mjs",
+    "check:video": "node scripts/check-video.mjs",
+    "ui": "node scripts/serve-ui.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
