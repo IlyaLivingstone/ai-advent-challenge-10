@@ -1,0 +1,7 @@
+node_modules/
+.env
+.env.*
+!.env.example
+*.log
+reports/raw/local-debug-*.json
+.DS_Store

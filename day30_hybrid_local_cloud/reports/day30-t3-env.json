@@ -1,0 +1,186 @@
+{
+  "captured_at": "2026-12-11T21:13:48Z",
+  "captured_by": "t3 operator",
+  "collector": "python3 capture script over ssh",
+  "host": {
+    "hostname": "cv8479809.novalocal",
+    "kernel": "6.8.0-106-generic",
+    "platform": "Linux-6.8.0-106-generic-x86_64-with-glibc2.39",
+    "cpu_model": "AMD EPYC-Milan Processor",
+    "cpu_cores": 8,
+    "mem_total_gib": 31.3
+  },
+  "gpu": {
+    "query": "NVIDIA RTX A4000, 16376 MiB, 595.45.04, 8.6",
+    "name": "NVIDIA RTX A4000",
+    "memory_total_mib": 16376,
+    "driver_version": "595.45.04",
+    "cuda_version": "13.2"
+  },
+  "ollama": {
+    "version": "0.40.22",
+    "endpoint": "http://127.0.0.1:11434",
+    "api_version": {
+      "version": "0.40.22"
+    },
+    "models": [
+      {
+        "tag": "qwen3.5:4b-q4_K_M",
+        "digest_prefix": "d8b0f5e9760c",
+        "size": "3.3 GB"
+      },
+      {
+        "tag": "qwen3.5:2b-q8_0",
+        "digest_prefix": "0689d44085e0",
+        "size": "2.7 GB"
+      },
+      {
+        "tag": "qwen3.5:2b-q4_K_M",
+        "digest_prefix": "1e2d21a4f03a",
+        "size": "1.9 GB"
+      },
+      {
+        "tag": "qwen3.5:4b-q8_0",
+        "digest_prefix": "e15635ee9312",
+        "size": "5.2 GB"
+      },
+      {
+        "tag": "qwen3.5:4b",
+        "digest_prefix": "d8b0f5e9760c",
+        "size": "3.3 GB"
+      }
+    ]
+  },
+  "node": {
+    "version": "v22.24.0",
+    "path": "/usr/bin/node"
+  },
+  "gateway_health_at_capture": {
+    "ok": true,
+    "contract": "day30-hybrid-local-cloud-contract-v1",
+    "version": 1,
+    "offline": false,
+    "local": {
+      "model": "qwen3.5:4b",
+      "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+      "expected_digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+      "model_present": true,
+      "reachable": true,
+      "base_url": "http://127.0.0.1:11434"
+    },
+    "cloud": {
+      "configured": true,
+      "available": true,
+      "model": "deepseek-chat",
+      "expected_returned_model": "deepseek-flash",
+      "rates": {
+        "input_usd_per_1m": 0.3,
+        "output_usd_per_1m": 1.2
+      }
+    },
+    "threshold": 0.75
+  },
+  "cloud_preflight": {
+    "what": "server-side curl POST https://api.deepseek.com/chat/completions with DEEPSEEK_API_KEY from the gateway env file; not part of any measured run",
+    "at": "2026-12-11T21:12:51Z",
+    "http_status": 200,
+    "requested_model": "deepseek-chat",
+    "returned_model": "deepseek-flash",
+    "usage": {
+      "prompt_tokens": 5,
+      "completion_tokens": 8,
+      "total_tokens": 13
+    },
+    "error": null
+  },
+  "warmup": {
+    "what": "single local-only POST /api/chat before the measured runs to load qwen3.5:4b into VRAM; not part of any 20-request run",
+    "at": "2026-12-11T21:13:0Z",
+    "mode": "local-only",
+    "route": "local",
+    "reason": "mode_local_only",
+    "latency_ms": 3500.5,
+    "ttft_ms": 3216,
+    "prompt_tokens": 243,
+    "completion_tokens": 28,
+    "structured_mode": "json_schema",
+    "token_source": "native",
+    "validator_valid": true
+  },
+  "offline_block": {
+    "method": "iptables OUTPUT: ACCEPT -o lo; ACCEPT conntrack ESTABLISHED,RELATED; REJECT everything else (all non-loopback NEW egress blocked)",
+    "started_at": "2026-12-11T21:16:51Z",
+    "restored_at": "2026-12-11T21:17:34Z",
+    "egress_probes_while_blocked": {
+      "https_api.deepseek.com": "failed (curl HTTP 000; network unreachable)",
+      "https_1.1.1.1": "failed (curl HTTP 000)",
+      "dns_api.deepseek.com": "failed (getent hosts timed out)",
+      "loopback_ollama_api_version": "{\"version\":\"0.40.22\"} (loopback unaffected)"
+    },
+    "gateway": "DAY30_OFFLINE=1 node scripts/dev.mjs on 127.0.0.1:3097; log \"cloud: disabled (offline_env), offline: yes (hard gate)\"",
+    "cloud_transport": "not constructed (providers.envOffline), /health.cloud.reason=offline_env",
+    "chat_cloud_only": "POST /api/chat mode=cloud-only -> HTTP 503, reason=cloud_unavailable, route=none, 0 attempts",
+    "run_level_cloud_only_probe": {
+      "note": "POST /api/runs scenario=cloud-only returns HTTP 202 while offline (per-request 503 cloud_unavailable, 0 cloud attempts); documented as observed API behaviour, evidence file reports/day30-t3-offline-cloud-only-probe.json",
+      "records": 20,
+      "error_codes": {
+        "cloud_unavailable": 16,
+        "none": 4
+      },
+      "cloud_attempts": 0,
+      "cloud_egress_bytes": 0,
+      "cloud_cost_usd": 0
+    },
+    "offline_run_proof": {
+      "run_id": "run-20261211211707-01",
+      "records": 20,
+      "routes": {
+        "local": 20
+      },
+      "cloud_attempts": 0,
+      "cloud_egress_bytes": 0,
+      "cloud_cost_usd": 0,
+      "context_truncated_ids": [
+        "q14",
+        "q15"
+      ],
+      "truncation": "37732 -> 17600 chars, degraded=true",
+      "errors": 0
+    },
+    "evidence_log": "reports/day30-t3-offline-block.log"
+  },
+  "dataset": {
+    "id": "day30-hybrid-20-v1",
+    "requests": 20
+  },
+  "contract": {
+    "id": "day30-hybrid-local-cloud-contract-v1",
+    "threshold": 0.75,
+    "ablation_thresholds": [
+      0.5,
+      0.6,
+      0.7,
+      0.75,
+      0.8,
+      0.9
+    ]
+  },
+  "operator_notes": [
+    "One warmup local-only chat call was made before the measured runs to load the model into VRAM; it is not part of any 20-request run.",
+    "One direct server-side curl preflight to the DeepSeek API verified the key/model before the runs; it is not part of any measured run.",
+    "DEEPSEEK_API_KEY was read from ~/.dsh/.credentials.yaml into the gateway process env only; it is not present in any file under day30_hybrid_local_cloud/.",
+    "Cloud-only q20 (\"weather in Moscow today\", requires_live_data=true) returns cloud_invalid_uncertain: the model honestly answers uncertain=true, so gate 8 rejects the answer. Contract v1.1 keeps it as a documented degraded live-data case: the measured failed attempt is counted in the 16-request baseline with an explicit failed id, and the derived ablation routes q20 to the degraded local answer like the live hybrid run. The raw snapshots were exported before v1.1, so their stored aggregates still say baseline=unavailable; npm run check:results recomputes them as available (summary: reports/day30-t3-summary.md)."
+  ],
+  "commands": [
+    "VPS /root/day30: node scripts/dev.mjs  # gateway 127.0.0.1:3097; .env (0600) holds DEEPSEEK_API_KEY and is read by process.loadEnvFile",
+    "VPS: node scripts/collect-run.mjs --scenario cloud-only; node scripts/collect-run.mjs --scenario local-only; node scripts/collect-run.mjs --scenario hybrid  # order matters: hybrid aggregation/ablation needs the cloud-only run in the same gateway process",
+    "VPS offline block: iptables -I OUTPUT 1 -o lo -j ACCEPT; iptables -I OUTPUT 2 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT; iptables -A OUTPUT -j REJECT",
+    "VPS offline: DAY30_OFFLINE=1 node scripts/dev.mjs; curl https://api.deepseek.com must fail; curl http://127.0.0.1:11434/api/version must work; node scripts/collect-run.mjs --scenario offline; probe POST /api/chat mode=cloud-only -> 503; restore iptables",
+    "Mac: scp raw files and logs into day30_hybrid_local_cloud/reports/; npm run check:results; node scripts/t3-provenance.mjs"
+  ],
+  "cleanup": {
+    "after_runs": "gateway processes stopped, /root/day30/.env deleted, iptables OUTPUT rules removed",
+    "verified": "iptables -S OUTPUT shows only \"-P OUTPUT ACCEPT\"; curl https://api.deepseek.com returns HTTP 401 without auth, i.e. egress works again",
+    "secrets": "DEEPSEEK_API_KEY was only in the gateway process env via the 0600 .env file; it is not in any report, log or raw file"
+  }
+}

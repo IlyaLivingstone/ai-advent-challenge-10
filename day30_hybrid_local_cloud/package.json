@@ -1,0 +1,30 @@
+{
+  "name": "day30-hybrid-local-cloud",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Day 30: local-first hybrid chat (Ollama qwen3.5:4b on the GPU VPS) with a deterministic code validator, at most one server-side DeepSeek cloud fallback, a normal chat UI and a right panel with four full 20-request runs, aggregates and derived threshold ablation. No RAG.",
+  "type": "module",
+  "main": "src/server.js",
+  "exports": {
+    ".": "./src/server.js"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "start": "node scripts/dev.mjs",
+    "ui": "node scripts/dev.mjs",
+    "test": "node --test test/*.test.js",
+    "check": "node scripts/check-syntax.mjs",
+    "check:contract": "node scripts/check-contract.mjs",
+    "check:privacy": "node scripts/check-privacy.mjs",
+    "check:offline": "node scripts/check-offline.mjs",
+    "check:results": "node scripts/check-results.mjs",
+    "report:build": "node scripts/build-t4-summary.mjs",
+    "check:report": "node scripts/check-report.mjs",
+    "check:ui": "node scripts/check-ui.mjs",
+    "check:final-privacy": "node scripts/check-final-privacy.mjs",
+    "collect:run": "node scripts/collect-run.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

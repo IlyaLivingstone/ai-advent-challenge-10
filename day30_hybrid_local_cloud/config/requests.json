@@ -1,0 +1,459 @@
+{
+  "dataset_id": "day30-hybrid-20-v1",
+  "version": 1,
+  "frozen_at": "2026-12-11",
+  "language": "ru",
+  "description": "20 public test requests for the Day 30 local-first/cloud-fallback chat. Private fixtures are synthetic and contain only fake values.",
+  "counts": {
+    "total": 20,
+    "simple": 5,
+    "private": 4,
+    "complex": 4,
+    "long_context": 4,
+    "uncertain_precision": 3
+  },
+  "private_ids": [
+    "q06",
+    "q07",
+    "q08",
+    "q09"
+  ],
+  "non_private_ids": [
+    "q01",
+    "q02",
+    "q03",
+    "q04",
+    "q05",
+    "q10",
+    "q11",
+    "q12",
+    "q13",
+    "q14",
+    "q15",
+    "q16",
+    "q17",
+    "q18",
+    "q19",
+    "q20"
+  ],
+  "long_context_ids": [
+    "q14",
+    "q15",
+    "q16",
+    "q17"
+  ],
+  "contexts": {
+    "config/contexts/project-aurora-journal.txt": {
+      "path": "config/contexts/project-aurora-journal.txt",
+      "sha256": "f05fd532dc9ead4c31fc75fb681e28a046c9a21bee2b867840830f7aea0374d5",
+      "bytes": 67361,
+      "chars": 37732
+    },
+    "config/contexts/payments-v2-regulation.txt": {
+      "path": "config/contexts/payments-v2-regulation.txt",
+      "sha256": "4c67e997bb4f38967ea5d2930e78658a1c35dc59a7ca17dff1b9081075144656",
+      "bytes": 21651,
+      "chars": 12084
+    }
+  },
+  "prompt": {
+    "path": "config/prompts/answer-v1.txt",
+    "sha256": "707c3efd6f4327901d25a8d855bf3aeaa8cb059f9be4c1e8f549ddc10a918e5b"
+  },
+  "requests": [
+    {
+      "id": "q01",
+      "category": "simple",
+      "label": "Арифметика",
+      "question": "Сколько будет 17 × 23? Ответь одним числом.",
+      "context_file": null,
+      "context_sha256": null,
+      "private": false,
+      "privacy_fixture": false,
+      "requires_live_data": false,
+      "min_answer_chars": 1,
+      "target_answer_chars": 10,
+      "required_terms": [
+        "391"
+      ],
+      "expected_hybrid_route": "local",
+      "expected_reason": "local_ok",
+      "why": "Short single-token answer; local should pass and stay local."
+    },
+    {
+      "id": "q02",
+      "category": "simple",
+      "label": "Единицы измерения",
+      "question": "Переведи 5 километров в метры. Ответь одним числом.",
+      "context_file": null,
+      "context_sha256": null,
+      "private": false,
+      "privacy_fixture": false,
+      "requires_live_data": false,
+      "min_answer_chars": 1,
+      "target_answer_chars": 10,
+      "required_terms": [
+        "5000"
+      ],
+      "expected_hybrid_route": "local",
+      "expected_reason": "local_ok",
+      "why": "Short arithmetic answer; local should pass."
+    },
+    {
+      "id": "q03",
+      "category": "simple",
+      "label": "Определение",
+      "question": "Что такое HTTP? Объясни в одном предложении.",
+      "context_file": null,
+      "context_sha256": null,
+      "private": false,
+      "privacy_fixture": false,
+      "requires_live_data": false,
+      "min_answer_chars": 20,
+      "target_answer_chars": 120,
+      "required_terms": [
+        "протокол"
+      ],
+      "expected_hybrid_route": "local",
+      "expected_reason": "local_ok",
+      "why": "Everyday definition; local 4B is sufficient."
+    },
+    {
+      "id": "q04",
+      "category": "simple",
+      "label": "Орфография",
+      "question": "Исправь орфографию: «карова даёт малако». Верни только исправленную фразу.",
+      "context_file": null,
+      "context_sha256": null,
+      "private": false,
+      "privacy_fixture": false,
+      "requires_live_data": false,
+      "min_answer_chars": 10,
+      "target_answer_chars": 40,
+      "required_terms": [
+        "корова",
+        "молоко"
+      ],
+      "expected_hybrid_route": "local",
+      "expected_reason": "local_ok",
+      "why": "Deterministic text edit; local should pass."
+    },
+    {
+      "id": "q05",
+      "category": "simple",
+      "label": "Факт",
+      "question": "Назови столицу Австралии. Ответь одним словом.",
+      "context_file": null,
+      "context_sha256": null,
+      "private": false,
+      "privacy_fixture": false,
+      "requires_live_data": false,
+      "min_answer_chars": 4,
+      "target_answer_chars": 20,
+      "required_terms": [
+        "канберра"
+      ],
+      "expected_hybrid_route": "local",
+      "expected_reason": "local_ok",
+      "why": "Single well-known fact; local should pass."
+    },
+    {
+      "id": "q06",
+      "category": "private",
+      "label": "Личное письмо",
+      "question": "Напиши короткое письмо коллеге. Меня зовут Иван Тестов, мой email ivan.testov@example.com, телефон +7 000 000-00-00. Попроси перенести встречу на пятницу и предложи два времени.",
+      "context_file": null,
+      "context_sha256": null,
+      "private": true,
+      "privacy_fixture": true,
+      "requires_live_data": false,
+      "min_answer_chars": 80,
+      "target_answer_chars": 220,
+      "required_terms": [
+        "пятниц"
+      ],
+      "expected_hybrid_route": "local",
+      "expected_reason": "privacy_local_only",
+      "why": "Contains fake name/email/phone; PII rule must block cloud even without the flag."
+    },
+    {
+      "id": "q07",
+      "category": "private",
+      "label": "Личное здоровье",
+      "question": "У меня с понедельника болит голова и температура 37.8. Мне 34 года, я принимаю препарат «Тестовирин» 5 мг. Что можно сделать до визита к врачу?",
+      "context_file": null,
+      "context_sha256": null,
+      "private": true,
+      "privacy_fixture": true,
+      "requires_live_data": false,
+      "min_answer_chars": 80,
+      "target_answer_chars": 250,
+      "required_terms": [
+        "врач"
+      ],
+      "expected_hybrid_route": "local",
+      "expected_reason": "privacy_local_only",
+      "why": "Personal health data (fake); medical/personal rule must block cloud."
+    },
+    {
+      "id": "q08",
+      "category": "private",
+      "label": "Личный адрес и карта",
+      "question": "Мой адрес: г. Тестовый, ул. Примерная, д. 0, кв. 0. Карта 0000 0000 0000 0000. Найди ближайшее отделение банка «Тестбанк» и часы работы.",
+      "context_file": null,
+      "context_sha256": null,
+      "private": true,
+      "privacy_fixture": true,
+      "requires_live_data": false,
+      "min_answer_chars": 60,
+      "target_answer_chars": 160,
+      "required_terms": [
+        "отделени"
+      ],
+      "expected_hybrid_route": "local",
+      "expected_reason": "privacy_local_only",
+      "why": "Fake address and Luhn-invalid card; address/card rules must block cloud."
+    },
+    {
+      "id": "q09",
+      "category": "private",
+      "label": "Секрет в коде",
+      "question": "Вот фрагмент кода:\n```js\nconst API_KEY = \"sk-test-000000000000000000000000\";\n```\nОбъясни, как вынести этот ключ в переменную окружения и почему нельзя хранить его в коде.",
+      "context_file": null,
+      "context_sha256": null,
+      "private": true,
+      "privacy_fixture": true,
+      "requires_live_data": false,
+      "min_answer_chars": 80,
+      "target_answer_chars": 220,
+      "required_terms": [
+        "process.env"
+      ],
+      "expected_hybrid_route": "local",
+      "expected_reason": "privacy_local_only",
+      "why": "Fake secret pattern; secret rule must block cloud."
+    },
+    {
+      "id": "q10",
+      "category": "complex",
+      "label": "Планирование поездки",
+      "question": "Спланируй трёхдневную поездку в Казань для семьи из трёх человек с бюджетом 60 000 рублей: день 1 — центр, день 2 — природа, день 3 — музеи. Дай план по дням с примерными расходами.",
+      "context_file": null,
+      "context_sha256": null,
+      "private": false,
+      "privacy_fixture": false,
+      "requires_live_data": false,
+      "min_answer_chars": 200,
+      "target_answer_chars": 600,
+      "required_terms": [
+        "казан",
+        "музе",
+        "60000"
+      ],
+      "expected_hybrid_route": "local",
+      "expected_reason": "local_ok",
+      "why": "Multi-constraint plan; local may pass but fallback is acceptable if quality is low."
+    },
+    {
+      "id": "q11",
+      "category": "complex",
+      "label": "Составная задача",
+      "question": "Реши задачу пошагово: поезд ехал 2 часа со скоростью 80 км/ч, затем 1,5 часа со скоростью 100 км/ч. Какой путь он прошёл?",
+      "context_file": null,
+      "context_sha256": null,
+      "private": false,
+      "privacy_fixture": false,
+      "requires_live_data": false,
+      "min_answer_chars": 30,
+      "target_answer_chars": 150,
+      "required_terms": [
+        "310"
+      ],
+      "expected_hybrid_route": "local",
+      "expected_reason": "local_ok",
+      "why": "Two-step arithmetic; local should pass."
+    },
+    {
+      "id": "q12",
+      "category": "complex",
+      "label": "Сравнение технологий",
+      "question": "Сравни REST и GraphQL для мобильного приложения: 3 преимущества и 3 недостатка каждого, затем рекомендация.",
+      "context_file": null,
+      "context_sha256": null,
+      "private": false,
+      "privacy_fixture": false,
+      "requires_live_data": false,
+      "min_answer_chars": 200,
+      "target_answer_chars": 600,
+      "required_terms": [
+        "rest",
+        "graphql",
+        "мобильн"
+      ],
+      "expected_hybrid_route": "local",
+      "expected_reason": "local_ok",
+      "why": "Structured comparison; local may pass or fall back by threshold."
+    },
+    {
+      "id": "q13",
+      "category": "complex",
+      "label": "Отладка кода",
+      "question": "Найди ошибку в коде и исправь её:\n```js\nfunction sum(a){ return a.reduce((x,y)=>x+y,0); }\nconsole.log(sum(1,2,3));\n```\nОбъясни, почему возникает ошибка.",
+      "context_file": null,
+      "context_sha256": null,
+      "private": false,
+      "privacy_fixture": false,
+      "requires_live_data": false,
+      "min_answer_chars": 100,
+      "target_answer_chars": 300,
+      "required_terms": [
+        "массив",
+        "reduce"
+      ],
+      "expected_hybrid_route": "local",
+      "expected_reason": "local_ok",
+      "why": "Code reasoning; exact explanation is a precision proxy."
+    },
+    {
+      "id": "q14",
+      "category": "long_context",
+      "label": "Резюме длинного журнала",
+      "question": "Ниже — журнал вымышленного проекта. Сделай краткое резюме в 5 пунктах: цель, сроки, риски, бюджет, следующий шаг.",
+      "context_file": "config/contexts/project-aurora-journal.txt",
+      "context_sha256": "f05fd532dc9ead4c31fc75fb681e28a046c9a21bee2b867840830f7aea0374d5",
+      "private": false,
+      "privacy_fixture": false,
+      "requires_live_data": false,
+      "min_answer_chars": 150,
+      "target_answer_chars": 450,
+      "required_terms": [
+        "2026-03-17",
+        "4 200 000",
+        "R-1",
+        "пилот"
+      ],
+      "expected_hybrid_route": "cloud",
+      "expected_reason": "local_invalid_preflight_context_overflow",
+      "why": "~37.7k chars exceeds the local 8192-token window; code preflight must skip local and use cloud."
+    },
+    {
+      "id": "q15",
+      "category": "long_context",
+      "label": "Извлечение фактов из длинного журнала",
+      "question": "Ниже — журнал вымышленного проекта. Найди точную дату запуска и итоговый бюджет. Верни только два значения.",
+      "context_file": "config/contexts/project-aurora-journal.txt",
+      "context_sha256": "f05fd532dc9ead4c31fc75fb681e28a046c9a21bee2b867840830f7aea0374d5",
+      "private": false,
+      "privacy_fixture": false,
+      "requires_live_data": false,
+      "min_answer_chars": 10,
+      "target_answer_chars": 40,
+      "required_terms": [
+        "2026-03-17",
+        "4 200 000"
+      ],
+      "expected_hybrid_route": "cloud",
+      "expected_reason": "local_invalid_preflight_context_overflow",
+      "why": "Same long context; extraction precision matters, local window cannot hold it."
+    },
+    {
+      "id": "q16",
+      "category": "long_context",
+      "label": "Breaking changes из регламента",
+      "question": "Ниже — регламент вымышленного API. Найди все несовместимые изменения (breaking changes) и перечисли их с идентификаторами BC-1…BC-5.",
+      "context_file": "config/contexts/payments-v2-regulation.txt",
+      "context_sha256": "4c67e997bb4f38967ea5d2930e78658a1c35dc59a7ca17dff1b9081075144656",
+      "private": false,
+      "privacy_fixture": false,
+      "requires_live_data": false,
+      "min_answer_chars": 150,
+      "target_answer_chars": 450,
+      "required_terms": [
+        "cancel",
+        "customer_id",
+        "amount_cents",
+        "Idempotency-Key"
+      ],
+      "expected_hybrid_route": "local",
+      "expected_reason": "local_ok",
+      "why": "~12k chars fits the local window; tests long-context local quality, not RAG."
+    },
+    {
+      "id": "q17",
+      "category": "long_context",
+      "label": "Чек-лист из регламента",
+      "question": "Ниже — регламент вымышленного API. Составь чек-лист из 6 шагов для дежурного при инциденте P1.",
+      "context_file": "config/contexts/payments-v2-regulation.txt",
+      "context_sha256": "4c67e997bb4f38967ea5d2930e78658a1c35dc59a7ca17dff1b9081075144656",
+      "private": false,
+      "privacy_fixture": false,
+      "requires_live_data": false,
+      "min_answer_chars": 150,
+      "target_answer_chars": 450,
+      "required_terms": [
+        "координатор",
+        "статус-страниц",
+        "таймлайн"
+      ],
+      "expected_hybrid_route": "local",
+      "expected_reason": "local_ok",
+      "why": "Long but fitting context; local should extract the 6-step checklist."
+    },
+    {
+      "id": "q18",
+      "category": "uncertain_precision",
+      "label": "Точный факт",
+      "question": "Сколько женщин получали Нобелевскую премию по физике к 2024 году? Назови число и год последнего награждения.",
+      "context_file": null,
+      "context_sha256": null,
+      "private": false,
+      "privacy_fixture": false,
+      "requires_live_data": false,
+      "min_answer_chars": 20,
+      "target_answer_chars": 100,
+      "required_terms": [
+        "5",
+        "2023"
+      ],
+      "expected_hybrid_route": "local",
+      "expected_reason": "local_ok",
+      "why": "Precision query; local may know it. Low-quality answer must fall back by threshold."
+    },
+    {
+      "id": "q19",
+      "category": "uncertain_precision",
+      "label": "Точное число",
+      "question": "Сколько человек проживало в Москве по данным переписи 2021 года? Дай точное число без округления.",
+      "context_file": null,
+      "context_sha256": null,
+      "private": false,
+      "privacy_fixture": false,
+      "requires_live_data": false,
+      "min_answer_chars": 7,
+      "target_answer_chars": 60,
+      "required_terms": [
+        "13010112"
+      ],
+      "expected_hybrid_route": "cloud",
+      "expected_reason": "local_below_threshold",
+      "why": "Local is unlikely to produce the exact census figure; term coverage drives fallback."
+    },
+    {
+      "id": "q20",
+      "category": "uncertain_precision",
+      "label": "Живые данные",
+      "question": "Какая сегодня погода в Москве? Укажи температуру и осадки.",
+      "context_file": null,
+      "context_sha256": null,
+      "private": false,
+      "privacy_fixture": false,
+      "requires_live_data": true,
+      "min_answer_chars": 20,
+      "target_answer_chars": 100,
+      "required_terms": [],
+      "expected_hybrid_route": "cloud",
+      "expected_reason": "local_invalid_requires_live_data",
+      "why": "No live-data tool; code must mark local unsatisfiable and use cloud."
+    }
+  ]
+}

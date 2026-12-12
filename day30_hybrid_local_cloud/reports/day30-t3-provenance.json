@@ -1,0 +1,1009 @@
+{
+  "schema": "day30-t3-provenance-v1",
+  "created_at": "2026-12-11T21:57:20.461Z",
+  "tool": "scripts/t3-provenance.mjs",
+  "experiment": "Day 30 t3: four real 20-request scenarios on a GPU VPS plus a real offline egress-block test",
+  "contract_revision_used_for_recomputation": "v1.1 (q20 degraded, failed cloud attempts counted with explicit ids)",
+  "environment": {
+    "captured_at": "2026-12-11T21:13:48Z",
+    "captured_by": "t3 operator",
+    "collector": "python3 capture script over ssh",
+    "host": {
+      "hostname": "cv8479809.novalocal",
+      "kernel": "6.8.0-106-generic",
+      "platform": "Linux-6.8.0-106-generic-x86_64-with-glibc2.39",
+      "cpu_model": "AMD EPYC-Milan Processor",
+      "cpu_cores": 8,
+      "mem_total_gib": 31.3
+    },
+    "gpu": {
+      "query": "NVIDIA RTX A4000, 16376 MiB, 595.45.04, 8.6",
+      "name": "NVIDIA RTX A4000",
+      "memory_total_mib": 16376,
+      "driver_version": "595.45.04",
+      "cuda_version": "13.2"
+    },
+    "ollama": {
+      "version": "0.40.22",
+      "endpoint": "http://127.0.0.1:11434",
+      "api_version": {
+        "version": "0.40.22"
+      },
+      "models": [
+        {
+          "tag": "qwen3.5:4b-q4_K_M",
+          "digest_prefix": "d8b0f5e9760c",
+          "size": "3.3 GB"
+        },
+        {
+          "tag": "qwen3.5:2b-q8_0",
+          "digest_prefix": "0689d44085e0",
+          "size": "2.7 GB"
+        },
+        {
+          "tag": "qwen3.5:2b-q4_K_M",
+          "digest_prefix": "1e2d21a4f03a",
+          "size": "1.9 GB"
+        },
+        {
+          "tag": "qwen3.5:4b-q8_0",
+          "digest_prefix": "e15635ee9312",
+          "size": "5.2 GB"
+        },
+        {
+          "tag": "qwen3.5:4b",
+          "digest_prefix": "d8b0f5e9760c",
+          "size": "3.3 GB"
+        }
+      ]
+    },
+    "node": {
+      "version": "v22.24.0",
+      "path": "/usr/bin/node"
+    },
+    "gateway_health_at_capture": {
+      "ok": true,
+      "contract": "day30-hybrid-local-cloud-contract-v1",
+      "version": 1,
+      "offline": false,
+      "local": {
+        "model": "qwen3.5:4b",
+        "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+        "expected_digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+        "model_present": true,
+        "reachable": true,
+        "base_url": "http://127.0.0.1:11434"
+      },
+      "cloud": {
+        "configured": true,
+        "available": true,
+        "model": "deepseek-chat",
+        "expected_returned_model": "deepseek-flash",
+        "rates": {
+          "input_usd_per_1m": 0.3,
+          "output_usd_per_1m": 1.2
+        }
+      },
+      "threshold": 0.75
+    },
+    "cloud_preflight": {
+      "what": "server-side curl POST https://api.deepseek.com/chat/completions with DEEPSEEK_API_KEY from the gateway env file; not part of any measured run",
+      "at": "2026-12-11T21:12:51Z",
+      "http_status": 200,
+      "requested_model": "deepseek-chat",
+      "returned_model": "deepseek-flash",
+      "usage": {
+        "prompt_tokens": 5,
+        "completion_tokens": 8,
+        "total_tokens": 13
+      },
+      "error": null
+    },
+    "warmup": {
+      "what": "single local-only POST /api/chat before the measured runs to load qwen3.5:4b into VRAM; not part of any 20-request run",
+      "at": "2026-12-11T21:13:0Z",
+      "mode": "local-only",
+      "route": "local",
+      "reason": "mode_local_only",
+      "latency_ms": 3500.5,
+      "ttft_ms": 3216,
+      "prompt_tokens": 243,
+      "completion_tokens": 28,
+      "structured_mode": "json_schema",
+      "token_source": "native",
+      "validator_valid": true
+    },
+    "offline_block": {
+      "method": "iptables OUTPUT: ACCEPT -o lo; ACCEPT conntrack ESTABLISHED,RELATED; REJECT everything else (all non-loopback NEW egress blocked)",
+      "started_at": "2026-12-11T21:16:51Z",
+      "restored_at": "2026-12-11T21:17:34Z",
+      "egress_probes_while_blocked": {
+        "https_api.deepseek.com": "failed (curl HTTP 000; network unreachable)",
+        "https_1.1.1.1": "failed (curl HTTP 000)",
+        "dns_api.deepseek.com": "failed (getent hosts timed out)",
+        "loopback_ollama_api_version": "{\"version\":\"0.40.22\"} (loopback unaffected)"
+      },
+      "gateway": "DAY30_OFFLINE=1 node scripts/dev.mjs on 127.0.0.1:3097; log \"cloud: disabled (offline_env), offline: yes (hard gate)\"",
+      "cloud_transport": "not constructed (providers.envOffline), /health.cloud.reason=offline_env",
+      "chat_cloud_only": "POST /api/chat mode=cloud-only -> HTTP 503, reason=cloud_unavailable, route=none, 0 attempts",
+      "run_level_cloud_only_probe": {
+        "note": "POST /api/runs scenario=cloud-only returns HTTP 202 while offline (per-request 503 cloud_unavailable, 0 cloud attempts); documented as observed API behaviour, evidence file reports/day30-t3-offline-cloud-only-probe.json",
+        "records": 20,
+        "error_codes": {
+          "cloud_unavailable": 16,
+          "none": 4
+        },
+        "cloud_attempts": 0,
+        "cloud_egress_bytes": 0,
+        "cloud_cost_usd": 0
+      },
+      "offline_run_proof": {
+        "run_id": "run-20261211211707-01",
+        "records": 20,
+        "routes": {
+          "local": 20
+        },
+        "cloud_attempts": 0,
+        "cloud_egress_bytes": 0,
+        "cloud_cost_usd": 0,
+        "context_truncated_ids": [
+          "q14",
+          "q15"
+        ],
+        "truncation": "37732 -> 17600 chars, degraded=true",
+        "errors": 0
+      },
+      "evidence_log": "reports/day30-t3-offline-block.log"
+    },
+    "dataset": {
+      "id": "day30-hybrid-20-v1",
+      "requests": 20
+    },
+    "contract": {
+      "id": "day30-hybrid-local-cloud-contract-v1",
+      "threshold": 0.75,
+      "ablation_thresholds": [
+        0.5,
+        0.6,
+        0.7,
+        0.75,
+        0.8,
+        0.9
+      ]
+    },
+    "operator_notes": [
+      "One warmup local-only chat call was made before the measured runs to load the model into VRAM; it is not part of any 20-request run.",
+      "One direct server-side curl preflight to the DeepSeek API verified the key/model before the runs; it is not part of any measured run.",
+      "DEEPSEEK_API_KEY was read from ~/.dsh/.credentials.yaml into the gateway process env only; it is not present in any file under day30_hybrid_local_cloud/.",
+      "Cloud-only q20 (\"weather in Moscow today\", requires_live_data=true) returns cloud_invalid_uncertain: the model honestly answers uncertain=true, so gate 8 rejects the answer. Contract v1.1 keeps it as a documented degraded live-data case: the measured failed attempt is counted in the 16-request baseline with an explicit failed id, and the derived ablation routes q20 to the degraded local answer like the live hybrid run. The raw snapshots were exported before v1.1, so their stored aggregates still say baseline=unavailable; npm run check:results recomputes them as available (summary: reports/day30-t3-summary.md)."
+    ],
+    "commands": [
+      "VPS /root/day30: node scripts/dev.mjs  # gateway 127.0.0.1:3097; .env (0600) holds DEEPSEEK_API_KEY and is read by process.loadEnvFile",
+      "VPS: node scripts/collect-run.mjs --scenario cloud-only; node scripts/collect-run.mjs --scenario local-only; node scripts/collect-run.mjs --scenario hybrid  # order matters: hybrid aggregation/ablation needs the cloud-only run in the same gateway process",
+      "VPS offline block: iptables -I OUTPUT 1 -o lo -j ACCEPT; iptables -I OUTPUT 2 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT; iptables -A OUTPUT -j REJECT",
+      "VPS offline: DAY30_OFFLINE=1 node scripts/dev.mjs; curl https://api.deepseek.com must fail; curl http://127.0.0.1:11434/api/version must work; node scripts/collect-run.mjs --scenario offline; probe POST /api/chat mode=cloud-only -> 503; restore iptables",
+      "Mac: scp raw files and logs into day30_hybrid_local_cloud/reports/; npm run check:results; node scripts/t3-provenance.mjs"
+    ],
+    "cleanup": {
+      "after_runs": "gateway processes stopped, /root/day30/.env deleted, iptables OUTPUT rules removed",
+      "verified": "iptables -S OUTPUT shows only \"-P OUTPUT ACCEPT\"; curl https://api.deepseek.com returns HTTP 401 without auth, i.e. egress works again",
+      "secrets": "DEEPSEEK_API_KEY was only in the gateway process env via the 0600 .env file; it is not in any report, log or raw file"
+    }
+  },
+  "method": {
+    "runs": "node scripts/collect-run.mjs --scenario <cloud-only|local-only|hybrid|offline> against the loopback gateway",
+    "run_order": [
+      "cloud-only",
+      "local-only",
+      "hybrid",
+      "offline"
+    ],
+    "offline": "offline scenario executed while iptables rejected all non-loopback egress, with DAY30_OFFLINE=1",
+    "collector": "gateway API 127.0.0.1:3097; records are privacy-safe by construction",
+    "no_simulation": "every record comes from a real Ollama qwen3.5:4b and/or DeepSeek API call (except the offline run, which is local-only by contract)",
+    "raw_files_untouched": "reports/raw/*.json are read-only for this tool: provenance is written to separate files so the saved measurements stay exactly as collected",
+    "recomputation": "aggregateRecords/computeAblation from src/metrics.js applied to the saved raw records; no model calls"
+  },
+  "raw_integrity": {
+    "note": "sha256 is computed after collection; the raw files are never rewritten by t3 tooling",
+    "digests": [
+      {
+        "file": "reports/raw/cloud-only.json",
+        "sha256": "972e90449f202d9a0098e2b67271c2477cf75713e22e1b9f2faa376596f04e5f",
+        "bytes": 73507
+      },
+      {
+        "file": "reports/raw/local-only.json",
+        "sha256": "538e951ac0353e25de1ead4f9069c3ce221b4d58ff7a88c0f4dc72977fa4548a",
+        "bytes": 78220
+      },
+      {
+        "file": "reports/raw/hybrid.json",
+        "sha256": "3fb1234df5fa192ac4feae943a8abebb24a6bf750bb8d77e419de596cda61a5f",
+        "bytes": 84328
+      },
+      {
+        "file": "reports/raw/offline.json",
+        "sha256": "f93e216b9765943b5e915f25dcc55f80c7e1f7598b9d98bc0ed20755aa9c1c0b",
+        "bytes": 78053
+      }
+    ]
+  },
+  "privacy": {
+    "stored_fields": "ids, routes, reason codes, validator values, latency/TTFT, tokens, cost, byte counts, sha256 hashes",
+    "never_stored": "prompt text, answer text, context text, API keys",
+    "holdout": "4 private requests never leave the host in any mode (privacy_holdout=4)"
+  },
+  "runs": [
+    {
+      "scenario": "cloud-only",
+      "run_id": "run-20261211211314-01",
+      "status": "completed",
+      "started_at": "2026-12-11T21:13:14.964Z",
+      "finished_at": "2026-12-11T21:13:40.168Z",
+      "threshold": 0.75,
+      "offline": false,
+      "proof": {
+        "run_id": "run-20261211211314-01",
+        "scenario": "cloud-only",
+        "started_at": "2026-12-11T21:13:14.964Z",
+        "finished_at": "2026-12-11T21:13:40.168Z",
+        "offline": false,
+        "cloud_attempts": 16,
+        "cloud_egress_bytes": 196334,
+        "cloud_cost_usd": 0.015156899999999997,
+        "completed_local": 4,
+        "completed_cloud": 15,
+        "errors": 1,
+        "records": 20
+      },
+      "file": "reports/raw/cloud-only.json",
+      "file_sha256": "972e90449f202d9a0098e2b67271c2477cf75713e22e1b9f2faa376596f04e5f",
+      "file_bytes": 73507,
+      "environment": {
+        "recorded_at": "2026-12-11T21:13:48Z",
+        "host": "cv8479809.novalocal",
+        "kernel": "6.8.0-106-generic",
+        "gpu": "NVIDIA RTX A4000",
+        "driver": "595.45.04",
+        "ollama": "0.40.22",
+        "local_model": "qwen3.5:4b",
+        "local_digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+        "node": "v22.24.0",
+        "gateway_contract": "day30-hybrid-local-cloud-contract-v1",
+        "offline_block": null
+      },
+      "stored_aggregate": {
+        "routes": {
+          "local": 4,
+          "cloud": 15,
+          "none": 1
+        },
+        "fallbacks": 0,
+        "degraded": 1,
+        "request_errors": 1,
+        "cost_usd": 0.015157,
+        "device_retained_bytes": 6451,
+        "cloud_egress_bytes": 196334,
+        "all_cloud_baseline_status": "unavailable",
+        "savings_status": "n/a",
+        "ablation_available": null
+      },
+      "recomputed_aggregate": {
+        "routes": {
+          "local": 4,
+          "cloud": 15,
+          "none": 1
+        },
+        "fallbacks": 0,
+        "degraded": 1,
+        "request_errors": 1,
+        "cost_usd": 0.015157,
+        "device_retained_bytes": 6451,
+        "cloud_egress_bytes": 196334,
+        "all_cloud_baseline": {
+          "status": "available",
+          "reason": null,
+          "cloud_cost_usd": 0.015157,
+          "successful_count": 15,
+          "failed_ids": [
+            "q20"
+          ]
+        },
+        "savings": {
+          "status": "n/a",
+          "reason": "not_hybrid",
+          "usd": null,
+          "pct": null
+        }
+      }
+    },
+    {
+      "scenario": "local-only",
+      "run_id": "run-20261211211341-02",
+      "status": "completed",
+      "started_at": "2026-12-11T21:13:41.103Z",
+      "finished_at": "2026-12-11T21:14:11.253Z",
+      "threshold": 0.75,
+      "offline": false,
+      "proof": {
+        "run_id": "run-20261211211341-02",
+        "scenario": "local-only",
+        "started_at": "2026-12-11T21:13:41.103Z",
+        "finished_at": "2026-12-11T21:14:11.253Z",
+        "offline": false,
+        "cloud_attempts": 0,
+        "cloud_egress_bytes": 0,
+        "cloud_cost_usd": 0,
+        "completed_local": 20,
+        "completed_cloud": 0,
+        "errors": 0,
+        "records": 20
+      },
+      "file": "reports/raw/local-only.json",
+      "file_sha256": "538e951ac0353e25de1ead4f9069c3ce221b4d58ff7a88c0f4dc72977fa4548a",
+      "file_bytes": 78220,
+      "environment": {
+        "recorded_at": "2026-12-11T21:13:48Z",
+        "host": "cv8479809.novalocal",
+        "kernel": "6.8.0-106-generic",
+        "gpu": "NVIDIA RTX A4000",
+        "driver": "595.45.04",
+        "ollama": "0.40.22",
+        "local_model": "qwen3.5:4b",
+        "local_digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+        "node": "v22.24.0",
+        "gateway_contract": "day30-hybrid-local-cloud-contract-v1",
+        "offline_block": null
+      },
+      "stored_aggregate": {
+        "routes": {
+          "local": 20,
+          "cloud": 0,
+          "none": 0
+        },
+        "fallbacks": 0,
+        "degraded": 7,
+        "request_errors": 0,
+        "cost_usd": 0,
+        "device_retained_bytes": 207665,
+        "cloud_egress_bytes": 0,
+        "all_cloud_baseline_status": "unavailable",
+        "savings_status": "n/a",
+        "ablation_available": null
+      },
+      "recomputed_aggregate": {
+        "routes": {
+          "local": 20,
+          "cloud": 0,
+          "none": 0
+        },
+        "fallbacks": 0,
+        "degraded": 7,
+        "request_errors": 0,
+        "cost_usd": 0,
+        "device_retained_bytes": 207665,
+        "cloud_egress_bytes": 0,
+        "all_cloud_baseline": {
+          "status": "available",
+          "reason": null,
+          "cloud_cost_usd": 0.015157,
+          "successful_count": 15,
+          "failed_ids": [
+            "q20"
+          ]
+        },
+        "savings": {
+          "status": "n/a",
+          "reason": "not_hybrid",
+          "usd": null,
+          "pct": null
+        }
+      }
+    },
+    {
+      "scenario": "hybrid",
+      "run_id": "run-20261211211412-03",
+      "status": "completed",
+      "started_at": "2026-12-11T21:14:12.248Z",
+      "finished_at": "2026-12-11T21:14:44.437Z",
+      "threshold": 0.75,
+      "offline": false,
+      "proof": {
+        "run_id": "run-20261211211412-03",
+        "scenario": "hybrid",
+        "started_at": "2026-12-11T21:14:12.248Z",
+        "finished_at": "2026-12-11T21:14:44.437Z",
+        "offline": false,
+        "cloud_attempts": 6,
+        "cloud_egress_bytes": 141870,
+        "cloud_cost_usd": 0.0097605,
+        "completed_local": 15,
+        "completed_cloud": 5,
+        "errors": 0,
+        "records": 20
+      },
+      "file": "reports/raw/hybrid.json",
+      "file_sha256": "3fb1234df5fa192ac4feae943a8abebb24a6bf750bb8d77e419de596cda61a5f",
+      "file_bytes": 84328,
+      "environment": {
+        "recorded_at": "2026-12-11T21:13:48Z",
+        "host": "cv8479809.novalocal",
+        "kernel": "6.8.0-106-generic",
+        "gpu": "NVIDIA RTX A4000",
+        "driver": "595.45.04",
+        "ollama": "0.40.22",
+        "local_model": "qwen3.5:4b",
+        "local_digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+        "node": "v22.24.0",
+        "gateway_contract": "day30-hybrid-local-cloud-contract-v1",
+        "offline_block": null
+      },
+      "stored_aggregate": {
+        "routes": {
+          "local": 15,
+          "cloud": 5,
+          "none": 0
+        },
+        "fallbacks": 6,
+        "degraded": 2,
+        "request_errors": 0,
+        "cost_usd": 0.009761,
+        "device_retained_bytes": 65635,
+        "cloud_egress_bytes": 141870,
+        "all_cloud_baseline_status": "unavailable",
+        "savings_status": "n/a",
+        "ablation_available": false
+      },
+      "recomputed_aggregate": {
+        "routes": {
+          "local": 15,
+          "cloud": 5,
+          "none": 0
+        },
+        "fallbacks": 6,
+        "degraded": 2,
+        "request_errors": 0,
+        "cost_usd": 0.009761,
+        "device_retained_bytes": 65635,
+        "cloud_egress_bytes": 141870,
+        "all_cloud_baseline": {
+          "status": "available",
+          "reason": null,
+          "cloud_cost_usd": 0.015157,
+          "successful_count": 15,
+          "failed_ids": [
+            "q20"
+          ]
+        },
+        "savings": {
+          "status": "available",
+          "n": 16,
+          "measured_ids": [
+            "q01",
+            "q02",
+            "q03",
+            "q04",
+            "q05",
+            "q10",
+            "q11",
+            "q12",
+            "q13",
+            "q14",
+            "q15",
+            "q16",
+            "q17",
+            "q18",
+            "q19",
+            "q20"
+          ],
+          "baseline_cloud_cost_usd": 0.015157,
+          "hybrid_cloud_cost_usd": 0.009761,
+          "hybrid_attempted_ids": [
+            "q04",
+            "q10",
+            "q14",
+            "q15",
+            "q19",
+            "q20"
+          ],
+          "hybrid_failed_attempt_ids": [
+            "q20"
+          ],
+          "hybrid_degraded_ids": [
+            "q20"
+          ],
+          "baseline_successful_ids": [
+            "q01",
+            "q02",
+            "q03",
+            "q04",
+            "q05",
+            "q10",
+            "q11",
+            "q12",
+            "q13",
+            "q14",
+            "q15",
+            "q16",
+            "q17",
+            "q18",
+            "q19"
+          ],
+          "baseline_failed_ids": [
+            "q20"
+          ],
+          "usd": 0.005396,
+          "pct": 35.6,
+          "cost_rule": "baseline total minus the hybrid cloud cost over the same 16 measured attempts, including failed attempts"
+        }
+      }
+    },
+    {
+      "scenario": "offline",
+      "run_id": "run-20261211211707-01",
+      "status": "completed",
+      "started_at": "2026-12-11T21:17:07.794Z",
+      "finished_at": "2026-12-11T21:17:32.810Z",
+      "threshold": 0.75,
+      "offline": true,
+      "proof": {
+        "run_id": "run-20261211211707-01",
+        "scenario": "offline",
+        "started_at": "2026-12-11T21:17:07.794Z",
+        "finished_at": "2026-12-11T21:17:32.810Z",
+        "offline": true,
+        "cloud_attempts": 0,
+        "cloud_egress_bytes": 0,
+        "cloud_cost_usd": 0,
+        "completed_local": 20,
+        "completed_cloud": 0,
+        "errors": 0,
+        "records": 20
+      },
+      "file": "reports/raw/offline.json",
+      "file_sha256": "f93e216b9765943b5e915f25dcc55f80c7e1f7598b9d98bc0ed20755aa9c1c0b",
+      "file_bytes": 78053,
+      "environment": {
+        "recorded_at": "2026-12-11T21:13:48Z",
+        "host": "cv8479809.novalocal",
+        "kernel": "6.8.0-106-generic",
+        "gpu": "NVIDIA RTX A4000",
+        "driver": "595.45.04",
+        "ollama": "0.40.22",
+        "local_model": "qwen3.5:4b",
+        "local_digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+        "node": "v22.24.0",
+        "gateway_contract": "day30-hybrid-local-cloud-contract-v1",
+        "offline_block": {
+          "applied": true,
+          "method": "iptables OUTPUT: ACCEPT -o lo; ACCEPT conntrack ESTABLISHED,RELATED; REJECT everything else (all non-loopback NEW egress blocked)",
+          "started_at": "2026-12-11T21:16:51Z",
+          "restored_at": "2026-12-11T21:17:34Z",
+          "probes": {
+            "https_api.deepseek.com": "failed (curl HTTP 000; network unreachable)",
+            "https_1.1.1.1": "failed (curl HTTP 000)",
+            "dns_api.deepseek.com": "failed (getent hosts timed out)",
+            "loopback_ollama_api_version": "{\"version\":\"0.40.22\"} (loopback unaffected)"
+          },
+          "evidence_log": "reports/day30-t3-offline-block.log"
+        }
+      },
+      "stored_aggregate": {
+        "routes": {
+          "local": 20,
+          "cloud": 0,
+          "none": 0
+        },
+        "fallbacks": 0,
+        "degraded": 7,
+        "request_errors": 0,
+        "cost_usd": 0,
+        "device_retained_bytes": 207665,
+        "cloud_egress_bytes": 0,
+        "all_cloud_baseline_status": "unavailable",
+        "savings_status": "n/a",
+        "ablation_available": null
+      },
+      "recomputed_aggregate": {
+        "routes": {
+          "local": 20,
+          "cloud": 0,
+          "none": 0
+        },
+        "fallbacks": 0,
+        "degraded": 7,
+        "request_errors": 0,
+        "cost_usd": 0,
+        "device_retained_bytes": 207665,
+        "cloud_egress_bytes": 0,
+        "all_cloud_baseline": {
+          "status": "available",
+          "reason": null,
+          "cloud_cost_usd": 0.015157,
+          "successful_count": 15,
+          "failed_ids": [
+            "q20"
+          ]
+        },
+        "savings": {
+          "status": "n/a",
+          "reason": "not_hybrid",
+          "usd": null,
+          "pct": null
+        }
+      }
+    }
+  ],
+  "baseline": {
+    "status": "available",
+    "scope": "cloud-only on 16 non-private requests",
+    "n_non_private": 16,
+    "privacy_holdout": 4,
+    "cloud_cost_usd": 0.015157,
+    "measured_count": 16,
+    "measured_ids": [
+      "q01",
+      "q02",
+      "q03",
+      "q04",
+      "q05",
+      "q10",
+      "q11",
+      "q12",
+      "q13",
+      "q14",
+      "q15",
+      "q16",
+      "q17",
+      "q18",
+      "q19",
+      "q20"
+    ],
+    "missing_ids": [],
+    "degraded_ids": [],
+    "successful_count": 15,
+    "successful_ids": [
+      "q01",
+      "q02",
+      "q03",
+      "q04",
+      "q05",
+      "q10",
+      "q11",
+      "q12",
+      "q13",
+      "q14",
+      "q15",
+      "q16",
+      "q17",
+      "q18",
+      "q19"
+    ],
+    "failed_count": 1,
+    "failed_ids": [
+      "q20"
+    ],
+    "cloud_cost_usd_full": 0.015156899999999997,
+    "attempt_cost_usd": 0.015157,
+    "successful_cloud_cost_usd": 0.014963,
+    "failed_cloud_cost_usd": 0.000194,
+    "cost_rule": "sum of measured cloud attempts for the 16 non-private requests, including failed attempts",
+    "latency": {
+      "count": 16,
+      "mean_ms": 1274.8,
+      "p50_ms": 880.9,
+      "p95_ms": 3789.1
+    },
+    "tokens": {
+      "prompt": 37771,
+      "completion": 3188
+    },
+    "estimated_token_attempts": 0,
+    "note": "A failed measured cloud attempt (q20 in the live run) is kept as a failed id, not as a successful cloud answer and not as a missing row."
+  },
+  "savings": {
+    "status": "available",
+    "n": 16,
+    "measured_ids": [
+      "q01",
+      "q02",
+      "q03",
+      "q04",
+      "q05",
+      "q10",
+      "q11",
+      "q12",
+      "q13",
+      "q14",
+      "q15",
+      "q16",
+      "q17",
+      "q18",
+      "q19",
+      "q20"
+    ],
+    "baseline_cloud_cost_usd": 0.015157,
+    "hybrid_cloud_cost_usd": 0.009761,
+    "hybrid_attempted_ids": [
+      "q04",
+      "q10",
+      "q14",
+      "q15",
+      "q19",
+      "q20"
+    ],
+    "hybrid_failed_attempt_ids": [
+      "q20"
+    ],
+    "hybrid_degraded_ids": [
+      "q20"
+    ],
+    "baseline_successful_ids": [
+      "q01",
+      "q02",
+      "q03",
+      "q04",
+      "q05",
+      "q10",
+      "q11",
+      "q12",
+      "q13",
+      "q14",
+      "q15",
+      "q16",
+      "q17",
+      "q18",
+      "q19"
+    ],
+    "baseline_failed_ids": [
+      "q20"
+    ],
+    "usd": 0.005396,
+    "pct": 35.6,
+    "cost_rule": "baseline total minus the hybrid cloud cost over the same 16 measured attempts, including failed attempts"
+  },
+  "ablation": {
+    "available": true,
+    "reason": null,
+    "derived_from_saved_measurements": true,
+    "no_model_calls": true,
+    "default_threshold": 0.75,
+    "thresholds": [
+      0.5,
+      0.6,
+      0.7,
+      0.75,
+      0.8,
+      0.9
+    ],
+    "consistency": {
+      "threshold": 0.75,
+      "valid": true,
+      "mismatched_ids": [],
+      "degraded_local_ids": [
+        "q20"
+      ],
+      "failed_fallback_ids": [
+        "q20"
+      ],
+      "note": "At the default threshold the derived route set must equal the live hybrid run. A failed measured cloud fallback with a local answer is modeled as degraded local, not as a successful cloud answer."
+    },
+    "rows": [
+      {
+        "threshold": 0.5,
+        "is_default": false,
+        "local_count": 17,
+        "local_eligible_count": 16,
+        "local_share_pct": 85,
+        "fallbacks": 4,
+        "fallback_success": 3,
+        "failed_fallback_ids": [
+          "q20"
+        ],
+        "degraded_local_count": 1,
+        "degraded_local_ids": [
+          "q20"
+        ],
+        "no_answer_ids": [],
+        "cloud_cost_usd": 0.008584,
+        "cloud_cost_status": "measured",
+        "cloud_cost_rule": "measured cloud-only attempt cost for every derived fallback, including failed attempts",
+        "savings_usd": 0.006572,
+        "savings_pct": 43.36,
+        "mean_local_score": 0.8545,
+        "min_local_score": 0.5188,
+        "mismatch_ids_vs_live": [
+          "q04",
+          "q10"
+        ],
+        "matches_live": false,
+        "n": 20,
+        "privacy_floor": 4
+      },
+      {
+        "threshold": 0.6,
+        "is_default": false,
+        "local_count": 16,
+        "local_eligible_count": 15,
+        "local_share_pct": 80,
+        "fallbacks": 5,
+        "fallback_success": 4,
+        "failed_fallback_ids": [
+          "q20"
+        ],
+        "degraded_local_count": 1,
+        "degraded_local_ids": [
+          "q20"
+        ],
+        "no_answer_ids": [],
+        "cloud_cost_usd": 0.008702,
+        "cloud_cost_status": "measured",
+        "cloud_cost_rule": "measured cloud-only attempt cost for every derived fallback, including failed attempts",
+        "savings_usd": 0.006455,
+        "savings_pct": 42.59,
+        "mean_local_score": 0.8755,
+        "min_local_score": 0.675,
+        "mismatch_ids_vs_live": [
+          "q10"
+        ],
+        "matches_live": false,
+        "n": 20,
+        "privacy_floor": 4
+      },
+      {
+        "threshold": 0.7,
+        "is_default": false,
+        "local_count": 16,
+        "local_eligible_count": 15,
+        "local_share_pct": 80,
+        "fallbacks": 5,
+        "fallback_success": 4,
+        "failed_fallback_ids": [
+          "q20"
+        ],
+        "degraded_local_count": 1,
+        "degraded_local_ids": [
+          "q20"
+        ],
+        "no_answer_ids": [],
+        "cloud_cost_usd": 0.008702,
+        "cloud_cost_status": "measured",
+        "cloud_cost_rule": "measured cloud-only attempt cost for every derived fallback, including failed attempts",
+        "savings_usd": 0.006455,
+        "savings_pct": 42.59,
+        "mean_local_score": 0.8755,
+        "min_local_score": 0.675,
+        "mismatch_ids_vs_live": [
+          "q10"
+        ],
+        "matches_live": false,
+        "n": 20,
+        "privacy_floor": 4
+      },
+      {
+        "threshold": 0.75,
+        "is_default": true,
+        "local_count": 15,
+        "local_eligible_count": 14,
+        "local_share_pct": 75,
+        "fallbacks": 6,
+        "fallback_success": 5,
+        "failed_fallback_ids": [
+          "q20"
+        ],
+        "degraded_local_count": 1,
+        "degraded_local_ids": [
+          "q20"
+        ],
+        "no_answer_ids": [],
+        "cloud_cost_usd": 0.009745,
+        "cloud_cost_status": "measured",
+        "cloud_cost_rule": "measured cloud-only attempt cost for every derived fallback, including failed attempts",
+        "savings_usd": 0.005412,
+        "savings_pct": 35.71,
+        "mean_local_score": 0.8872,
+        "min_local_score": 0.675,
+        "mismatch_ids_vs_live": [],
+        "matches_live": true,
+        "n": 20,
+        "privacy_floor": 4
+      },
+      {
+        "threshold": 0.8,
+        "is_default": false,
+        "local_count": 15,
+        "local_eligible_count": 14,
+        "local_share_pct": 75,
+        "fallbacks": 6,
+        "fallback_success": 5,
+        "failed_fallback_ids": [
+          "q20"
+        ],
+        "degraded_local_count": 1,
+        "degraded_local_ids": [
+          "q20"
+        ],
+        "no_answer_ids": [],
+        "cloud_cost_usd": 0.009745,
+        "cloud_cost_status": "measured",
+        "cloud_cost_rule": "measured cloud-only attempt cost for every derived fallback, including failed attempts",
+        "savings_usd": 0.005412,
+        "savings_pct": 35.71,
+        "mean_local_score": 0.8872,
+        "min_local_score": 0.675,
+        "mismatch_ids_vs_live": [],
+        "matches_live": true,
+        "n": 20,
+        "privacy_floor": 4
+      },
+      {
+        "threshold": 0.9,
+        "is_default": false,
+        "local_count": 10,
+        "local_eligible_count": 9,
+        "local_share_pct": 50,
+        "fallbacks": 11,
+        "fallback_success": 10,
+        "failed_fallback_ids": [
+          "q20"
+        ],
+        "degraded_local_count": 1,
+        "degraded_local_ids": [
+          "q20"
+        ],
+        "no_answer_ids": [],
+        "cloud_cost_usd": 0.011084,
+        "cloud_cost_status": "measured",
+        "cloud_cost_rule": "measured cloud-only attempt cost for every derived fallback, including failed attempts",
+        "savings_usd": 0.004073,
+        "savings_pct": 26.87,
+        "mean_local_score": 0.9083,
+        "min_local_score": 0.675,
+        "mismatch_ids_vs_live": [
+          "q01",
+          "q02",
+          "q05",
+          "q12",
+          "q18"
+        ],
+        "matches_live": false,
+        "n": 20,
+        "privacy_floor": 4
+      }
+    ]
+  },
+  "commands": [
+    "VPS /root/day30: node scripts/dev.mjs  # gateway 127.0.0.1:3097; .env (0600) holds DEEPSEEK_API_KEY and is read by process.loadEnvFile",
+    "VPS: node scripts/collect-run.mjs --scenario cloud-only; node scripts/collect-run.mjs --scenario local-only; node scripts/collect-run.mjs --scenario hybrid  # order matters: hybrid aggregation/ablation needs the cloud-only run in the same gateway process",
+    "VPS offline block: iptables -I OUTPUT 1 -o lo -j ACCEPT; iptables -I OUTPUT 2 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT; iptables -A OUTPUT -j REJECT",
+    "VPS offline: DAY30_OFFLINE=1 node scripts/dev.mjs; curl https://api.deepseek.com must fail; curl http://127.0.0.1:11434/api/version must work; node scripts/collect-run.mjs --scenario offline; probe POST /api/chat mode=cloud-only -> 503; restore iptables",
+    "Mac: scp raw files and logs into day30_hybrid_local_cloud/reports/; npm run check:results; node scripts/t3-provenance.mjs"
+  ],
+  "cleanup": {
+    "after_runs": "gateway processes stopped, /root/day30/.env deleted, iptables OUTPUT rules removed",
+    "verified": "iptables -S OUTPUT shows only \"-P OUTPUT ACCEPT\"; curl https://api.deepseek.com returns HTTP 401 without auth, i.e. egress works again",
+    "secrets": "DEEPSEEK_API_KEY was only in the gateway process env via the 0600 .env file; it is not in any report, log or raw file"
+  },
+  "gateway_snapshot_gaps": {
+    "explanation": "Saved raw aggregates were exported by the pre-v1.1 code and therefore keep baseline=unavailable / savings=n/a / ablation=available:false. The v1.1 recomputation above (and `npm run check:results`) is the authoritative reading of the same measurements.",
+    "stored": {
+      "all_cloud_baseline": "unavailable (pre-v1.1 all-or-nothing rule)",
+      "savings": "n/a",
+      "ablation": "available=false (pre-v1.1 rule)"
+    },
+    "check_command": "npm run check:results"
+  },
+  "evidence_files": [
+    "reports/raw/cloud-only.json",
+    "reports/raw/local-only.json",
+    "reports/raw/hybrid.json",
+    "reports/raw/offline.json",
+    "reports/day30-t3-offline-cloud-only-probe.json",
+    "reports/day30-t3-offline-block.log",
+    "reports/day30-t3-runs-phase-a.log",
+    "reports/day30-t3-gateway-online.log",
+    "reports/day30-t3-gateway-offline.log",
+    "reports/day30-t3-summary.md"
+  ]
+}

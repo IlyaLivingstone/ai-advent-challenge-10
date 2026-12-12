@@ -1,0 +1,150 @@
+{
+  "schema": "day30-t4-privacy-scan-v1",
+  "generated_at": "2026-12-11T21:59:51.151Z",
+  "tool": "scripts/check-final-privacy.mjs",
+  "verdict": "pass",
+  "scanned_files": 25,
+  "scanned": [
+    {
+      "file": "reports/day30-demo-timeline.json",
+      "bytes": 4105,
+      "binary": false
+    },
+    {
+      "file": "reports/day30-t3-env.json",
+      "bytes": 7642,
+      "binary": false
+    },
+    {
+      "file": "reports/day30-t3-gateway-offline.log",
+      "bytes": 190,
+      "binary": false
+    },
+    {
+      "file": "reports/day30-t3-gateway-online.log",
+      "bytes": 211,
+      "binary": false
+    },
+    {
+      "file": "reports/day30-t3-offline-block.log",
+      "bytes": 5639,
+      "binary": false
+    },
+    {
+      "file": "reports/day30-t3-offline-cloud-only-probe.json",
+      "bytes": 28479,
+      "binary": false
+    },
+    {
+      "file": "reports/day30-t3-provenance.json",
+      "bytes": 33035,
+      "binary": false
+    },
+    {
+      "file": "reports/day30-t3-runs-phase-a.log",
+      "bytes": 2779,
+      "binary": false
+    },
+    {
+      "file": "reports/day30-t3-summary.md",
+      "bytes": 12650,
+      "binary": false
+    },
+    {
+      "file": "reports/day30-t4-privacy-scan.json",
+      "bytes": 3028,
+      "binary": false
+    },
+    {
+      "file": "reports/day30-t4-summary.json",
+      "bytes": 28144,
+      "binary": false
+    },
+    {
+      "file": "reports/raw/cloud-only.json",
+      "bytes": 73507,
+      "binary": false
+    },
+    {
+      "file": "reports/raw/hybrid.json",
+      "bytes": 84328,
+      "binary": false
+    },
+    {
+      "file": "reports/raw/local-only.json",
+      "bytes": 78220,
+      "binary": false
+    },
+    {
+      "file": "reports/raw/offline.json",
+      "bytes": 78053,
+      "binary": false
+    },
+    {
+      "file": "Demo30.mov",
+      "bytes": 6204177,
+      "binary": true
+    },
+    {
+      "file": "src/static/app.js",
+      "bytes": 32070,
+      "binary": false
+    },
+    {
+      "file": "src/static/favicon.svg",
+      "bytes": 486,
+      "binary": false
+    },
+    {
+      "file": "src/static/index.html",
+      "bytes": 10415,
+      "binary": false
+    },
+    {
+      "file": "src/static/styles.css",
+      "bytes": 9285,
+      "binary": false
+    },
+    {
+      "file": "docs/day30-report.md",
+      "bytes": 20748,
+      "binary": false
+    },
+    {
+      "file": "README.md",
+      "bytes": 19037,
+      "binary": false
+    },
+    {
+      "file": "VIDEO_SCRIPT.md",
+      "bytes": 9831,
+      "binary": false
+    },
+    {
+      "file": "package.json",
+      "bytes": 1214,
+      "binary": false
+    },
+    {
+      "file": ".env.example",
+      "bytes": 385,
+      "binary": false
+    }
+  ],
+  "private_ids": [
+    "q06",
+    "q07",
+    "q08",
+    "q09"
+  ],
+  "checks": {
+    "no_key_like_values": true,
+    "no_real_email_phone_card": true,
+    "no_private_request_text": true,
+    "no_env": true,
+    "raw_records_have_no_text": true,
+    "private_cloud_attempts_zero": true,
+    "private_cloud_egress_zero": true
+  },
+  "problems": []
+}

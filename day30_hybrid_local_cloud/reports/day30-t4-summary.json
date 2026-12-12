@@ -1,0 +1,1124 @@
+{
+  "schema": "day30-t4-summary-v1",
+  "generated_at": "2026-12-11T21:59:48.699Z",
+  "generated_by": "scripts/build-t4-summary.mjs",
+  "contract": {
+    "id": "day30-hybrid-local-cloud-contract-v1",
+    "amendment": "v1.1",
+    "threshold": 0.75,
+    "ablation_thresholds": [
+      0.5,
+      0.6,
+      0.7,
+      0.75,
+      0.8,
+      0.9
+    ]
+  },
+  "dataset": {
+    "id": "day30-hybrid-20-v1",
+    "version": 1,
+    "n": 20,
+    "counts": {
+      "total": 20,
+      "simple": 5,
+      "private": 4,
+      "complex": 4,
+      "long_context": 4,
+      "uncertain_precision": 3
+    },
+    "private_ids": [
+      "q06",
+      "q07",
+      "q08",
+      "q09"
+    ],
+    "non_private_ids": [
+      "q01",
+      "q02",
+      "q03",
+      "q04",
+      "q05",
+      "q10",
+      "q11",
+      "q12",
+      "q13",
+      "q14",
+      "q15",
+      "q16",
+      "q17",
+      "q18",
+      "q19",
+      "q20"
+    ]
+  },
+  "source": {
+    "kind": "saved t3 live measurements",
+    "no_simulation": true,
+    "no_model_calls_in_this_build": true,
+    "raw_files": [
+      {
+        "scenario": "cloud-only",
+        "file": "reports/raw/cloud-only.json",
+        "sha256": "972e90449f202d9a0098e2b67271c2477cf75713e22e1b9f2faa376596f04e5f",
+        "bytes": 73507,
+        "run_id": "run-20261211211314-01",
+        "status": "completed",
+        "finished_at": "2026-12-11T21:13:40.168Z",
+        "records": 20,
+        "matches_provenance": true
+      },
+      {
+        "scenario": "local-only",
+        "file": "reports/raw/local-only.json",
+        "sha256": "538e951ac0353e25de1ead4f9069c3ce221b4d58ff7a88c0f4dc72977fa4548a",
+        "bytes": 78220,
+        "run_id": "run-20261211211341-02",
+        "status": "completed",
+        "finished_at": "2026-12-11T21:14:11.253Z",
+        "records": 20,
+        "matches_provenance": true
+      },
+      {
+        "scenario": "hybrid",
+        "file": "reports/raw/hybrid.json",
+        "sha256": "3fb1234df5fa192ac4feae943a8abebb24a6bf750bb8d77e419de596cda61a5f",
+        "bytes": 84328,
+        "run_id": "run-20261211211412-03",
+        "status": "completed",
+        "finished_at": "2026-12-11T21:14:44.437Z",
+        "records": 20,
+        "matches_provenance": true
+      },
+      {
+        "scenario": "offline",
+        "file": "reports/raw/offline.json",
+        "sha256": "f93e216b9765943b5e915f25dcc55f80c7e1f7598b9d98bc0ed20755aa9c1c0b",
+        "bytes": 78053,
+        "run_id": "run-20261211211707-01",
+        "status": "completed",
+        "finished_at": "2026-12-11T21:17:32.810Z",
+        "records": 20,
+        "matches_provenance": true
+      }
+    ],
+    "raw_immutable": true,
+    "provenance_file": "reports/day30-t3-provenance.json",
+    "environment": {
+      "captured_at": "2026-12-11T21:13:48Z",
+      "host": "cv8479809.novalocal",
+      "kernel": "6.8.0-106-generic",
+      "cpu": "AMD EPYC-Milan Processor",
+      "cpu_cores": 8,
+      "gpu": "NVIDIA RTX A4000",
+      "gpu_memory_mib": 16376,
+      "driver": "595.45.04",
+      "cuda": "13.2",
+      "ollama": "0.40.22",
+      "node": "v22.24.0",
+      "local_model": "qwen3.5:4b",
+      "local_digest": "d8b0f5e9760c",
+      "cloud_model": "deepseek-chat",
+      "cloud_returned_model": "deepseek-flash",
+      "cloud_rates_usd_per_1m": {
+        "input_usd_per_1m": 0.3,
+        "output_usd_per_1m": 1.2
+      },
+      "offline_block": {
+        "method": "iptables OUTPUT: ACCEPT -o lo; ACCEPT conntrack ESTABLISHED,RELATED; REJECT everything else (all non-loopback NEW egress blocked)",
+        "started_at": "2026-12-11T21:16:51Z",
+        "restored_at": "2026-12-11T21:17:34Z",
+        "probes": {
+          "https_api.deepseek.com": "failed (curl HTTP 000; network unreachable)",
+          "https_1.1.1.1": "failed (curl HTTP 000)",
+          "dns_api.deepseek.com": "failed (getent hosts timed out)",
+          "loopback_ollama_api_version": "{\"version\":\"0.40.22\"} (loopback unaffected)"
+        }
+      }
+    }
+  },
+  "comparison": [
+    {
+      "scenario": "cloud-only",
+      "run_id": "run-20261211211314-01",
+      "status": "completed",
+      "finished_at": "2026-12-11T21:13:40.168Z",
+      "n": 20,
+      "routes": {
+        "local": 4,
+        "cloud": 15,
+        "none": 1
+      },
+      "local_share_pct": 20,
+      "cloud_share_pct": 75,
+      "fallbacks": 0,
+      "fallback_success": 0,
+      "degraded": 1,
+      "privacy_blocks": 4,
+      "errors": {
+        "local": 0,
+        "cloud": 0,
+        "request_errors": 1
+      },
+      "validator_failures": {
+        "local_below_threshold": 1,
+        "cloud_invalid_uncertain": 1
+      },
+      "cloud_cost_usd": 0.015157,
+      "savings_status": "n/a",
+      "savings_usd": null,
+      "savings_pct": null,
+      "savings_reason": "not_hybrid",
+      "device_retained_bytes": 6451,
+      "cloud_egress_bytes": 196334,
+      "cloud_ingress_bytes": 927953,
+      "device_retained_share": 0.0318,
+      "latency": {
+        "local": {
+          "p50_ms": 1111.7,
+          "p95_ms": 1421.4,
+          "mean_ms": 1193.7,
+          "count": 4
+        },
+        "cloud": {
+          "p50_ms": 880.9,
+          "p95_ms": 3789.1,
+          "mean_ms": 1274.8,
+          "count": 16
+        }
+      },
+      "ttft": {
+        "local": {
+          "p50_ms": 129.5,
+          "p95_ms": 144.7,
+          "count": 4
+        },
+        "cloud": {
+          "p50_ms": 544.5,
+          "p95_ms": 797.6,
+          "count": 16
+        }
+      },
+      "tokens": {
+        "local": {
+          "prompt": 1168,
+          "completion": 410
+        },
+        "cloud": {
+          "prompt": 37771,
+          "completion": 3188
+        },
+        "estimated_token_attempts": 0
+      },
+      "local_quality": {
+        "count": 4,
+        "mean_score": 0.8895,
+        "min_score": 0.675
+      },
+      "estimated_token_attempts": 0,
+      "reasons": {
+        "cloud_invalid": 1,
+        "cloud_ok": 15,
+        "privacy_local_only": 4
+      }
+    },
+    {
+      "scenario": "local-only",
+      "run_id": "run-20261211211341-02",
+      "status": "completed",
+      "finished_at": "2026-12-11T21:14:11.253Z",
+      "n": 20,
+      "routes": {
+        "local": 20,
+        "cloud": 0,
+        "none": 0
+      },
+      "local_share_pct": 100,
+      "cloud_share_pct": 0,
+      "fallbacks": 0,
+      "fallback_success": 0,
+      "degraded": 7,
+      "privacy_blocks": 0,
+      "errors": {
+        "local": 0,
+        "cloud": 0,
+        "request_errors": 0
+      },
+      "validator_failures": {
+        "local_below_threshold": 4,
+        "local_invalid_uncertain": 1
+      },
+      "cloud_cost_usd": 0,
+      "savings_status": "n/a",
+      "savings_usd": null,
+      "savings_pct": null,
+      "savings_reason": "not_hybrid",
+      "device_retained_bytes": 207665,
+      "cloud_egress_bytes": 0,
+      "cloud_ingress_bytes": 0,
+      "device_retained_share": 1,
+      "latency": {
+        "local": {
+          "p50_ms": 1229.3,
+          "p95_ms": 3257.5,
+          "mean_ms": 1506.1,
+          "count": 20
+        },
+        "cloud": {
+          "p50_ms": null,
+          "p95_ms": null,
+          "mean_ms": null,
+          "count": 0
+        }
+      },
+      "ttft": {
+        "local": {
+          "p50_ms": 149.8,
+          "p95_ms": 1433.3,
+          "count": 20
+        },
+        "cloud": {
+          "p50_ms": null,
+          "p95_ms": null,
+          "count": 0
+        }
+      },
+      "tokens": {
+        "local": {
+          "prompt": 23024,
+          "completion": 2100
+        },
+        "cloud": {
+          "prompt": 0,
+          "completion": 0
+        },
+        "estimated_token_attempts": 0
+      },
+      "local_quality": {
+        "count": 20,
+        "mean_score": 0.8427,
+        "min_score": 0.4333
+      },
+      "estimated_token_attempts": 0,
+      "reasons": {
+        "mode_local_only": 16,
+        "privacy_local_only": 4
+      }
+    },
+    {
+      "scenario": "hybrid",
+      "run_id": "run-20261211211412-03",
+      "status": "completed",
+      "finished_at": "2026-12-11T21:14:44.437Z",
+      "n": 20,
+      "routes": {
+        "local": 15,
+        "cloud": 5,
+        "none": 0
+      },
+      "local_share_pct": 75,
+      "cloud_share_pct": 25,
+      "fallbacks": 6,
+      "fallback_success": 5,
+      "degraded": 2,
+      "privacy_blocks": 4,
+      "errors": {
+        "local": 0,
+        "cloud": 0,
+        "request_errors": 0
+      },
+      "validator_failures": {
+        "local_below_threshold": 4,
+        "local_invalid_preflight_context_overflow": 2,
+        "local_invalid_uncertain": 1,
+        "cloud_invalid_uncertain": 1
+      },
+      "cloud_cost_usd": 0.009761,
+      "savings_status": "available",
+      "savings_usd": 0.005396,
+      "savings_pct": 35.6,
+      "savings_reason": null,
+      "device_retained_bytes": 65635,
+      "cloud_egress_bytes": 141870,
+      "cloud_ingress_bytes": 400037,
+      "device_retained_share": 0.3163,
+      "latency": {
+        "local": {
+          "p50_ms": 1155.6,
+          "p95_ms": 2781.3,
+          "mean_ms": 1253.9,
+          "count": 18
+        },
+        "cloud": {
+          "p50_ms": 1070.3,
+          "p95_ms": 3642.8,
+          "mean_ms": 1598.2,
+          "count": 6
+        }
+      },
+      "ttft": {
+        "local": {
+          "p50_ms": 146.7,
+          "p95_ms": 321.7,
+          "count": 18
+        },
+        "cloud": {
+          "p50_ms": 676.1,
+          "p95_ms": 850,
+          "count": 6
+        }
+      },
+      "tokens": {
+        "local": {
+          "prompt": 11952,
+          "completion": 1842
+        },
+        "cloud": {
+          "prompt": 26939,
+          "completion": 1399
+        },
+        "estimated_token_attempts": 0
+      },
+      "local_quality": {
+        "count": 15,
+        "mean_score": 0.8872,
+        "min_score": 0.675
+      },
+      "estimated_token_attempts": 0,
+      "reasons": {
+        "cloud_fallback_failed_local_degraded": 1,
+        "cloud_fallback_success": 5,
+        "local_ok": 10,
+        "privacy_local_only": 4
+      }
+    },
+    {
+      "scenario": "offline",
+      "run_id": "run-20261211211707-01",
+      "status": "completed",
+      "finished_at": "2026-12-11T21:17:32.810Z",
+      "n": 20,
+      "routes": {
+        "local": 20,
+        "cloud": 0,
+        "none": 0
+      },
+      "local_share_pct": 100,
+      "cloud_share_pct": 0,
+      "fallbacks": 0,
+      "fallback_success": 0,
+      "degraded": 7,
+      "privacy_blocks": 0,
+      "errors": {
+        "local": 0,
+        "cloud": 0,
+        "request_errors": 0
+      },
+      "validator_failures": {
+        "local_below_threshold": 4,
+        "local_invalid_uncertain": 1
+      },
+      "cloud_cost_usd": 0,
+      "savings_status": "n/a",
+      "savings_usd": null,
+      "savings_pct": null,
+      "savings_reason": "not_hybrid",
+      "device_retained_bytes": 207665,
+      "cloud_egress_bytes": 0,
+      "cloud_ingress_bytes": 0,
+      "device_retained_share": 1,
+      "latency": {
+        "local": {
+          "p50_ms": 1113.5,
+          "p95_ms": 2416.2,
+          "mean_ms": 1248.9,
+          "count": 20
+        },
+        "cloud": {
+          "p50_ms": null,
+          "p95_ms": null,
+          "mean_ms": null,
+          "count": 0
+        }
+      },
+      "ttft": {
+        "local": {
+          "p50_ms": 129.6,
+          "p95_ms": 249.7,
+          "count": 20
+        },
+        "cloud": {
+          "p50_ms": null,
+          "p95_ms": null,
+          "count": 0
+        }
+      },
+      "tokens": {
+        "local": {
+          "prompt": 23024,
+          "completion": 2100
+        },
+        "cloud": {
+          "prompt": 0,
+          "completion": 0
+        },
+        "estimated_token_attempts": 0
+      },
+      "local_quality": {
+        "count": 20,
+        "mean_score": 0.8427,
+        "min_score": 0.4333
+      },
+      "estimated_token_attempts": 0,
+      "reasons": {
+        "mode_offline": 16,
+        "privacy_local_only": 4
+      }
+    }
+  ],
+  "baseline": {
+    "status": "available",
+    "scope": "cloud-only on 16 non-private requests",
+    "n_non_private": 16,
+    "privacy_holdout": 4,
+    "cloud_cost_usd": 0.015157,
+    "measured_count": 16,
+    "measured_ids": [
+      "q01",
+      "q02",
+      "q03",
+      "q04",
+      "q05",
+      "q10",
+      "q11",
+      "q12",
+      "q13",
+      "q14",
+      "q15",
+      "q16",
+      "q17",
+      "q18",
+      "q19",
+      "q20"
+    ],
+    "missing_ids": [],
+    "degraded_ids": [],
+    "successful_count": 15,
+    "successful_ids": [
+      "q01",
+      "q02",
+      "q03",
+      "q04",
+      "q05",
+      "q10",
+      "q11",
+      "q12",
+      "q13",
+      "q14",
+      "q15",
+      "q16",
+      "q17",
+      "q18",
+      "q19"
+    ],
+    "failed_count": 1,
+    "failed_ids": [
+      "q20"
+    ],
+    "cloud_cost_usd_full": 0.015156899999999997,
+    "attempt_cost_usd": 0.015157,
+    "successful_cloud_cost_usd": 0.014963,
+    "failed_cloud_cost_usd": 0.000194,
+    "cost_rule": "sum of measured cloud attempts for the 16 non-private requests, including failed attempts",
+    "latency": {
+      "count": 16,
+      "mean_ms": 1274.8,
+      "p50_ms": 880.9,
+      "p95_ms": 3789.1
+    },
+    "tokens": {
+      "prompt": 37771,
+      "completion": 3188
+    },
+    "estimated_token_attempts": 0,
+    "note": "A failed measured cloud attempt (q20 in the live run) is kept as a failed id, not as a successful cloud answer and not as a missing row."
+  },
+  "savings": {
+    "status": "available",
+    "n": 16,
+    "measured_ids": [
+      "q01",
+      "q02",
+      "q03",
+      "q04",
+      "q05",
+      "q10",
+      "q11",
+      "q12",
+      "q13",
+      "q14",
+      "q15",
+      "q16",
+      "q17",
+      "q18",
+      "q19",
+      "q20"
+    ],
+    "baseline_cloud_cost_usd": 0.015157,
+    "hybrid_cloud_cost_usd": 0.009761,
+    "hybrid_attempted_ids": [
+      "q04",
+      "q10",
+      "q14",
+      "q15",
+      "q19",
+      "q20"
+    ],
+    "hybrid_failed_attempt_ids": [
+      "q20"
+    ],
+    "hybrid_degraded_ids": [
+      "q20"
+    ],
+    "baseline_successful_ids": [
+      "q01",
+      "q02",
+      "q03",
+      "q04",
+      "q05",
+      "q10",
+      "q11",
+      "q12",
+      "q13",
+      "q14",
+      "q15",
+      "q16",
+      "q17",
+      "q18",
+      "q19"
+    ],
+    "baseline_failed_ids": [
+      "q20"
+    ],
+    "usd": 0.005396,
+    "pct": 35.6,
+    "cost_rule": "baseline total minus the hybrid cloud cost over the same 16 measured attempts, including failed attempts"
+  },
+  "ablation": {
+    "available": true,
+    "derived_from_saved_measurements": true,
+    "no_model_calls": true,
+    "default_threshold": 0.75,
+    "thresholds": [
+      0.5,
+      0.6,
+      0.7,
+      0.75,
+      0.8,
+      0.9
+    ],
+    "consistency": {
+      "threshold": 0.75,
+      "valid": true,
+      "mismatched_ids": [],
+      "degraded_local_ids": [
+        "q20"
+      ],
+      "failed_fallback_ids": [
+        "q20"
+      ],
+      "note": "At the default threshold the derived route set must equal the live hybrid run. A failed measured cloud fallback with a local answer is modeled as degraded local, not as a successful cloud answer."
+    },
+    "default_row": {
+      "threshold": 0.75,
+      "is_default": true,
+      "local_count": 15,
+      "local_eligible_count": 14,
+      "local_share_pct": 75,
+      "fallbacks": 6,
+      "fallback_success": 5,
+      "failed_fallback_ids": [
+        "q20"
+      ],
+      "degraded_local_count": 1,
+      "degraded_local_ids": [
+        "q20"
+      ],
+      "no_answer_ids": [],
+      "cloud_cost_usd": 0.009745,
+      "cloud_cost_status": "measured",
+      "cloud_cost_rule": "measured cloud-only attempt cost for every derived fallback, including failed attempts",
+      "savings_usd": 0.005412,
+      "savings_pct": 35.71,
+      "mean_local_score": 0.8872,
+      "min_local_score": 0.675,
+      "mismatch_ids_vs_live": [],
+      "matches_live": true,
+      "n": 20,
+      "privacy_floor": 4
+    },
+    "rows": [
+      {
+        "threshold": 0.5,
+        "is_default": false,
+        "local_count": 17,
+        "local_eligible_count": 16,
+        "local_share_pct": 85,
+        "fallbacks": 4,
+        "fallback_success": 3,
+        "failed_fallback_ids": [
+          "q20"
+        ],
+        "degraded_local_count": 1,
+        "degraded_local_ids": [
+          "q20"
+        ],
+        "no_answer_ids": [],
+        "cloud_cost_usd": 0.008584,
+        "cloud_cost_status": "measured",
+        "cloud_cost_rule": "measured cloud-only attempt cost for every derived fallback, including failed attempts",
+        "savings_usd": 0.006572,
+        "savings_pct": 43.36,
+        "mean_local_score": 0.8545,
+        "min_local_score": 0.5188,
+        "mismatch_ids_vs_live": [
+          "q04",
+          "q10"
+        ],
+        "matches_live": false,
+        "n": 20,
+        "privacy_floor": 4
+      },
+      {
+        "threshold": 0.6,
+        "is_default": false,
+        "local_count": 16,
+        "local_eligible_count": 15,
+        "local_share_pct": 80,
+        "fallbacks": 5,
+        "fallback_success": 4,
+        "failed_fallback_ids": [
+          "q20"
+        ],
+        "degraded_local_count": 1,
+        "degraded_local_ids": [
+          "q20"
+        ],
+        "no_answer_ids": [],
+        "cloud_cost_usd": 0.008702,
+        "cloud_cost_status": "measured",
+        "cloud_cost_rule": "measured cloud-only attempt cost for every derived fallback, including failed attempts",
+        "savings_usd": 0.006455,
+        "savings_pct": 42.59,
+        "mean_local_score": 0.8755,
+        "min_local_score": 0.675,
+        "mismatch_ids_vs_live": [
+          "q10"
+        ],
+        "matches_live": false,
+        "n": 20,
+        "privacy_floor": 4
+      },
+      {
+        "threshold": 0.7,
+        "is_default": false,
+        "local_count": 16,
+        "local_eligible_count": 15,
+        "local_share_pct": 80,
+        "fallbacks": 5,
+        "fallback_success": 4,
+        "failed_fallback_ids": [
+          "q20"
+        ],
+        "degraded_local_count": 1,
+        "degraded_local_ids": [
+          "q20"
+        ],
+        "no_answer_ids": [],
+        "cloud_cost_usd": 0.008702,
+        "cloud_cost_status": "measured",
+        "cloud_cost_rule": "measured cloud-only attempt cost for every derived fallback, including failed attempts",
+        "savings_usd": 0.006455,
+        "savings_pct": 42.59,
+        "mean_local_score": 0.8755,
+        "min_local_score": 0.675,
+        "mismatch_ids_vs_live": [
+          "q10"
+        ],
+        "matches_live": false,
+        "n": 20,
+        "privacy_floor": 4
+      },
+      {
+        "threshold": 0.75,
+        "is_default": true,
+        "local_count": 15,
+        "local_eligible_count": 14,
+        "local_share_pct": 75,
+        "fallbacks": 6,
+        "fallback_success": 5,
+        "failed_fallback_ids": [
+          "q20"
+        ],
+        "degraded_local_count": 1,
+        "degraded_local_ids": [
+          "q20"
+        ],
+        "no_answer_ids": [],
+        "cloud_cost_usd": 0.009745,
+        "cloud_cost_status": "measured",
+        "cloud_cost_rule": "measured cloud-only attempt cost for every derived fallback, including failed attempts",
+        "savings_usd": 0.005412,
+        "savings_pct": 35.71,
+        "mean_local_score": 0.8872,
+        "min_local_score": 0.675,
+        "mismatch_ids_vs_live": [],
+        "matches_live": true,
+        "n": 20,
+        "privacy_floor": 4
+      },
+      {
+        "threshold": 0.8,
+        "is_default": false,
+        "local_count": 15,
+        "local_eligible_count": 14,
+        "local_share_pct": 75,
+        "fallbacks": 6,
+        "fallback_success": 5,
+        "failed_fallback_ids": [
+          "q20"
+        ],
+        "degraded_local_count": 1,
+        "degraded_local_ids": [
+          "q20"
+        ],
+        "no_answer_ids": [],
+        "cloud_cost_usd": 0.009745,
+        "cloud_cost_status": "measured",
+        "cloud_cost_rule": "measured cloud-only attempt cost for every derived fallback, including failed attempts",
+        "savings_usd": 0.005412,
+        "savings_pct": 35.71,
+        "mean_local_score": 0.8872,
+        "min_local_score": 0.675,
+        "mismatch_ids_vs_live": [],
+        "matches_live": true,
+        "n": 20,
+        "privacy_floor": 4
+      },
+      {
+        "threshold": 0.9,
+        "is_default": false,
+        "local_count": 10,
+        "local_eligible_count": 9,
+        "local_share_pct": 50,
+        "fallbacks": 11,
+        "fallback_success": 10,
+        "failed_fallback_ids": [
+          "q20"
+        ],
+        "degraded_local_count": 1,
+        "degraded_local_ids": [
+          "q20"
+        ],
+        "no_answer_ids": [],
+        "cloud_cost_usd": 0.011084,
+        "cloud_cost_status": "measured",
+        "cloud_cost_rule": "measured cloud-only attempt cost for every derived fallback, including failed attempts",
+        "savings_usd": 0.004073,
+        "savings_pct": 26.87,
+        "mean_local_score": 0.9083,
+        "min_local_score": 0.675,
+        "mismatch_ids_vs_live": [
+          "q01",
+          "q02",
+          "q05",
+          "q12",
+          "q18"
+        ],
+        "matches_live": false,
+        "n": 20,
+        "privacy_floor": 4
+      }
+    ]
+  },
+  "hybrid_detail": {
+    "local_ids": [
+      "q01",
+      "q02",
+      "q03",
+      "q05",
+      "q06",
+      "q07",
+      "q08",
+      "q09",
+      "q11",
+      "q12",
+      "q13",
+      "q16",
+      "q17",
+      "q18",
+      "q20"
+    ],
+    "cloud_ids": [
+      "q04",
+      "q10",
+      "q14",
+      "q15",
+      "q19"
+    ],
+    "degraded_ids": [
+      "q08",
+      "q20"
+    ],
+    "privacy_ids": [
+      "q06",
+      "q07",
+      "q08",
+      "q09"
+    ],
+    "fallbacks": [
+      {
+        "id": "q04",
+        "category": "simple",
+        "route": "cloud",
+        "reason": "cloud_fallback_success",
+        "degraded": false,
+        "local_attempted": true,
+        "local_score": 0.51875,
+        "local_failure_code": "local_below_threshold",
+        "cloud_cost_usd": 0.0001176,
+        "cloud_latency_ms": 722.2,
+        "cloud_tokens": {
+          "prompt": 264,
+          "completion": 32
+        },
+        "error_code": null
+      },
+      {
+        "id": "q10",
+        "category": "complex",
+        "route": "cloud",
+        "reason": "cloud_fallback_success",
+        "degraded": false,
+        "local_attempted": true,
+        "local_score": 0.7,
+        "local_failure_code": "local_below_threshold",
+        "cloud_cost_usd": 0.0009672,
+        "cloud_latency_ms": 3642.8,
+        "cloud_tokens": {
+          "prompt": 304,
+          "completion": 730
+        },
+        "error_code": null
+      },
+      {
+        "id": "q14",
+        "category": "long_context",
+        "route": "cloud",
+        "reason": "cloud_fallback_success",
+        "degraded": false,
+        "local_attempted": false,
+        "local_score": null,
+        "local_failure_code": "local_invalid_preflight_context_overflow",
+        "cloud_cost_usd": 0.0044139,
+        "cloud_latency_ms": 2009.7,
+        "cloud_tokens": {
+          "prompt": 12929,
+          "completion": 446
+        },
+        "error_code": null
+      },
+      {
+        "id": "q15",
+        "category": "long_context",
+        "route": "cloud",
+        "reason": "cloud_fallback_success",
+        "degraded": false,
+        "local_attempted": false,
+        "local_score": null,
+        "local_failure_code": "local_invalid_preflight_context_overflow",
+        "cloud_cost_usd": 0.0039399,
+        "cloud_latency_ms": 1070.3,
+        "cloud_tokens": {
+          "prompt": 12921,
+          "completion": 53
+        },
+        "error_code": null
+      },
+      {
+        "id": "q19",
+        "category": "uncertain_precision",
+        "route": "cloud",
+        "reason": "cloud_fallback_success",
+        "degraded": false,
+        "local_attempted": true,
+        "local_score": 0.433333,
+        "local_failure_code": "local_below_threshold",
+        "cloud_cost_usd": 0.00014340000000000002,
+        "cloud_latency_ms": 1094.2,
+        "cloud_tokens": {
+          "prompt": 266,
+          "completion": 53
+        },
+        "error_code": null
+      },
+      {
+        "id": "q20",
+        "category": "uncertain_precision",
+        "route": "local",
+        "reason": "cloud_fallback_failed_local_degraded",
+        "degraded": true,
+        "local_attempted": true,
+        "local_score": 0.7,
+        "local_failure_code": "local_invalid_uncertain",
+        "cloud_cost_usd": 0.0001785,
+        "cloud_latency_ms": 1050.1,
+        "cloud_tokens": {
+          "prompt": 255,
+          "completion": 85
+        },
+        "error_code": null
+      }
+    ],
+    "categories": {
+      "simple": {
+        "n": 5,
+        "local": 4,
+        "cloud": 1,
+        "none": 0,
+        "degraded": 0
+      },
+      "private": {
+        "n": 4,
+        "local": 4,
+        "cloud": 0,
+        "none": 0,
+        "degraded": 1
+      },
+      "complex": {
+        "n": 4,
+        "local": 3,
+        "cloud": 1,
+        "none": 0,
+        "degraded": 0
+      },
+      "long_context": {
+        "n": 4,
+        "local": 2,
+        "cloud": 2,
+        "none": 0,
+        "degraded": 0
+      },
+      "uncertain_precision": {
+        "n": 3,
+        "local": 2,
+        "cloud": 1,
+        "none": 0,
+        "degraded": 1
+      }
+    },
+    "reasons": {
+      "cloud_fallback_failed_local_degraded": 1,
+      "cloud_fallback_success": 5,
+      "local_ok": 10,
+      "privacy_local_only": 4
+    },
+    "validator_failures": {
+      "local_below_threshold": 4,
+      "local_invalid_preflight_context_overflow": 2,
+      "local_invalid_uncertain": 1,
+      "cloud_invalid_uncertain": 1
+    }
+  },
+  "privacy": {
+    "holdout": 4,
+    "private_ids": [
+      "q06",
+      "q07",
+      "q08",
+      "q09"
+    ],
+    "private_device_retained_bytes": 6451,
+    "private_cloud_egress_bytes": 0,
+    "private_cloud_attempts": 0,
+    "texts_stored_in_raw": false,
+    "key_in_browser_or_reports": false,
+    "note": "Private requests never reach cloud; device-retained counts local prompt+answer bytes; cloud egress is bytes actually sent. Local host is the GPU VPS, not the user laptop."
+  },
+  "errors": {
+    "by_scenario": [
+      {
+        "scenario": "cloud-only",
+        "request_errors": 1,
+        "local_attempt_errors": 0,
+        "cloud_attempt_errors": 0,
+        "degraded": 1,
+        "validator_failures": {
+          "local_below_threshold": 1,
+          "cloud_invalid_uncertain": 1
+        }
+      },
+      {
+        "scenario": "local-only",
+        "request_errors": 0,
+        "local_attempt_errors": 0,
+        "cloud_attempt_errors": 0,
+        "degraded": 7,
+        "validator_failures": {
+          "local_below_threshold": 4,
+          "local_invalid_uncertain": 1
+        }
+      },
+      {
+        "scenario": "hybrid",
+        "request_errors": 0,
+        "local_attempt_errors": 0,
+        "cloud_attempt_errors": 0,
+        "degraded": 2,
+        "validator_failures": {
+          "local_below_threshold": 4,
+          "local_invalid_preflight_context_overflow": 2,
+          "local_invalid_uncertain": 1,
+          "cloud_invalid_uncertain": 1
+        }
+      },
+      {
+        "scenario": "offline",
+        "request_errors": 0,
+        "local_attempt_errors": 0,
+        "cloud_attempt_errors": 0,
+        "degraded": 7,
+        "validator_failures": {
+          "local_below_threshold": 4,
+          "local_invalid_uncertain": 1
+        }
+      }
+    ],
+    "q20": {
+      "live_data": true,
+      "cloud_only": {
+        "route": "none",
+        "reason": "cloud_invalid",
+        "error_code": "cloud_invalid",
+        "cloud_attempts": 1,
+        "cloud_cost_usd": 0.0001941
+      },
+      "hybrid": {
+        "route": "local",
+        "reason": "cloud_fallback_failed_local_degraded",
+        "degraded": true,
+        "cloud_attempts": 1,
+        "cloud_cost_usd": 0.0001785
+      },
+      "note": "A measured failed cloud attempt is in the baseline with an explicit failed id; it is never counted as a successful cloud answer and never retried."
+    }
+  },
+  "artifacts": {
+    "report": "docs/day30-report.md",
+    "video": "Demo30.mov",
+    "video_script": "VIDEO_SCRIPT.md",
+    "report_exists": true,
+    "video_exists": true,
+    "video_script_exists": true
+  }
+}

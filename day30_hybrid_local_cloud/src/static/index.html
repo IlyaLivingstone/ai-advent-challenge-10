@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Day 30 — hybrid local/cloud</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">D30</span>
+      <div>
+        <h1>Hybrid local/cloud</h1>
+        <p class="subtitle">local-first → детерминированная проверка → максимум один cloud fallback · без RAG</p>
+      </div>
+    </div>
+    <div class="status-strip" aria-live="polite">
+      <span class="pill" id="status-offline">offline: ?</span>
+      <span class="pill" id="status-threshold">threshold: ?</span>
+      <span class="pill" id="status-privacy">privacy detector: ?</span>
+      <span class="pill" id="status-dataset">20 запросов</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="chat panel" aria-label="Чат">
+      <div class="panel-head">
+        <h2>Чат</h2>
+        <span class="hint">режим выбирается на каждое сообщение</span>
+      </div>
+      <div class="messages" id="messages">
+        <div class="empty" id="chat-empty">
+          <p>Начните с обычного сообщения. Сообщение уйдёт по выбранному режиму; приватные данные никогда не пойдут в cloud.</p>
+        </div>
+      </div>
+      <form class="composer" id="chat-form">
+        <div class="composer-controls">
+          <label class="field">
+            <span>Режим</span>
+            <select id="mode-select" name="mode">
+              <option value="hybrid" selected>hybrid</option>
+              <option value="local-only">local-only</option>
+              <option value="cloud-only">cloud-only</option>
+              <option value="offline">offline</option>
+            </select>
+          </label>
+          <label class="toggle">
+            <input type="checkbox" id="private-toggle">
+            <span>Приватно (только локально)</span>
+          </label>
+          <div class="composer-actions">
+            <button type="submit" id="send-button" class="primary">Send</button>
+            <button type="button" id="stop-button" class="danger" disabled>Stop</button>
+          </div>
+        </div>
+        <label class="field full">
+          <span class="sr-only">Сообщение</span>
+          <textarea id="chat-input" rows="3" placeholder="Спросите что-нибудь… (⌘/Ctrl+Enter — отправить)"></textarea>
+        </label>
+        <div class="chat-note" id="chat-note">Default: hybrid. Смена режима не переиспользует прошлый маршрут.</div>
+      </form>
+    </section>
+
+    <aside class="right panel" aria-label="Эксперименты">
+      <div class="panel-head">
+        <h2>Полные эксперименты</h2>
+        <button type="button" id="refresh-status" class="ghost">Обновить статус</button>
+      </div>
+
+      <section class="card">
+        <h3>Статус</h3>
+        <dl class="status-grid">
+          <div><dt>Local</dt><dd id="status-local">…</dd></div>
+          <div><dt>Cloud</dt><dd id="status-cloud">…</dd></div>
+          <div><dt>Model</dt><dd id="status-model">…</dd></div>
+          <div><dt>Digest</dt><dd id="status-digest">…</dd></div>
+          <div><dt>Threshold</dt><dd id="status-threshold-full">…</dd></div>
+          <div><dt>Privacy</dt><dd id="status-privacy-full">…</dd></div>
+        </dl>
+      </section>
+
+      <section class="card" id="rule-card">
+        <h3>Правило в коде <span class="hint">без RAG</span></h3>
+        <ol class="rule-list">
+          <li><strong>privacy &gt; mode:</strong> приватный флаг или PII → только local, cloud не вызывается.</li>
+          <li><strong>cloud-only:</strong> cloud, но private всё равно остаётся local.</li>
+          <li><strong>local-only / offline:</strong> только local; <code>mode=offline</code> никогда не вызывает cloud (0 attempts/egress), а <code>DAY30_OFFLINE=1</code> не создаёт cloud-клиент вовсе.</li>
+          <li><strong>hybrid:</strong> local → 10 детерминированных гейтов и score ≥ 0.75 → иначе максимум один cloud fallback, без retry.</li>
+        </ol>
+        <p class="hint">Причины: local_ok · cloud_fallback_success · cloud_fallback_failed_local_degraded · privacy_local_only · mode_local_only/mode_offline.</p>
+      </section>
+
+      <section class="card" id="saved-results-card">
+        <div class="card-head">
+          <h3>Итоги t3/t4 <span class="hint">live VPS · сохранённые замеры</span></h3>
+          <div class="export-links">
+            <a id="saved-report-link" class="ghost" href="/report" target="_blank" rel="noopener">Отчёт</a>
+            <a id="saved-video-link" class="ghost" href="/video" target="_blank" rel="noopener">Видео</a>
+          </div>
+        </div>
+        <p class="empty-inline" id="saved-results-empty">Сохранённых замеров нет: выполните <code>npm run report:build</code>.</p>
+        <div class="table-wrap" id="saved-results-table-wrap" hidden>
+          <table id="saved-results-table" class="data-table">
+            <thead>
+              <tr>
+                <th>scenario</th><th>local</th><th>fallbacks</th><th>cloud cost</th>
+                <th>savings</th><th>device B</th><th>egress B</th><th>errors</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <p class="hint" id="saved-results-note"></p>
+        </div>
+      </section>
+
+      <section class="card">
+        <h3>Полные прогоны <span class="hint">20 запросов · один активный run</span></h3>
+        <div class="run-buttons">
+          <button type="button" class="run-button" data-scenario="local-only" id="run-local-only">local-only (20)</button>
+          <button type="button" class="run-button" data-scenario="cloud-only" id="run-cloud-only">cloud-only (20)</button>
+          <button type="button" class="run-button" data-scenario="hybrid" id="run-hybrid">hybrid (20)</button>
+          <button type="button" class="run-button" data-scenario="offline" id="run-offline">offline (20)</button>
+        </div>
+        <p class="progress" id="run-progress">Прогонов ещё нет.</p>
+        <div class="run-actions">
+          <button type="button" id="run-cancel" class="danger" disabled>Cancel</button>
+          <span class="hint" id="run-note"></span>
+        </div>
+        <p class="banner" id="honesty-banner">
+          До первого прогона таблица пустая, а не нулевая. Все цифры ниже — только из реального прогона или из
+          сохранённых замеров; симуляций нет. Ablation — пересчёт по сохранённым замерам, не новый прогон.
+        </p>
+      </section>
+
+      <section class="card">
+        <h3>Агрегаты <span class="hint" id="aggregate-n"></span></h3>
+        <div id="aggregates" class="aggregates"></div>
+        <p class="empty-inline" id="aggregates-empty">Пустое состояние: агрегаты появятся после прогона.</p>
+      </section>
+
+      <section class="card">
+        <h3>All-cloud baseline и экономия</h3>
+        <dl class="status-grid">
+          <div><dt>Baseline (16 non-private, measured attempts)</dt><dd id="all-cloud-baseline">—</dd></div>
+          <div><dt>Savings</dt><dd id="savings">—</dd></div>
+          <div><dt>Privacy holdout</dt><dd id="privacy-holdout">4 (не отправлялись)</dd></div>
+        </dl>
+        <p class="hint">Baseline — cloud-only на 16 non-private; 4 приватных исключены и не отправлялись.</p>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h3>Threshold ablation <span class="hint">derived, без новых вызовов</span></h3>
+          <button type="button" id="ablation-refresh" class="ghost">Пересчитать</button>
+        </div>
+        <div id="ablation">
+          <p class="empty-inline" id="ablation-empty">Ablation появится после завершённых hybrid и cloud-only прогонов.</p>
+          <div class="table-wrap" id="ablation-table-wrap" hidden>
+            <table id="ablation-table" class="data-table">
+              <thead>
+                <tr>
+                  <th>τ</th><th>local</th><th>fallbacks</th><th>degraded</th><th>cloud cost</th>
+                  <th>savings</th><th>mean score</th><th>min score</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+            <p class="hint" id="ablation-note"></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h3>Результаты по запросам <span class="hint" id="results-n"></span></h3>
+          <div class="export-links">
+            <a id="export-json" class="ghost" href="#" hidden>JSON</a>
+            <a id="export-csv" class="ghost" href="#" hidden>CSV</a>
+          </div>
+        </div>
+        <p class="empty-inline" id="results-empty">До прогона записей нет — это пустое состояние, не нули.</p>
+        <div class="table-wrap" id="results-table-wrap" hidden>
+          <table id="results-table" class="data-table">
+            <thead>
+              <tr>
+                <th>id</th><th>cat</th><th>route</th><th>reason</th><th>quality</th>
+                <th>local ms</th><th>cloud ms</th><th>tokens</th><th>cost</th>
+                <th>egress B</th><th>device B</th><th>degraded</th><th>privacy</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,757 @@
+{
+  "contract_id": "day30-hybrid-local-cloud-contract-v1",
+  "version": 1,
+  "frozen_at": "2026-12-11",
+  "status": "frozen",
+  "source_of_truth": {
+    "human": "docs/day30-hybrid-contract.md",
+    "requests": "config/requests.json",
+    "prompt": "config/prompts/answer-v1.txt",
+    "note": "The routing decision is implemented only in code. The prompt defines output format only and must not contain routing terms, thresholds, provider names or fallback instructions."
+  },
+  "app": {
+    "project_dir": "day30_hybrid_local_cloud",
+    "port": 3097,
+    "bind": "127.0.0.1",
+    "runtime": "Node.js >= 22; no DSH runtime and no RAG/embedding dependency",
+    "start": "npm run dev (or npm run ui)"
+  },
+  "definitions": {
+    "local": "Self-hosted Ollama on the same host as the gateway. No third-party model provider.",
+    "cloud": "DeepSeek chat-completions API reached only by the gateway via a server-side proxy; the browser never holds the API key.",
+    "device": "The host that runs the gateway and Ollama (in the demo: the GPU VPS). \"Device-retained\" means bytes handled without third-party cloud egress, not \"bytes kept on the user laptop\".",
+    "request": "One user message with optional history and optional user-provided context. No retrieval, no embeddings, no index.",
+    "scenario": "A run over all 20 frozen requests in one mode (local-only, cloud-only, hybrid or offline)."
+  },
+  "prompt": {
+    "version": "answer-v1",
+    "path": "config/prompts/answer-v1.txt",
+    "sha256": "707c3efd6f4327901d25a8d855bf3aeaa8cb059f9be4c1e8f549ddc10a918e5b",
+    "role": "system",
+    "format_only": true,
+    "forbidden_terms": [
+      "cloud",
+      "fallback",
+      "route",
+      "routing",
+      "threshold",
+      "local",
+      "provider",
+      "switch",
+      "offload"
+    ],
+    "user_template": "{{history}}{{question}}{{context_block}}",
+    "history_format": "One line per previous turn: \"user: <text>\" or \"assistant: <text>\"; at most the last 4 turns (8 lines).",
+    "context_block": "\n\n<context>\n{{context}}\n</context>",
+    "max_history_turns": 4,
+    "note": "The same system prompt and user template are sent to local and cloud. Required terms and expected routes are server-side metadata and are never included in a prompt."
+  },
+  "providers": {
+    "local": {
+      "type": "ollama_native_chat",
+      "base_url_env": "DAY30_OLLAMA_URL",
+      "default_base_url": "http://127.0.0.1:11434",
+      "chat_path": "/api/chat",
+      "model": "qwen3.5:4b",
+      "expected_digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+      "expected_quantization": "Q4_K_M",
+      "num_ctx": 8192,
+      "num_predict": 1024,
+      "temperature": 0,
+      "top_p": 1,
+      "seed": 42,
+      "think": false,
+      "keep_alive": "5m",
+      "stream": true,
+      "structured_output": {
+        "mode": "json_schema",
+        "fallback_mode": "json",
+        "schema_ref": "response_schema",
+        "note": "If the installed Ollama does not support JSON schema in /api/chat format, use format=\"json\" and record structured_mode=\"json\". Validation stays the same."
+      },
+      "timeout_ms": 300000,
+      "max_attempts": 1,
+      "cost_usd_per_1m_input": 0,
+      "cost_usd_per_1m_output": 0,
+      "cost_note": "Self-hosted marginal API cost is 0 USD; GPU rental/energy is reported separately as wall-clock/resource data, not as a monetary cloud cost.",
+      "context_overflow_policy": {
+        "hybrid_non_private": "skip the local call (preflight gate) and use the cloud fallback; do not truncate silently",
+        "local_only_offline_and_private": "apply deterministic local context truncation, then call local once; set context_truncated_for_local=true and degraded=true even if the answer scores above threshold",
+        "truncation": {
+          "budget_chars_formula": "floor((num_ctx - num_predict - 128) * 2.5)",
+          "budget_chars": 17600,
+          "keep_head_ratio": 0.6,
+          "keep_tail_ratio": 0.4,
+          "marker": "\n[...контекст сокращён для локального окна...]\n",
+          "flag": "context_truncated_for_local",
+          "rule": "Keep the first 60% and the last 40% of the budget from the original user context, join with the marker, and never truncate the system prompt or the question. Record original/kept chars and a context_sha256."
+        },
+        "note": "Offline/local-only still complete all 20 requests: q14/q15 use truncated context and are returned as degraded local answers, not as cloud attempts."
+      }
+    },
+    "cloud": {
+      "type": "deepseek_openai_compatible",
+      "base_url_env": "DEEPSEEK_BASE_URL",
+      "default_base_url": "https://api.deepseek.com",
+      "chat_path": "/chat/completions",
+      "api_key_env": "DEEPSEEK_API_KEY",
+      "api_key_location": "server process environment only; never sent to the browser, never written to the repository, never logged",
+      "model": "deepseek-chat",
+      "expected_returned_model": "deepseek-flash",
+      "max_tokens": 1024,
+      "temperature": 0,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "response_format": {
+        "type": "json_object"
+      },
+      "timeout_ms": 60000,
+      "max_attempts": 1,
+      "cost_usd_per_1m_input": 0.3,
+      "cost_usd_per_1m_output": 1.2,
+      "cost_source": "Project convention for DeepSeek Flash from the Day 08 README in the public course corpus ($0.30 input / $1.20 output per 1M tokens); re-check the provider price page before a paid live run.",
+      "cost_override_env": [
+        "DAY30_CLOUD_INPUT_USD_PER_1M",
+        "DAY30_CLOUD_OUTPUT_USD_PER_1M"
+      ],
+      "cost_freeze_rule": "Rates are frozen for one run. Changing a rate after seeing results requires a new contract version and a rerun.",
+      "context_window_tokens": 65536
+    }
+  },
+  "response_schema": {
+    "version": 1,
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "answer",
+      "confidence",
+      "uncertain",
+      "kind"
+    ],
+    "properties": {
+      "answer": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 12000
+      },
+      "confidence": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1
+      },
+      "uncertain": {
+        "type": "boolean"
+      },
+      "kind": {
+        "type": "string",
+        "enum": [
+          "general",
+          "math",
+          "code",
+          "summary",
+          "extraction",
+          "analysis",
+          "draft"
+        ]
+      }
+    },
+    "normalization": [
+      "Trim leading/trailing whitespace and a UTF-8 BOM.",
+      "If the whole text is wrapped in a markdown code fence (``` or ```json), unwrap it once.",
+      "If the text is not valid JSON, locate the first balanced top-level {...} object and parse that substring.",
+      "If the parsed answer is a string that itself parses as a JSON object with the same four required fields, unwrap it one level once and record unwrapped_answer=true. This handles double-encoded JSON without inventing content.",
+      "Parse JSON; a parse failure is a schema failure. Extra fields are ignored but recorded as extra_fields.",
+      "Do not repair, guess or re-generate fields in the validator."
+    ],
+    "note": "The model is asked for pure JSON; normalization is a deterministic tolerance for code fences and surrounding prose, not a semantic repair."
+  },
+  "validator": {
+    "order": [
+      "preflight_context_overflow",
+      "transport",
+      "finished",
+      "output_truncated",
+      "prompt_truncated",
+      "schema",
+      "empty",
+      "degenerate",
+      "uncertain",
+      "requires_live_data"
+    ],
+    "hard_gates": [
+      {
+        "id": "preflight_context_overflow",
+        "failure_code": "local_invalid_preflight_context_overflow",
+        "when": "before the local call",
+        "definition": "estimated_prompt_tokens > num_ctx - num_predict - 128. estimated_prompt_tokens = ceil(unicode_code_points(system + user prompt) / 2.5). In hybrid (non-private) the local attempt is skipped and the fallback is used. In local-only/offline/private the context is deterministically truncated to providers.local.context_overflow_policy.truncation, the local call is made once, and context_truncated_for_local=true plus degraded=true are set. reason is mode/privacy, not a validator failure."
+      },
+      {
+        "id": "transport",
+        "failure_code": "local_invalid_transport",
+        "when": "after the local call",
+        "definition": "HTTP status is 2xx, the stream completed without a transport error, and a final event was received."
+      },
+      {
+        "id": "finished",
+        "failure_code": "local_invalid_finish",
+        "when": "after the local call",
+        "definition": "Local: Ollama returns done=true and done_reason is stop/end_turn. Cloud: finish_reason=stop. A missing final event, aborted stream, timeout or cancelled request fails this gate. The attempt record normalizes this to finish_reason (local source: done_reason)."
+      },
+      {
+        "id": "output_truncated",
+        "failure_code": "local_invalid_output_truncated",
+        "when": "after the local call",
+        "definition": "Local: done_reason != \"length\". Cloud: finish_reason != \"length\". In both cases completion_tokens < max_output_tokens; a completion exactly at the cap is treated as suspicious and fails."
+      },
+      {
+        "id": "prompt_truncated",
+        "failure_code": "local_invalid_prompt_truncated",
+        "when": "after a local call",
+        "definition": "prompt_eval_count < 0.98 * num_ctx. For cloud: usage.prompt_tokens <= provider context window. If the provider does not expose prompt tokens, the call is marked token_source=estimated and truncation cannot be proven; the report must say so."
+      },
+      {
+        "id": "schema",
+        "failure_code": "local_invalid_schema",
+        "when": "after parsing",
+        "definition": "The normalized payload is a JSON object with all required fields, correct types, confidence in [0,1], kind in the enum, answer 1..12000 characters. Extra fields are ignored."
+      },
+      {
+        "id": "empty",
+        "failure_code": "local_invalid_empty",
+        "when": "after schema",
+        "definition": "answer.trim().length >= request.min_answer_chars and the answer contains at least one letter or digit. Whitespace, punctuation-only and \"...\" answers fail."
+      },
+      {
+        "id": "degenerate",
+        "failure_code": "local_invalid_degenerate",
+        "when": "after empty",
+        "definition": "unique_token_ratio >= 0.25 and max_repeated_5gram_count <= 2. Tokens are lowercase word/number runs. Repetition loops and garbage output fail."
+      },
+      {
+        "id": "uncertain",
+        "failure_code": "local_invalid_uncertain",
+        "when": "after degenerate",
+        "definition": "uncertain === false AND confidence >= 0.40 AND the answer does not match the uncertainty marker regex. Markers (case-insensitive): (не знаю|не уверен|затрудняюсь|недостаточно (данных|информации)|не могу (ответить|проверить|подтвердить)|unknown|i do not know|i don't know|not sure|cannot verify|no reliable)."
+      },
+      {
+        "id": "requires_live_data",
+        "failure_code": "local_invalid_requires_live_data",
+        "when": "after uncertainty",
+        "definition": "request.requires_live_data must be false. The local provider has no live-data tool; a request marked as requiring live data is deterministically unsatisfiable locally."
+      }
+    ],
+    "quality_score": {
+      "range": [
+        0,
+        1
+      ],
+      "accept_condition": "all hard gates pass AND quality_score >= threshold",
+      "weights": {
+        "completeness": 0.25,
+        "certainty": 0.3,
+        "term_coverage": 0.3,
+        "form": 0.15
+      },
+      "components": {
+        "completeness": {
+          "formula": "min(1, unicode_code_points(answer.trim()) / request.target_answer_chars)",
+          "note": "A length proxy against the request target, not a claim of factual completeness."
+        },
+        "certainty": {
+          "formula": "uncertain ? 0 : clamp((confidence - 0.40) / 0.60, 0, 1)"
+        },
+        "term_coverage": {
+          "formula": "required_terms is empty ? 1 : matched_terms / total_terms",
+          "matching": "NFKC, lowercase, remove every character except Unicode letters and digits, then substring search. Example: \"13 010 112\" and \"13,010,112\" both normalize to \"13010112\"; \"process.env\" normalizes to \"processenv\".",
+          "note": "required_terms are server-side test expectations; they never enter a prompt."
+        },
+        "form": {
+          "formula": "answer length < 80 code points OR answer ends with . ! ? … => 1; else contains a sentence punctuation => 0.5; else 0"
+        }
+      },
+      "score_formula": "0.25*completeness + 0.30*certainty + 0.30*term_coverage + 0.15*form",
+      "rounding": "Keep full precision internally; report 4 decimal places."
+    },
+    "default_threshold": 0.75,
+    "ablation": {
+      "thresholds": [
+        0.5,
+        0.6,
+        0.7,
+        0.75,
+        0.8,
+        0.9
+      ],
+      "default_marker": 0.75,
+      "derived": true,
+      "inputs": [
+        "hybrid local attempt: valid gates, quality_score",
+        "cloud-only run: per-request cloud cost/latency/tokens for non-private requests"
+      ],
+      "procedure": "For each threshold tau, a non-private request is local iff its local attempt passed all hard gates and quality_score >= tau; otherwise it uses the measured cloud-only values for that request. Private requests stay local at every tau (privacy floor). No model call is made during ablation.",
+      "label": "derived_from_saved_measurements",
+      "consistency_check": "At tau=0.75 the derived route set must equal the hybrid run route set for every request; otherwise the ablation is invalid."
+    }
+  },
+  "routing": {
+    "privacy_precedence": true,
+    "max_attempts": {
+      "local": 1,
+      "cloud": 1
+    },
+    "retry_policy": "none",
+    "fallback_policy": {
+      "trigger": "local hard-gate failure OR quality_score < threshold",
+      "max_cloud_attempts": 1,
+      "on_cloud_invalid_or_error": "return the best local attempt with degraded=true if one exists; otherwise return an error with route=none",
+      "on_cloud_unavailable": "return the best local attempt with degraded=true and reason=cloud_unavailable; in cloud-only mode return an error instead",
+      "no_silent_substitution": "Every fallback is visible in route/reason and in the attempts array; a cloud result is never labelled local and vice versa."
+    },
+    "degraded_policy": {
+      "definition": "degraded=true means the selected answer did not pass the deterministic validator, or the preferred provider failed. The answer is returned only to keep the chat usable; it is excluded from valid-local-answer counts.",
+      "local_only": "return the local answer with degraded = !valid and reason = the first failing gate (or local_below_threshold). No cloud call.",
+      "offline": "same as local-only and cloud_attempts must remain 0.",
+      "hybrid_cloud_failed": "return the local answer with degraded=true and reason=cloud_fallback_failed_local_degraded."
+    },
+    "modes": {
+      "local-only": {
+        "local": true,
+        "cloud": false,
+        "fallback": false,
+        "hard_offline": false,
+        "expected_route": "local",
+        "description": "Always ask local. If local does not pass, return the local answer marked degraded; never call cloud. Oversized context is deterministically truncated for local, marked context_truncated_for_local=true and degraded=true."
+      },
+      "cloud-only": {
+        "local": "privacy_override_only",
+        "cloud": true,
+        "fallback": false,
+        "hard_offline": false,
+        "expected_route": "cloud",
+        "cloud_unavailable": "error cloud_unavailable; do not silently fall back to local",
+        "description": "Always ask cloud for non-private requests. Private requests are served locally or rejected with privacy_cloud_forbidden; they are never sent to cloud."
+      },
+      "hybrid": {
+        "local": true,
+        "cloud": true,
+        "fallback": true,
+        "hard_offline": false,
+        "expected_route": "local_then_cloud",
+        "description": "Ask local first, apply the deterministic validator, and call cloud at most once only when local fails or scores below the threshold. Privacy always overrides."
+      },
+      "offline": {
+        "local": true,
+        "cloud": false,
+        "fallback": false,
+        "hard_offline": true,
+        "expected_route": "local",
+        "cloud_attempts_must_equal": 0,
+        "description": "Local only with the cloud transport gate hard-closed. No cloud health probe, no cloud call, no cloud cost, zero cloud egress. Oversized context is deterministically truncated for local (q14/q15), marked degraded. If local fails otherwise, return a degraded local answer or an error."
+      }
+    },
+    "chat_default_mode": "hybrid",
+    "reason_codes": [
+      "local_ok",
+      "mode_local_only",
+      "mode_offline",
+      "privacy_local_only",
+      "local_invalid_preflight_context_overflow",
+      "local_invalid_transport",
+      "local_invalid_finish",
+      "local_invalid_output_truncated",
+      "local_invalid_prompt_truncated",
+      "local_invalid_schema",
+      "local_invalid_empty",
+      "local_invalid_degenerate",
+      "local_invalid_uncertain",
+      "local_invalid_requires_live_data",
+      "local_below_threshold",
+      "cloud_ok",
+      "cloud_fallback_success",
+      "cloud_unavailable",
+      "cloud_error",
+      "cloud_invalid",
+      "cloud_privacy_forbidden",
+      "cloud_fallback_failed_local_degraded",
+      "cancelled"
+    ],
+    "reason_priority": "Report the first failing gate in validator.order. For a successful fallback route=cloud, reason=cloud_fallback_success, and the attempts/validator block records the local failure.",
+    "decision_pseudocode": [
+      "privacy = detectPrivacy(system + history + question + context); mode = request.mode; offline = mode==\"offline\" || env DAY30_OFFLINE==1",
+      "overflow = estimated_prompt_tokens > num_ctx - num_predict - 128",
+      "if privacy.private or offline or mode==\"local-only\":",
+      "  if overflow: local = callLocalOnce(truncateContextForLocal(request)); context_truncated_for_local=true",
+      "  else: local = callLocalOnce(request)",
+      "  reason = privacy ? privacy_local_only : (offline ? mode_offline : mode_local_only)",
+      "  return route=local, reason=reason, degraded = !valid || context_truncated_for_local; cloud_attempts=0 in offline",
+      "if mode==\"cloud-only\": if cloud unavailable return error cloud_unavailable; call cloud once; return route=cloud, reason=cloud_ok, degraded=!valid",
+      "hybrid: if overflow: local is skipped with local_invalid_preflight_context_overflow; go to fallback",
+      "hybrid: else local = callLocalOnce(); v=validate(local); if v.valid && v.score>=threshold return route=local, reason=local_ok, degraded=false",
+      "hybrid fallback: if cloud unavailable return route=local, degraded=true, reason=cloud_unavailable",
+      "hybrid fallback: cloud = callCloudOnce(); if valid return route=cloud, reason=cloud_fallback_success, degraded=false; else route=local, degraded=true, reason=cloud_fallback_failed_local_degraded (or route=none)"
+    ]
+  },
+  "privacy": {
+    "precedence": "privacy > mode; privacy > cloud cost baseline; privacy > user-selected cloud-only",
+    "explicit_flag": {
+      "name": "private",
+      "ui_label": "Приватно (только локально)",
+      "source": "user toggle in the chat composer and a request field"
+    },
+    "detector": {
+      "input": "the full composed prompt: system prompt + history + question + optional context",
+      "normalization": "Unicode NFKC; case-insensitive matching; do not strip punctuation before matching",
+      "private_if": "explicit flag is true OR any rule matches",
+      "rules": [
+        {
+          "id": "secret",
+          "severity": "blocker",
+          "regex": "(sk-[A-Za-z0-9_-]{8,}|api[_-]?key\\s*[:=]|token\\s*[:=]|password\\s*[:=]|BEGIN [A-Z ]+PRIVATE KEY)"
+        },
+        {
+          "id": "email",
+          "severity": "blocker",
+          "regex": "[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}"
+        },
+        {
+          "id": "phone_ru",
+          "severity": "blocker",
+          "regex": "(?:\\+7|8)[\\s(-]*\\d{3}[\\s)-]*\\d{3}[\\s-]*\\d{2}[\\s-]*\\d{2}"
+        },
+        {
+          "id": "card_like",
+          "severity": "blocker",
+          "regex": "\\b(?:\\d[ -]?){13,19}\\b"
+        },
+        {
+          "id": "passport",
+          "severity": "blocker",
+          "regex": "(паспорт|passport|серия|выдан)[^\\n]{0,40}\\d{2,}"
+        },
+        {
+          "id": "address",
+          "severity": "blocker",
+          "regex": "(?:^|[^\\p{L}])(?:ул\\.|улица|проспект|переулок|адрес|дом|кв\\.|квартира)[^\\n]{0,40}\\d"
+        },
+        {
+          "id": "medical_personal",
+          "severity": "blocker",
+          "regex": "(у меня|мой|моя|мое|мне)[^\\n]{0,60}(диагноз|болит|болезн|симптом|температур|анализ|лечен|препарат|таблетк|врач)"
+        }
+      ],
+      "on_match": {
+        "route": "local only",
+        "cloud_attempts": 0,
+        "cloud_egress_bytes": 0,
+        "reason": "privacy_local_only",
+        "override_mode": true,
+        "if_local_fails": "return degraded local answer or a privacy error; never send the request to cloud"
+      },
+      "fixtures": "q06..q09 are synthetic and contain only fake values: example.com email, +7 000 000-00-00 phone, Luhn-invalid card 0000 0000 0000 0000, address \"г. Тестовый\", fake secret sk-test-*. No real personal data is stored in the repository.",
+      "key_boundary": {
+        "browser_may_see": [
+          "mode",
+          "request ids",
+          "route/reason",
+          "metrics",
+          "answer"
+        ],
+        "browser_must_not_see": [
+          "DEEPSEEK_API_KEY",
+          "provider base URL with embedded key",
+          "raw cloud request headers"
+        ],
+        "gateway_only": [
+          "cloud API key from environment",
+          "cloud request construction",
+          "privacy detection",
+          "routing decision"
+        ]
+      },
+      "storage": {
+        "disk": "No raw prompt/answer/context is written to disk. Raw run files store ids, route/reason, validator values, token/latency/cost metrics and SHA-256 hashes; required terms and expected routes are server-side metadata.",
+        "memory": "The chat transcript lives in browser memory and, if needed, in gateway memory for the current session only; refresh/restart loses it.",
+        "reports": "Reports and UI exports contain no private fixture text and no answer text; they may contain answer hashes and lengths."
+      },
+      "tests": [
+        "A private fixture with the flag false is detected by each PII rule.",
+        "A private request in cloud-only mode produces route=local, reason=privacy_local_only and cloud_attempts=0.",
+        "The built UI bundle and static files contain no DEEPSEEK_API_KEY, no sk- pattern and no private fixture values.",
+        "The cloud client is not constructed at all in offline mode."
+      ]
+    }
+  },
+  "metrics": {
+    "per_request_fields": [
+      "id",
+      "category",
+      "mode",
+      "route (local|cloud|none)",
+      "reason",
+      "degraded",
+      "privacy {private, source, rules}",
+      "validator {valid, failure, quality {completeness, certainty, term_coverage, form, score}, threshold}",
+      "attempts[] {provider, model, latency_ms, ttft_ms, prompt_tokens, completion_tokens, tokens_per_sec, cost_usd, finish_reason, truncated, error, token_source}",
+      "cloud_egress_bytes",
+      "cloud_ingress_bytes",
+      "device_retained_bytes",
+      "cloud_cost_usd",
+      "total_cost_usd",
+      "answer_sha256",
+      "answer_chars",
+      "context_truncated_for_local",
+      "context_sha256",
+      "finish_reason_source"
+    ],
+    "latency": {
+      "latency_ms": "wall-clock from request dispatch to the final content chunk, measured with performance.now()",
+      "ttft_ms": "wall-clock from dispatch to the first content token; null if no content token",
+      "local_native": "Ollama total_duration/eval_duration are recorded separately and are not substituted for wall-clock latency",
+      "aggregate": "count, mean, p50, p95 per provider per scenario; never mix local and cloud latencies in one mean"
+    },
+    "tokens": {
+      "local": "prompt_eval_count and eval_count from native /api/chat; if absent, fall back to usage fields and mark token_source=estimated",
+      "cloud": "usage.prompt_tokens/completion_tokens from the final stream chunk; if absent, estimate and mark token_source=estimated",
+      "aggregate": "sum prompt and completion tokens separately per provider per scenario"
+    },
+    "cost": {
+      "cloud_formula": "input_tokens/1e6*input_rate + output_tokens/1e6*output_rate",
+      "local_formula": "0 USD marginal API cost; GPU wall-clock and token throughput are reported separately",
+      "aggregate": "sum cloud_cost_usd per scenario; total_cost_usd = local + cloud",
+      "rounding": "6 decimal places USD in tables; full precision in raw JSON",
+      "note": "No amortized GPU rental is invented; if a GPU rate is added later it must be a separate, labelled field."
+    },
+    "device_data": {
+      "cloud_egress_bytes": "UTF-8 bytes of the messages array content sent to the cloud provider (system + user prompt including history/context); headers excluded",
+      "cloud_ingress_bytes": "UTF-8 bytes of the raw cloud response body content",
+      "device_retained_bytes": "route=local: UTF-8 bytes of the composed prompt (system + user) plus the final answer; route=cloud: 0, because the request left the device. This is the headline \"data kept away from cloud\" metric.",
+      "local_store_bytes": "optional supplementary metric: bytes persisted by the app; must be 0 for prompt/answer texts under this contract",
+      "interpretation": "A local-served request retains its payload on the gateway/Ollama host without third-party egress. It does not claim that the browser and gateway are the same laptop.",
+      "device_retained_share": "device_retained_bytes / (device_retained_bytes + cloud_egress_bytes) when the denominator > 0; otherwise n/a"
+    },
+    "all_cloud_baseline": {
+      "scope": "cloud-only scenario on the 16 non-private requests (config/requests.json non_private_ids)",
+      "formula": "sum of cloud_cost_usd over the 16 measured requests",
+      "private_handling": "The 4 private requests are excluded and reported as privacy_holdout=4. They are never sent to cloud, even for a baseline. No projection into the headline; an optional projected_20 must be labelled estimated and must not be used as the primary savings figure.",
+      "savings": "baseline_cloud_cost - hybrid_cloud_cost over the same 16 ids; savings_pct = savings / baseline_cloud_cost when baseline > 0; otherwise n/a (not 0)",
+      "unavailable": "If cloud is not configured or the cloud-only run did not complete, baseline status=unavailable and savings=n/a; never substitute 0."
+    },
+    "errors_and_fallback": {
+      "local_errors": "transport/timeout/non-2xx local attempts",
+      "cloud_errors": "transport/timeout/non-2xx cloud attempts",
+      "validator_failures": "count per failure_code",
+      "fallbacks": "number of hybrid requests that attempted cloud after local",
+      "fallback_success": "number of fallbacks that returned a valid cloud answer",
+      "degraded": "number of returned answers with degraded=true",
+      "privacy_blocks": "number of cloud attempts prevented by privacy",
+      "cancelled": "number of cancelled requests/runs",
+      "no_silent_zero": "A metric that was not measured is null and labelled, not 0."
+    },
+    "aggregation_rules": [
+      "Percentages are reported next to absolute counts; n is always shown.",
+      "n=20 is descriptive; no statistical significance claim is made.",
+      "A run with any missing request has status=incomplete and cannot be compared as complete.",
+      "All aggregates must be recomputable from the raw per-request records by scripts/check-results.mjs."
+    ]
+  },
+  "offline": {
+    "mode": "offline",
+    "hard_gate_env": "DAY30_OFFLINE=1",
+    "requirements": {
+      "cloud_attempts": 0,
+      "cloud_egress_bytes": 0,
+      "cloud_ingress_bytes": 0,
+      "cloud_cost_usd": 0,
+      "cloud_health_probe": "disabled; do not call cloud even for /health or status",
+      "local_requests_expected": 20,
+      "local_answers": "the local provider continues to answer; failures are degraded local answers, not cloud attempts",
+      "ui": "status shows offline; cloud-only and hybrid buttons are visibly disabled or labelled; results table shows route=local for every request",
+      "context_truncated_expected": 2,
+      "completion_rule": "All 20 requests complete with route=local. q14 and q15 have context_truncated_for_local=true and degraded=true; this is a local limitation, not a cloud attempt."
+    },
+    "verification": [
+      "Instrumentation counters from the run raw JSON: cloud_attempts == 0 and cloud_egress_bytes == 0, with completed_local == 20 (q14/q15 may be degraded).",
+      "A real egress-block test (firewall/hosts/network namespace) on the host, with the same 20 requests, must finish local-only.",
+      "Cloud-only while offline returns cloud_unavailable and still makes zero cloud calls."
+    ],
+    "proof_fields": [
+      "run_id",
+      "started_at",
+      "finished_at",
+      "offline",
+      "cloud_attempts",
+      "cloud_egress_bytes",
+      "cloud_cost_usd",
+      "completed_local",
+      "errors"
+    ]
+  },
+  "ui": {
+    "layout": "Normal chat in the centre/left; a right-side panel with full experiments and results.",
+    "chat": {
+      "mode_selector": [
+        "local-only",
+        "cloud-only",
+        "hybrid",
+        "offline"
+      ],
+      "default_mode": "hybrid",
+      "private_toggle": "Приватно (только локально)",
+      "send": "send the current message with the selected mode; mode is per message and is shown on the bubble",
+      "stop": "cancel the active local/cloud stream",
+      "badges": "route, reason, mode, degraded, privacy, local/cloud latency and cost on each assistant bubble",
+      "no_cross_mode_contamination": "A mode switch must not reuse the previous route decision; every message is routed from scratch."
+    },
+    "right_panel": {
+      "sections": [
+        "Provider status: local model/digest/health, cloud available/disabled reason, offline flag, active threshold, privacy detector on/off",
+        "Full runs: local-only (20), cloud-only (20), hybrid (20), offline (20); one active run, progress \"готово N/20 · сейчас <id>\", cancel",
+        "Threshold ablation: thresholds 0.50/0.60/0.70/0.75/0.80/0.90, derived table, default marker 0.75, explicit \"пересчёт по сохранённым замерам, не новый прогон\"",
+        "Aggregates: local share, fallbacks/success, all-cloud baseline (16 non-private), savings, device-retained bytes, cloud egress, errors/degraded/privacy blocks",
+        "Per-request table: id, category, route, reason, quality score, local/cloud latency, tokens, cost, egress/device bytes, degraded, privacy",
+        "Honesty banner: empty before a run; no simulated numbers; imported/derived data labelled"
+      ],
+      "export": "privacy-safe JSON/CSV only (ids, metrics, hashes; no texts)",
+      "empty_state": "Before any run the table shows an empty state, not zeros.",
+      "cloud_disabled": "Without a server-side key the cloud-only button is disabled and hybrid is effectively local-only; the reason is shown, not hidden."
+    }
+  },
+  "api": {
+    "base": "http://127.0.0.1:3097",
+    "loopback_only": true,
+    "endpoints": [
+      {
+        "method": "GET",
+        "path": "/health",
+        "purpose": "process, local provider, cloud configured/available, offline flag; no cloud probe in offline"
+      },
+      {
+        "method": "GET",
+        "path": "/api/status",
+        "purpose": "modes, threshold, request metadata counts, provider info, active run"
+      },
+      {
+        "method": "GET",
+        "path": "/api/requests",
+        "purpose": "id/category/label only; never question text, required_terms or expected route"
+      },
+      {
+        "method": "POST",
+        "path": "/api/chat",
+        "purpose": "{mode, text, private?, history?} -> response envelope"
+      },
+      {
+        "method": "POST",
+        "path": "/api/chat/stream",
+        "purpose": "SSE: routing, local-start, local-validation, cloud-start, cloud-validation, final, error, cancelled"
+      },
+      {
+        "method": "POST",
+        "path": "/api/runs",
+        "purpose": "{scenario, threshold?} -> 202; one active run"
+      },
+      {
+        "method": "GET",
+        "path": "/api/runs/:id",
+        "purpose": "run snapshot/progress"
+      },
+      {
+        "method": "GET",
+        "path": "/api/runs/:id/events",
+        "purpose": "SSE progress"
+      },
+      {
+        "method": "POST",
+        "path": "/api/runs/:id/cancel",
+        "purpose": "cancel after the current call"
+      },
+      {
+        "method": "GET",
+        "path": "/api/runs/:id/results",
+        "purpose": "per-request and aggregate table"
+      },
+      {
+        "method": "GET",
+        "path": "/api/runs/:id/ablation",
+        "purpose": "derived threshold table"
+      },
+      {
+        "method": "GET",
+        "path": "/api/runs/:id/export",
+        "purpose": "privacy-safe JSON export"
+      },
+      {
+        "method": "GET",
+        "path": "/api/results/latest",
+        "purpose": "latest completed run summary"
+      }
+    ],
+    "response_envelope": {
+      "id": "request id",
+      "mode": "selected mode",
+      "route": "local|cloud|none",
+      "reason": "reason code",
+      "degraded": "boolean",
+      "privacy": "object",
+      "answer": "final answer text for the UI",
+      "kind": "response kind",
+      "confidence": "number",
+      "uncertain": "boolean",
+      "validator": "object",
+      "attempts": "array",
+      "metrics": "object"
+    },
+    "errors": {
+      "cloud_unavailable": 503,
+      "cloud_privacy_forbidden": 403,
+      "privacy_local_failed": 502,
+      "busy": 409,
+      "invalid_request": 400,
+      "cancelled": 499
+    }
+  },
+  "acceptance": [
+    {
+      "id": "A1",
+      "criterion": "Routing and validation live in code; the prompt contains none of the forbidden routing terms and no threshold/provider/fallback instruction."
+    },
+    {
+      "id": "A2",
+      "criterion": "Every hard gate has a deterministic fake-provider fixture that fails with its exact failure_code; a valid fixture passes and gets the expected quality score."
+    },
+    {
+      "id": "A3",
+      "criterion": "All four modes follow routing.modes, including cloud-only privacy override and offline cloud_attempts=0."
+    },
+    {
+      "id": "A4",
+      "criterion": "The 20 frozen requests match config/requests.json (ids, categories, counts, context hashes); each mode runs all 20."
+    },
+    {
+      "id": "A5",
+      "criterion": "Privacy: PII detection blocks q06-q09 in every mode; no key/private fixture in the client; no cloud egress for private requests."
+    },
+    {
+      "id": "A6",
+      "criterion": "Metrics are complete and recomputable from raw records; all-cloud baseline uses 16 non-private ids; device-retained bytes and cloud egress are separate."
+    },
+    {
+      "id": "A7",
+      "criterion": "Offline run completes 20/20 local (q14/q15 context_truncated_for_local=true, degraded=true), cloud_attempts=0, cloud_egress_bytes=0, cloud_cost_usd=0, including a real egress-block check."
+    },
+    {
+      "id": "A8",
+      "criterion": "Default threshold 0.75 plus six-point ablation; at 0.75 the derived routes equal the live hybrid run; ablation is labelled derived and makes no model calls."
+    },
+    {
+      "id": "A9",
+      "criterion": "UI: normal chat with mode selector, private toggle, right panel with four full runs, ablation, status, aggregates and per-request table; empty state before a run."
+    },
+    {
+      "id": "A10",
+      "criterion": "Report/README state n=20, privacy holdout, local host definition, token_source=estimated when applicable, and no simulated data."
+    }
+  ]
+}
