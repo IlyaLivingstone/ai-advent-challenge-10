@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Hosted CI only. No VPS, real registry credentials, or shared Compose project.
-set -euo pipefail
+set -Eeuo pipefail
+trap 'printf "Day31 Compose fixture failed at line %s\n" "$LINENO" >&2' ERR
 [[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted && $(uname -m) == x86_64 ]] || {
   echo 'The disposable rollback test requires a hosted x86_64 GitHub runner.' >&2
   exit 1
@@ -79,12 +80,17 @@ caddy_before=$(compose ps -q caddy)
 api_before=$("$docker_bin" inspect -f '{{.Image}}' "$(compose ps -q api)")
 web_before=$("$docker_bin" inspect -f '{{.Image}}' "$(compose ps -q web)")
 printf '%s %s %s\n' "$baseline_sha" "$api_before" "$web_before" > "$root/baseline"
-base=http://127.0.0.1:$http_port
-test "$(curl -fsS --max-time 10 "$base/release.txt")" = "$baseline_sha"
+# Match the configured Caddy Host while routing only to IPv4 loopback.
+base=http://localhost:$http_port
+curl_local() {
+  curl -fsS --noproxy '*' --resolve "localhost:$http_port:127.0.0.1" --max-time 10 "$base$1"
+}
+test "$(curl_local /release.txt)" = "$baseline_sha"
+echo 'Day31 fixture: baseline Web version confirmed on loopback'
 
 "$docker_bin" run -d --name "$registry" -p 127.0.0.1::5000 registry:2.8.3 >/dev/null
 registry_addr=$("$docker_bin" port "$registry" 5000/tcp)
-curl --silent --show-error --fail --retry 10 --retry-connrefused --max-time 3 \
+curl --silent --show-error --fail --noproxy '*' --retry 10 --retry-connrefused --max-time 3 \
   "http://$registry_addr/v2/" >/dev/null
 api_tag="$registry_addr/api:$candidate_sha"
 web_tag="$registry_addr/web:$candidate_sha"
@@ -109,7 +115,7 @@ web_digest=${web_digest##*@}
 [[ $api_digest =~ ^sha256:[0-9a-f]{64}$ && $web_digest =~ ^sha256:[0-9a-f]{64}$ ]]
 test_env=("PATH=$root/bin:$PATH" "CI_TEST_ROOT=$root" "CI_TEST_DOCKER=$docker_bin"
           "CI_TEST_LOCAL_REGISTRY=$registry_addr/" "CI_TEST_GHCR_PREFIX=$ghcr_prefix" "CI_TEST_HTTP_BASE=$base"
-          "CI_TEST_CANDIDATE_SHA=$candidate_sha")
+          "CI_TEST_CANDIDATE_SHA=$candidate_sha" "CI_TEST_HTTP_PORT=$http_port")
 
 # Keep both adapters scoped to the child process. Docker still pulls candidate
 # manifests by digest from the loopback registry and Compose runs real services.
@@ -162,7 +168,8 @@ args = [arg for arg in sys.argv[1:] if arg.startswith('https://')]
 assert len(args) == 1, sys.argv
 url = urlsplit(args[0])
 assert url.netloc == 'day31.invalid', url.netloc
-reply = subprocess.run(['/usr/bin/curl', '-fsS', '--max-time', '10',
+reply = subprocess.run(['/usr/bin/curl', '-fsS', '--noproxy', '*', '--max-time', '10',
+                        '--resolve', f'localhost:{os.environ["CI_TEST_HTTP_PORT"]}:127.0.0.1',
                         os.environ['CI_TEST_HTTP_BASE'] + url.path], stdout=subprocess.PIPE)
 if reply.returncode == 0:
     root = Path(os.environ['CI_TEST_ROOT'])
@@ -192,9 +199,9 @@ test "${#backup[@]}" -eq 1
 test -s "${backup[0]}"
 test -f "$root/saw-candidate-api"
 test -f "$root/saw-bad-candidate-web"
-test "$(curl -fsS --max-time 10 "$base/release.txt")" = "$baseline_sha"
+test "$(curl_local /release.txt)" = "$baseline_sha"
 for path in health version; do
-  curl -fsS --max-time 10 "$base/api/v1/$path" |
+  curl_local "/api/v1/$path" |
     jq -e --arg sha "$baseline_sha" '.status == "UP" and .version == $sha' >/dev/null
 done
 test "$db_before" = "$(compose ps -q db)"
