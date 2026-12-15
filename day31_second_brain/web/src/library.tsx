@@ -12,7 +12,8 @@ export const bodyOf = (item: Entry) => item.draft?.body ?? writeOf(item.note);
 export function Label({ item, sending }: { item: Entry; sending: string | null }) {
   if (item.op?.error) return <span className="status bad" role="status">{item.op.error === 409 ? 'Конфликт версий' : 'Не отправлено'}</span>;
   if (item.id === sending) return <span className="status" role="status">Отправляется</span>;
-  if (item.draft || item.op) return <span className="status" role="status">На устройстве</span>;
+  if (item.op) return <span className="status" role="status">В очереди синхронизации</span>;
+  if (item.draft) return <span className="status" role="status">На устройстве</span>;
   return <span className="status saved" role="status">Сохранено</span>;
 }
 export function NoteList({ items, selected, open, onNew, sending }: {
@@ -40,6 +41,7 @@ export function Editor({ children, item, store, sending, open, onBack, onError, 
   const body = local?.body ?? bodyOf(item);
   const revision = local?.revision ?? draft?.revision;
   const disabled = op?.kind === 'delete';
+  const pendingWrite = enqueuing && !op ? 'Ставится в очередь…' : local && draft?.revision !== local.revision ? 'Записывается на устройство…' : undefined;
   useEffect(() => {
     if (local && draft?.revision === local.revision) { setLocal(undefined); setUnsaved(false); }
   }, [local, draft]);
@@ -76,7 +78,7 @@ export function Editor({ children, item, store, sending, open, onBack, onError, 
     catch { onError('Не удалось обработать конфликт.'); }
   };
   return <article className="editor">
-    <header className="editor-top"><button className="text-button mobile-only" onClick={onBack}><Icon name="back"/> К списку</button><span className="eyebrow desktop-only">РАБОЧАЯ ОБЛАСТЬ</span><div className="editor-badges">{unsaved ? <span className="status bad">Текст ещё не записан</span> : <Label item={local ? { ...item, draft: local } : item} sending={sending}/>}<button type="button" className={`icon-button ${body.favorite ? 'toggled' : ''}`} aria-label="Избранное" title="Избранное" aria-pressed={body.favorite} disabled={disabled} onClick={() => patch({ favorite: !body.favorite })}><Icon name="star"/></button></div></header>
+    <header className="editor-top"><button className="text-button mobile-only" onClick={onBack}><Icon name="back"/> К списку</button><span className="eyebrow desktop-only">РАБОЧАЯ ОБЛАСТЬ</span><div className="editor-badges">{unsaved ? <span className="status bad">Текст ещё не записан</span> : pendingWrite ? <span className="status" role="status">{pendingWrite}</span> : <Label item={item} sending={sending}/>}<button type="button" className={`icon-button ${body.favorite ? 'toggled' : ''}`} aria-label="Избранное" title="Избранное" aria-pressed={body.favorite} disabled={disabled} onClick={() => patch({ favorite: !body.favorite })}><Icon name="star"/></button></div></header>
     <div className="editor-scroll"><form id="note-form" className="note-form" onSubmit={save}>
       <input className="note-title" aria-label="Заголовок" placeholder="Без названия" value={body.title ?? ''} disabled={disabled} onChange={event => patch({ title: event.target.value })}/>
       <div className="note-flags">
@@ -96,4 +98,3 @@ export function Editor({ children, item, store, sending, open, onBack, onError, 
     <footer className="editor-footer"><button className="text-button danger" disabled={Boolean(op)} type="button" onClick={() => void remove()}>Удалить</button><span className="muted">{op && revision && op.kind === 'save' && op.revision !== revision ? 'Новые правки — в черновике' : ''}</span><button className="primary" form="note-form" disabled={Boolean(op) || !valid(body) || !revision || enqueuing}>Сохранить</button></footer>
   </article>;
 }
-

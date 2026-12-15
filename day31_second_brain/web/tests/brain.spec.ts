@@ -89,6 +89,29 @@ async function login(page: Page, name = 'one') {
   await expect(page.getByRole('heading', { name: 'Заметки', exact: true })).toBeVisible();
 }
 
+/** Hold the next outbox write behind a real IndexedDB transaction until released. */
+async function blockNoteQueue(page: Page) {
+  const release = 'test:release-note-queue';
+  await page.evaluate(event => new Promise<void>((ready, reject) => {
+    const request = indexedDB.open('second-brain-v1:one');
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const lock = db.transaction('outbox', 'readwrite');
+      const outbox = lock.objectStore('outbox');
+      let held = true;
+      const unlock = () => { held = false; };
+      window.addEventListener(event, unlock, { once: true });
+      const cleanup = () => { window.removeEventListener(event, unlock); db.close(); };
+      lock.oncomplete = cleanup;
+      lock.onabort = () => { cleanup(); reject(lock.error); };
+      const keepActive = () => { if (held) outbox.count().onsuccess = () => { ready(); keepActive(); }; };
+      keepActive();
+    };
+  }), release);
+  return () => page.evaluate(event => { window.dispatchEvent(new Event(event)); }, release);
+}
+
 test('настольная библиотека, задачи, темы и источники SSE', async ({ context, page }, testInfo) => {
   await mock(context); await page.goto('/'); await login(page);
   await page.getByRole('button', { name: /План проекта/ }).click();
@@ -169,18 +192,28 @@ test('iPhone viewport: shell offline, черновик, очередь, повт
   expect(cacheItems.every(url => !url.includes('/api/'))).toBeTruthy();
   state.offline = true; await context.setOffline(true);
   await nav.getByRole('button', { name: 'Создать' }).click();
+  const badge = page.locator('.editor-top').getByRole('status');
+  const save = page.getByRole('button', { name: 'Сохранить', exact: true });
   await page.getByLabel('Заголовок').fill('Приватный черновик');
   await page.getByLabel('Текст заметки').fill('Локальные данные пользователя один.');
   await page.getByRole('button', { name: 'Сделать приватной' }).click();
-  await expect(page.locator('.editor-top').getByText('На устройстве', { exact: true })).toBeVisible();
+  await expect(badge).toHaveText('На устройстве');
   await page.reload();
   await page.getByRole('button', { name: /Приватный черновик/ }).click();
   await expect(page.getByLabel('Текст заметки')).toHaveValue('Локальные данные пользователя один.');
-  await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Сохранить', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Приватная — без ИИ' })).toHaveAttribute('aria-pressed', 'true');
+  const unblock = await blockNoteQueue(page);
+  try {
+    await save.click();
+    await expect(save).toBeDisabled();
+    await expect(badge).toHaveText('Ставится в очередь…');
+  } finally { await unblock(); }
+  // The disabled button is optimistic; only the live query of the committed outbox confirms durability.
+  await expect(badge).toHaveText('В очереди синхронизации');
   await page.reload();
   await page.getByRole('button', { name: /Приватный черновик/ }).click();
-  await expect(page.getByRole('button', { name: 'Сохранить', exact: true })).toBeDisabled();
+  await expect(save).toBeDisabled();
+  await expect(badge).toHaveText('В очереди синхронизации');
   state.dropAck = true; state.offline = false; await context.setOffline(false);
   await expect.poll(() => state.commits).toBe(1);
   await expect(page.getByRole('button', { name: 'Без сети', exact: true })).toBeVisible();
