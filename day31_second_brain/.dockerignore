@@ -10,6 +10,12 @@
 **/local.properties
 **/*.jks
 **/*.keystore
+*.mp4
+*.mov
+*.webm
+**/*.mp4
+**/*.mov
+**/*.webm
 infra/models
 infra/backups
 mobile

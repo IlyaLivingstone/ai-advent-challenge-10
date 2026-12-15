@@ -125,6 +125,7 @@ for (const width of [320, 390]) {
     await expect(nav).toBeVisible();
     const sync = page.getByRole('button', { name: 'В сети', exact: true });
     await expect(sync).toBeVisible();
+    await expect(sync).toHaveCSS('white-space', 'nowrap');
     expect((await sync.boundingBox())!.height).toBeLessThanOrEqual(42);
     await expect(page.getByRole('navigation', { name: 'Основная навигация' })).toBeHidden();
     await nav.getByRole('button', { name: 'Чат' }).click();
