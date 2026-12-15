@@ -1,0 +1,67 @@
+import { chromium, expect } from '../web/node_modules/@playwright/test/index.mjs';
+import { randomUUID } from 'node:crypto';
+const origin = 'http://127.0.0.1:4173';
+const browser = await chromium.launch();
+const context = await browser.newContext({viewport:{width:1280,height:800},recordVideo:{dir:'.gradle-local/qa-video',size:{width:1280,height:800}}});
+const page = await context.newPage();
+page.setDefaultTimeout(15000);
+const text = 'Высота учебного маяка на острове Фиалка — 17 см.';
+const email = `qa-${randomUUID()}@example.test`, password = randomUUID();
+const button = name => page.getByRole('button',{name,exact:true});
+const caption = async (label,ms=2000) => {
+  await page.evaluate(label => {
+    document.querySelector('#qa-caption')?.remove();
+    const el = document.createElement('div'); el.id='qa-caption'; el.textContent=label;
+    el.style.cssText='position:fixed;z-index:2147483647;bottom:15px;left:20px;right:20px;background:#172533;color:white;text-align:center;padding:12px;border-radius:10px;font:18px system-ui;pointer-events:none';
+    document.body.append(el);
+  },label);
+  await page.waitForTimeout(ms);
+};
+try {
+ const invite=process.env.BRAIN_QA_INVITE;
+ if (!invite) throw Error('BRAIN_QA_INVITE required');
+ await page.goto(origin);
+ await page.addStyleTag({content:'input{ -webkit-text-security:disc !important }'});
+ await button('У меня есть приглашение').click();
+ await page.getByLabel('Электронная почта').fill(email);
+ await page.getByLabel('Пароль').fill(password);
+ await page.getByLabel('Код приглашения').fill(invite);
+ await button('Зарегистрироваться').click();
+ await button('Новая заметка').first().waitFor();
+ await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+ await caption('Second Brain · рабочий Desktop PWA · локальный стенд, учебные данные');
+ await context.setOffline(true);
+ await button('Новая заметка').first().click();
+ await page.getByLabel('Заголовок').fill('Учебный маяк');
+ await page.getByLabel('Текст заметки').fill(text);
+ await button('Сохранить').click();
+ await caption('Сеть отключена: заметка записана в локальную очередь');
+ await page.reload();
+ await page.getByRole('button',{name:/Учебный маяк/}).click();
+ await expect(page.getByLabel('Текст заметки')).toHaveValue(text);
+ await caption('Перезагрузка без сети: заметка не потерялась');
+ const saved = page.waitForResponse(r => r.request().method()==='PUT' && r.status()===200);
+ await context.setOffline(false);
+ const note = await (await saved).json();
+ expect(note.version).toBe(1);
+ await page.getByText('Готово',{exact:true}).first().waitFor({timeout:3000}).catch(()=>{});
+ await caption('Сеть восстановлена: PUT подтверждён сервером, версия 1');
+ await page.getByRole('button',{name:'Чат',exact:true}).first().click();
+ const question=page.getByLabel('Вопрос к базе знаний');
+ const query='Высота учебного маяка на острове Фиалка';
+ await question.fill(query);
+ const webResponse=page.waitForResponse(r=>r.request().method()==='POST' && r.url().endsWith('/chat'));
+ await button('Спросить').click();
+ const stream=new TextDecoder('utf-8').decode(await (await webResponse).body());
+ expect(stream).toContain(note.id); await expect(page.getByText(text,{exact:true}).first()).toBeVisible();
+ await caption('Источник из реального индекса E5/pgvector · ответ локальной заглушки, не DeepSeek',4000);
+ const post=async(path,body,access)=>{
+   const r=await fetch(origin+'/api/v1/'+path,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','X-Client':'android',...(access?{Authorization:`Bearer ${access}`}:{})},body:JSON.stringify(body)});
+   expect(r.status).toBe(200);return r;
+ };
+ const {accessToken}=await (await post('auth/login',{email,password})).json();
+ const android=(await (await post('chat',{threadId:randomUUID(),question:query},accessToken)).text());
+ expect(android).toContain(note.id); expect(android).toContain(text);
+ await caption('Тот же вопрос через Android HTTP-контракт: те же факт и источник. APK не запускался.',3500);
+ console.log('PASS: desktop PWA, offline reload, reconnect, одинаковые цитаты в Web и Android HTTP');
+} finally { const video=page.video(); await context.close(); await browser.close(); console.log('VIDEO='+await video.path()); }
