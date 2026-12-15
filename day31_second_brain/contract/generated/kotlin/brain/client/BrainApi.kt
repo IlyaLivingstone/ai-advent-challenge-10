@@ -1,0 +1,228 @@
+// Generated from contract/openapi.json. Do not edit.
+package brain.client
+
+import retrofit2.http.*
+
+data class Login(
+    val email: String,
+    val password: String
+)
+
+data class Register(
+    val email: String,
+    val password: String,
+    val invite: String
+)
+
+data class Refresh(
+    val refreshToken: String? = null
+)
+
+data class Session(
+    val userId: String,
+    val email: String,
+    val accessToken: String,
+    val refreshToken: String? = null
+)
+
+data class Problem(
+    val code: String,
+    val message: String,
+    val current: Note? = null
+)
+
+data class Info(
+    val status: String,
+    val version: String
+)
+
+data class Todo(
+    val id: String,
+    val text: String,
+    val done: Boolean,
+    val dueDate: String? = null
+)
+
+data class NoteWrite(
+    val baseVersion: Long,
+    val text: String,
+    val title: String? = null,
+    val tags: List<String>,
+    val category: String? = null,
+    val favorite: Boolean,
+    val archived: Boolean,
+    val privateNote: Boolean,
+    val tasks: List<Todo>
+)
+
+data class Note(
+    val id: String,
+    val version: Long,
+    val createdAt: String,
+    val updatedAt: String,
+    val text: String,
+    val title: String? = null,
+    val tags: List<String>,
+    val category: String? = null,
+    val favorite: Boolean,
+    val archived: Boolean,
+    val privateNote: Boolean,
+    val tasks: List<Todo>,
+    val summary: String? = null,
+    val status: Processing,
+    val failure: String? = null
+)
+
+enum class Processing { PENDING, PROCESSING, READY, FAILED, PRIVATE }
+
+data class Change(
+    val cursor: Long,
+    val id: String,
+    val version: Long,
+    val deleted: Boolean,
+    val note: Note? = null
+)
+
+data class Page(
+    val changes: List<Change>,
+    val cursor: Long,
+    val hasMore: Boolean
+)
+
+data class Filters(
+    val tags: List<String>? = null,
+    val category: String? = null,
+    val favorite: Boolean? = null,
+    val archived: Boolean? = null,
+    val from: String? = null,
+    val to: String? = null
+)
+
+data class Search(
+    val query: String,
+    val filters: Filters? = null,
+    val limit: Int? = null
+)
+
+data class Hit(
+    val id: String,
+    val title: String,
+    val excerpt: String,
+    val score: Double
+)
+
+data class Citation(
+    val id: String,
+    val version: Long,
+    val title: String,
+    val quote: String
+)
+
+data class Question(
+    val threadId: String,
+    val question: String,
+    val filters: Filters? = null
+)
+
+data class ChatMessage(
+    val threadId: String,
+    val role: String,
+    val text: String,
+    val citations: List<Citation>,
+    val createdAt: String
+)
+
+data class StreamEvent(
+    val type: EventType,
+    val text: String? = null,
+    val citation: Citation? = null,
+    val cursor: Long? = null
+)
+
+enum class EventType { delta, source, done, error, change }
+
+enum class TaskPriority { LOW, NORMAL, HIGH }
+
+data class TaskWrite(
+    val baseVersion: Long,
+    val title: String,
+    val description: String? = null,
+    val dueDate: String? = null,
+    val priority: TaskPriority,
+    val done: Boolean,
+    val noteId: String? = null
+)
+
+data class UserTask(
+    val id: String,
+    val version: Long,
+    val title: String,
+    val description: String? = null,
+    val dueDate: String? = null,
+    val priority: TaskPriority,
+    val done: Boolean,
+    val noteId: String? = null,
+    val updatedAt: String
+)
+
+interface BrainApi {
+    @POST("/api/v1/auth/register")
+    suspend fun register(@Header("X-Client") xClient: String, @Body body: Register): retrofit2.Response<Session>
+
+    @POST("/api/v1/auth/login")
+    suspend fun login(@Header("X-Client") xClient: String, @Body body: Login): retrofit2.Response<Session>
+
+    @POST("/api/v1/auth/refresh")
+    suspend fun refresh(@Header("X-Client") xClient: String, @Body body: Refresh): retrofit2.Response<Session>
+
+    @POST("/api/v1/auth/logout")
+    suspend fun logout(@Header("X-Client") xClient: String, @Body body: Refresh): retrofit2.Response<Info>
+
+    @GET("/api/v1/health")
+    suspend fun health(): retrofit2.Response<Info>
+
+    @GET("/api/v1/version")
+    suspend fun version(): retrofit2.Response<Info>
+
+    @GET("/api/v1/notes/{id}")
+    suspend fun getNote(@Path("id") id: String): retrofit2.Response<Note>
+
+    @PUT("/api/v1/notes/{id}")
+    suspend fun saveNote(@Path("id") id: String, @Header("Idempotency-Key") idempotencyKey: String, @Body body: NoteWrite): retrofit2.Response<Note>
+
+    @DELETE("/api/v1/notes/{id}")
+    suspend fun deleteNote(@Path("id") id: String, @Header("Idempotency-Key") idempotencyKey: String, @Query("baseVersion") baseVersion: Long): retrofit2.Response<Change>
+
+    @POST("/api/v1/notes/{id}/retry")
+    suspend fun retryNote(@Path("id") id: String, @Header("Idempotency-Key") idempotencyKey: String, @Query("baseVersion") baseVersion: Long): retrofit2.Response<Note>
+
+    @GET("/api/v1/sync")
+    suspend fun sync(@Query("after") after: Long): retrofit2.Response<Page>
+
+    @Streaming
+    @GET("/api/v1/events")
+    suspend fun events(): retrofit2.Response<okhttp3.ResponseBody>
+
+    @POST("/api/v1/search")
+    suspend fun search(@Body body: Search): retrofit2.Response<List<Hit>>
+
+    @GET("/api/v1/notes/{id}/related")
+    suspend fun related(@Path("id") id: String): retrofit2.Response<List<Hit>>
+
+    @Streaming
+    @POST("/api/v1/chat")
+    suspend fun chat(@Body body: Question): retrofit2.Response<okhttp3.ResponseBody>
+
+    @GET("/api/v1/chat/{threadId}")
+    suspend fun history(@Path("threadId") threadId: String): retrofit2.Response<List<ChatMessage>>
+
+    @GET("/api/v1/tasks")
+    suspend fun listTasks(): retrofit2.Response<List<UserTask>>
+
+    @PUT("/api/v1/tasks/{id}")
+    suspend fun putTask(@Path("id") id: String, @Header("Idempotency-Key") idempotencyKey: String, @Body body: TaskWrite): retrofit2.Response<UserTask>
+
+    @DELETE("/api/v1/tasks/{id}")
+    suspend fun deleteTask(@Path("id") id: String, @Query("baseVersion") baseVersion: Long, @Header("Idempotency-Key") idempotencyKey: String): retrofit2.Response<Info>
+
+}

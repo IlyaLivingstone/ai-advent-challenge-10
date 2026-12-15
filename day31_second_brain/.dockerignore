@@ -1,0 +1,15 @@
+**/.git
+**/.gradle*
+**/.kotlin
+**/build
+**/dist
+**/node_modules
+**/__pycache__
+**/.DS_Store
+**/.env*
+**/local.properties
+**/*.jks
+**/*.keystore
+infra/models
+infra/backups
+mobile
