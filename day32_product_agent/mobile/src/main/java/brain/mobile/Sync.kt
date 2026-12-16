@@ -39,7 +39,8 @@ class BrainApplication : Application() {
         remote.identity.value?.let { schedule(it) }
     }
     @Synchronized internal fun local(account: Identity): Local = stores.getOrPut(account.key()) {
-        Local(Room.databaseBuilder(this, LocalDb::class.java, "brain-${account.key()}.db").addMigrations(taskMigration).build())
+        Local(Room.databaseBuilder(this, LocalDb::class.java, "brain-${account.key()}.db")
+            .addMigrations(taskMigration, taskDraftMigration).build())
     }
     @Synchronized internal fun syncLock(account: Identity): Mutex = mutexes.getOrPut(account.key()) { Mutex() }
     internal suspend fun refreshTasks(account: Identity) = syncLock(account).withLock {

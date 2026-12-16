@@ -20,6 +20,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.*
 import org.junit.Test
+import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
@@ -125,6 +126,93 @@ class MobileTest {
     private val task = TaskWrite(0L, "Макет", "Проверить", "2027-01-02", TaskPriority.HIGH, false, null)
     private val stored = UserTask(newId(), 1L, task.title, task.description, task.dueDate, task.priority, false, null, "2026-01-01T00:00:00Z")
 
+    @Test fun calendarDatesAndFiltersUseTheSuppliedLocalDay() {
+        val today = LocalDate.parse("2028-02-29")
+        for (invalid in listOf("2027-02-29", "0000-01-01", "10000-01-01", "2028-2-29", "2028-02-29Z", " 2028-02-29")) {
+            assertNull(taskDate(invalid))
+            assertNull(task.copy(dueDate = invalid).forQueue())
+        }
+        assertEquals(LocalDate.MIN.withYear(1), taskDate("0001-01-01"))
+        assertEquals(today, taskDate("2028-02-29"))
+        val due = task.copy(dueDate = today.toString())
+        assertTrue(TaskFilter.Today.matches(due, "  ПРОВЕРИТЬ ", today))
+        assertFalse(TaskFilter.Today.matches(due, "капуста", today))
+        assertTrue(TaskFilter.Overdue.matches(due, "макет", today.plusDays(1)))
+        assertFalse(TaskFilter.Overdue.matches(due, "", today))
+        assertFalse(TaskFilter.Overdue.matches(due.copy(dueDate = null), "", today.plusDays(1)))
+        assertFalse(TaskFilter.Overdue.matches(due.copy(done = true), "", today.plusDays(1)))
+        assertTrue(TaskFilter.Done.matches(due.copy(done = true), "", today.plusDays(1)))
+    }
+
+    @Test fun invalidDraftDoesNotReplaceValidOutboxAndOnlyOwnAckAdvancesItsVersion() {
+        val row = requireNotNull(TaskRow(stored.id).edit(task, false))
+        val request = json.fromJson(row.freeze(), TaskRequest::class.java)
+        val draft = TaskDraft(stored.id, json.toJson(task.copy(dueDate = "2027-02-29")), "revision")
+        val entry = TaskItem(stored.id, row, draft)
+        assertEquals("Черновик на устройстве", entry.status())
+        assertEquals("2027-02-29", entry.body.dueDate)
+        assertNull(entry.body.forQueue())
+        assertEquals(task, row.body)
+        assertNull(draft.afterAck(request, stored.copy(version = 3)))
+        val ack = requireNotNull(draft.afterAck(request, stored))
+        assertEquals(draft.revision, ack.revision)
+        assertEquals(draft.body.copy(baseVersion = 1), ack.body)
+        val remoteChange = TaskRow(stored.id, server = json.toJson(stored.copy(version = 2).write()))
+        assertTrue(TaskItem(stored.id, remoteChange, ack).versionConflict)
+    }
+
+    @Test fun relatedNavigationRestoresOriginAndWideSelectionReplacesOnlyCurrentCard() {
+        val note = CardRoute(Tab.Notes, "note")
+        val task = CardRoute(Tab.Tasks, "draft", creating = true, seedNote = note.id)
+        val library = arrayListOf<String>()
+        val first = selectCard(library, note, linked = false)
+        val linked = selectCard(first, task, linked = true)
+        assertEquals(first, popCard(linked))
+        val switched = selectCard(linked, CardRoute(Tab.Tasks, "task-2"), linked = false)
+        assertEquals(first, popCard(switched))
+        val crossLink = selectCard(switched, note, linked = true)
+        assertEquals(switched, popCard(crossLink))
+        assertEquals(library, popCard(first))
+    }
+
+    @Test fun leavingFastFlushesLatestRevisionAndFailureBlocksNavigationUntilRetry() = runBlocking {
+        val persisted = mutableMapOf<String, TaskDraft>()
+        val queued = mutableMapOf<String, TaskWrite>()
+        var fail = true
+        var scheduled = 0
+        val writer = object : TaskDraftWriter {
+            override suspend fun persist(draft: TaskDraft, previousRevision: String?) {
+                check(!fail)
+                persisted[draft.id] = draft
+            }
+            override suspend fun enqueue(id: String, revision: String): Boolean {
+                val latest = persisted[id]?.takeIf { it.revision == revision }?.body?.forQueue() ?: return false
+                return queued.put(id, latest) != latest
+            }
+        }
+        val first = TaskEditSession("first", writer, this) { scheduled++ }
+        val second = TaskEditSession("second", writer, this) { scheduled++ }
+        try {
+            first.change(task.copy(title = "Первая правка"), null)
+            first.change(task.copy(title = "Итог", description = "Самый свежий ввод"), null)
+            assertFalse(first.flush(null))
+            assertTrue(first.error.orEmpty().startsWith("Не удалось записать"))
+            assertEquals("Итог", first.visible(null, null).title)
+            assertTrue(queued.isEmpty())
+            fail = false
+            assertTrue(first.flush(null))
+            assertEquals("Самый свежий ввод", queued["first"]?.description)
+            second.change(task.copy(title = "Другая карточка", dueDate = "2027-02-29"), null)
+            assertTrue(second.flush(null))
+            assertEquals("2027-02-29", persisted["second"]?.body?.dueDate)
+            assertEquals(setOf("first"), queued.keys)
+            assertEquals(1, scheduled)
+        } finally {
+            first.clear()
+            second.clear()
+        }
+    }
+
     @Test fun offlineEditDuringLostResponseReusesAttemptAndKeepsLatestEdit() {
         val row = requireNotNull(TaskRow(stored.id).edit(task, false))
         assertNull(row.edit(task, true))
@@ -142,6 +230,23 @@ class MobileTest {
         assertTrue(delete.delete)
         assertEquals(1L, delete.body.baseVersion)
         assertNull(removing.accept(delete, null))
+    }
+
+    @Test fun replayReturningNewerRemoteVersionDoesNotRebaseQueuedEditOrDelete() {
+        val original = requireNotNull(TaskRow(stored.id).edit(task, false))
+        val frozen = original.freeze()
+        val sent = json.fromJson(frozen, TaskRequest::class.java)
+        val remote = stored.copy(version = 3, description = "Серверная правка")
+        val next = task.copy(description = "Следующая локальная правка")
+        for (delete in listOf(false, true)) {
+            val edited = requireNotNull(original.copy(request = frozen).edit(next, delete))
+            val conflict = requireNotNull(edited.accept(sent, remote))
+            assertEquals(next, conflict.body)
+            assertEquals(delete, conflict.deleting)
+            assertEquals(remote.write(), json.fromJson(conflict.server, TaskWrite::class.java))
+            assertNull(conflict.request)
+            assertTrue(conflict.reason.orEmpty().startsWith("Конфликт версий"))
+        }
     }
 
     @Test fun taskSnapshotUnlinksDeletedNoteAndPreservesConflictingLocalEdit() {

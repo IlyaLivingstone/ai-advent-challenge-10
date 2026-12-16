@@ -1,87 +1,236 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import type { TaskPriority, TaskWrite } from '../../contract/generated/ts/api';
-import { type TaskEntry, taskWrite, Store } from './data';
+import { type TaskDraft, type TaskEntry, taskWrite, Store } from './data';
 import { Icon } from './icons';
-import { type Entry, bodyOf, titleOf } from './library';
+import { type Entry, bodyOf, titleOf, SearchBox, EditorTop } from './library';
+import { localDay, sameTask, validTask, validTaskDate } from './task-model';
 import './tasks.css';
 
 const priorities: Record<TaskPriority,string> = { LOW: 'Низкий', NORMAL: 'Обычный', HIGH: 'Высокий' };
+const filters = [['active', 'Активные'], ['today', 'Сегодня'], ['late', 'Просроченные'], ['done', 'Выполненные']] as const;
+export type TaskFilter = typeof filters[number][0];
 export const newTask = (noteId?: string): TaskEntry => ({ task: {
   id: crypto.randomUUID(), title: '', version: 0, priority: 'NORMAL', done: false, noteId, updatedAt: new Date().toISOString(),
 } });
+export const taskTitle = (entry: TaskEntry) => entry.task.title.trim() || 'Черновик без названия';
 export interface TaskActions {
   entries: TaskEntry[];
-  edit(entry: TaskEntry): void;
+  selected?: string;
+  edit(id: string): void;
+  create(noteId?: string): void;
   toggle(entry: TaskEntry): void;
 }
-function TaskRow({ entry, actions, link }: { entry: TaskEntry; actions: TaskActions; link?: { label: string; open(): void } }) {
-  const { task } = entry;
-  return <div className="task-row independent-task">
-    <input type="checkbox" aria-label={task.title} checked={task.done} disabled={!!entry.error} onChange={() => actions.toggle(entry)}/>
-    <div><button type="button" className="task-edit" onClick={() => actions.edit(entry)} aria-label={`Изменить задачу: ${task.title}`}>
-      <strong className={task.done ? 'completed' : ''}>{task.title}</strong>
-      {task.description && <span className="task-desc">{task.description}</span>}
-      <small><span className={task.priority === 'HIGH' ? 'danger' : ''}>{priorities[task.priority]} приоритет</span>{task.dueDate && <> · <time>{task.dueDate}</time></>}</small>
-      {entry.error ? <span className="danger">{entry.error === 409 ? 'Конфликт версий' : 'Не отправлено'} · Исправить</span> : entry.pending && <small>На устройстве</small>}
-    </button>{link && <button type="button" className="text-button" onClick={link.open}><Icon name="link"/>{link.label}</button>}</div>
+function useToday() {
+  const [day, setDay] = useState(localDay);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const update = () => {
+      clearTimeout(timer);
+      const now = new Date(), midnight = new Date(now);
+      midnight.setHours(24, 0, 0, 0);
+      setDay(localDay(now));
+      timer = setTimeout(update, midnight.getTime() - now.getTime() + 10);
+    };
+    update();
+    document.addEventListener('visibilitychange', update);
+    window.addEventListener('pageshow', update);
+    window.addEventListener('focus', update);
+    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', update); window.removeEventListener('pageshow', update); window.removeEventListener('focus', update); };
+  }, []);
+  return day;
+}
+function Due({ due, done, today }: { due?: string | null; done: boolean; today: string }) {
+  if (!due) return null;
+  if (!validTaskDate(due)) return <span className="danger">Неверный срок</span>;
+  const [year, month, day] = due.split('-');
+  const overdue = !done && due < today;
+  return <time dateTime={due} className={overdue ? 'danger' : undefined}>{overdue ? 'Просрочено · ' : !done && due === today ? 'Сегодня · ' : ''}{day}.{month}.{year}</time>;
+}
+function TaskLabel({ entry }: { entry: TaskEntry }) {
+  if (entry.error) return <span className="status bad" role="status">{entry.error === 409 ? 'Конфликт версий' : 'Не отправлено'}</span>;
+  if (entry.draft) return <span className="status" role="status">Черновик на устройстве</span>;
+  if (entry.pending) return <span className="status" role="status">На устройстве · ждёт синхронизации</span>;
+  return <span className="status saved" role="status">Сохранено</span>;
+}
+function TaskRow({ entry, actions, today }: { entry: TaskEntry; actions: TaskActions; today: string }) {
+  const { task } = entry, title = taskTitle(entry), selected = task.id === actions.selected;
+  return <div className={`task-row-layout${selected ? ' selected' : ''}`}>
+    <label className="check task-row-check"><input type="checkbox" aria-label={title} checked={task.done} disabled={Boolean(entry.error || entry.draft && !selected)} onChange={() => actions.toggle(entry)}/></label>
+    <button type="button" className={`note-row task-row-open${selected ? ' selected' : ''}`} aria-current={selected ? 'true' : undefined} onClick={() => actions.edit(task.id)} aria-label={`Изменить задачу: ${title}`}>
+      <span className="row-title"><strong className={task.done ? 'completed' : ''}>{title}</strong></span>
+      {task.description && <span className="preview">{task.description}</span>}
+      <span className="row-meta"><span className={task.priority === 'HIGH' ? 'danger' : ''}>{priorities[task.priority]} приоритет</span><Due due={task.dueDate} done={task.done} today={today}/></span>
+      {(entry.pending || entry.draft || entry.error) && <TaskLabel entry={entry}/>}
+    </button>
   </div>;
 }
 export function LinkedTasks({ item, actions }: { item: Entry; actions: TaskActions }) {
+  const today = useToday();
   return <section className="editor-card"><h2><Icon name="tasks"/> Задачи</h2>
-    {actions.entries.filter(e => e.task.noteId === item.id).map(entry => <TaskRow key={entry.task.id} entry={entry} actions={actions}/>)}
-    <button type="button" disabled={!item.note || item.op?.kind === 'delete'} onClick={() => actions.edit(newTask(item.id))}><Icon name="plus"/> Создать задачу</button>
+    {actions.entries.filter(e => e.task.noteId === item.id).map(entry => <TaskRow key={entry.task.id} entry={entry} actions={actions} today={today}/>)}
+    <button type="button" disabled={!item.note || item.op?.kind === 'delete'} onClick={() => actions.create(item.id)}><Icon name="plus"/> Создать задачу</button>
     {!item.note && <small>Сначала сохраните заметку и дождитесь синхронизации.</small>}
   </section>;
 }
-export function Tasks({ items, open, actions }: { items: Entry[]; open(id: string): void; actions: TaskActions }) {
-  const [showDone, setShowDone] = useState(false);
-  const visible = actions.entries.filter(e => showDone || !e.task.done || e.error);
-  const notes = new Map(items.map(item => [item.id, titleOf(bodyOf(item))]));
-  return <section className="single-screen"><div className="heading"><div className="eyebrow">ПЛАНИРОВАНИЕ</div>
-    <div className="browse-title"><h1>Задачи</h1><button className="primary icon-button" aria-label="Новая задача" onClick={() => actions.edit(newTask())}><Icon name="plus"/></button></div>
-    <p>Личные задачи и задачи из заметок</p></div>
-    <label className="check"><input type="checkbox" checked={showDone} onChange={event => setShowDone(event.target.checked)}/> Показать выполненные</label>
-    {visible.length ? visible.map(entry => {
-      const id = entry.task.noteId;
-      return <TaskRow key={entry.task.id} entry={entry} actions={actions} link={id && notes.has(id) ? { label: notes.get(id)!, open: () => open(id) } : undefined}/>;
-    }) : <div className="empty"><Icon name="tasks"/><p>Здесь пока нет задач</p></div>}
+export function TaskBrowse({ actions, loaded, query, filter, setQuery, setFilter }: {
+  actions: TaskActions; loaded: boolean; query: string; filter: TaskFilter; setQuery(value: string): void; setFilter(value: TaskFilter): void;
+}) {
+  const today = useToday();
+  const needle = query.trim().toLocaleLowerCase('ru');
+  const matches = ({ task }: TaskEntry) => {
+    if (needle && ![task.title, task.description].some(text => text?.toLocaleLowerCase('ru').includes(needle))) return false;
+    if (filter === 'done') return task.done;
+    if (task.done) return false;
+    if (filter === 'active') return true;
+    return !!task.dueDate && validTaskDate(task.dueDate) && (filter === 'today' ? task.dueDate === today : task.dueDate < today);
+  };
+  const visible = actions.entries.filter(matches);
+  const errors = actions.entries.filter(entry => entry.error && !matches(entry));
+  return <section className="browse"><div className="heading"><div className="eyebrow">ПЛАНИРОВАНИЕ</div>
+    <div className="browse-title"><h1>Задачи</h1><button className="primary mobile-only" onClick={() => actions.create()}><Icon name="plus"/> Новая задача</button></div><p>Личные задачи и задачи из заметок</p></div>
+    <div className="browse-tools"><SearchBox label="Поиск по задачам" value={query} onChange={setQuery}/><nav className="views" aria-label="Фильтры задач">
+      {filters.map(([value, name]) => <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{name}</button>)}
+    </nav></div>
+    <div className="browse-scroll">
+      {!loaded ? <div className="empty" role="status">Загрузка…</div> : visible.length ? <div className="note-list">{visible.map(entry => <TaskRow key={entry.task.id} entry={entry} actions={actions} today={today}/>)}</div> :
+        <div className="empty list-empty"><Icon name="tasks"/><p>{!actions.entries.length ? 'Здесь пока нет задач' : needle ? 'Нет результатов поиска' : 'В этом списке пока нет задач'}</p></div>}
+      {!!errors.length && <section className="task-errors" aria-label="Задачи с ошибками"><h2>Требуют внимания</h2><div className="note-list">{errors.map(entry => <TaskRow key={entry.task.id} entry={entry} actions={actions} today={today}/>)}</div></section>}
+    </div>
   </section>;
 }
-export function TaskDialog({ entry, store, items, close }: { entry: TaskEntry; store: Store; items: Entry[]; close(): void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [body, setBody] = useState<TaskWrite>(() => taskWrite(entry.task));
+
+export interface TaskGuard { flush(): Promise<boolean>; toggle(): void; }
+export function TaskEditor({ entry, store, items, initiallyNew, linked, openNote, onBack, onResolved, guard }: {
+  entry: TaskEntry; store: Store; items: Entry[]; initiallyNew: boolean; linked: boolean; openNote(id: string): void; onBack(): void;
+  onResolved(id: string | null): void; guard: Ref<TaskGuard>;
+}) {
+  const id = entry.task.id;
+  const [buffer, setBuffer] = useState<{ body: TaskWrite; revision: string }>();
+  const [writing, setWriting] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const existing = !!entry.pending || entry.task.version > 0;
+  const [actionError, setActionError] = useState('');
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const current = useRef<{ body: TaskWrite; revision: string; source: TaskEntry }>(undefined);
+  const writes = useRef<Promise<TaskDraft>>(undefined);
+  const failure = useRef(false);
+  const doneWriting = useRef(true);
+  const hadInput = useRef(false);
+  const hadEntity = useRef(false);
+  const titleField = useRef<HTMLInputElement>(null);
+  const editor = useRef<HTMLElement>(null);
+  const body = buffer?.body ?? taskWrite(entry.task);
   const notes = items.filter(item => item.note && item.op?.kind !== 'delete');
-  useEffect(() => { const el = dialog.current!; el.showModal(); return () => el.close(); }, []);
-  const save = async (action: 'save' | 'delete' | 'discard') => {
-    if (busy || (action === 'delete' && !confirm('Удалить задачу?')) || (action === 'discard' && !confirm('Отбросить локальные изменения?'))) return;
-    setBusy(true);
+  const linkedNote = notes.find(item => item.id === body.noteId);
+  const today = useToday();
+  const localFailure = () => { failure.current = true; setFailed(true); };
+  const flush = async (retry = false, revision?: string): Promise<boolean> => {
+    if (!revision) clearTimeout(timer.current);
+    if (failure.current && !retry) return false;
+    let pending: typeof writes.current;
     try {
-      if (action === 'discard') await store.discardTask(entry);
-      else if (!await store.saveTask(entry, { ...body, title: body.title.trim() }, action === 'delete')) {
-        setError('Задача изменилась. Откройте её заново.'); return;
+      do {
+        pending = writes.current;
+        await pending;
+        await store.flushTask(id, revision);
+      } while (!revision && pending !== writes.current);
+      if (!revision || revision === current.current?.revision) { failure.current = false; setFailed(false); }
+      return true;
+    } catch { if (pending === writes.current) localFailure(); return false; }
+  };
+  useEffect(() => {
+    if (initiallyNew) titleField.current?.focus();
+    else editor.current?.focus();
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!doneWriting.current || failure.current) { event.preventDefault(); event.returnValue = ''; }
+    };
+    const hide = () => { if (document.hidden && hadInput.current) void flush(false, current.current?.revision); };
+    window.addEventListener('beforeunload', warn); document.addEventListener('visibilitychange', hide);
+    return () => { clearTimeout(timer.current); window.removeEventListener('beforeunload', warn); document.removeEventListener('visibilitychange', hide); };
+  }, [id]);
+  useEffect(() => {
+    if (buffer && !writing && !failed && (entry.draft?.revision === buffer.revision || sameTask(buffer.body, taskWrite(entry.task)))) setBuffer(undefined);
+  }, [buffer, entry, writing, failed]);
+  const stage = (next: NonNullable<typeof current.current>, previous?: Promise<TaskDraft>) => {
+    const work = (async () => store.stashTask(next.source, next.body, next.revision, await previous?.catch(() => undefined)))();
+    writes.current = work;
+    void work.then(() => {
+      if (writes.current === work) { failure.current = false; setFailed(false); }
+    }, () => { if (writes.current === work) localFailure(); }).finally(() => {
+      if (writes.current === work) { doneWriting.current = true; setWriting(false); }
+    });
+  };
+  const patch = (change: Partial<TaskWrite>) => {
+    if (busy) return;
+    hadInput.current = true;
+    const next = { body: { ...body, ...change }, revision: crypto.randomUUID(), source: entry };
+    current.current = next; setBuffer(next); doneWriting.current = false; setWriting(true); setActionError('');
+    stage(next, buffer ? writes.current : undefined);
+    clearTimeout(timer.current); timer.current = setTimeout(() => { void flush(false, next.revision); }, 500);
+  };
+  useImperativeHandle(guard, () => ({ flush: () => flush(), toggle: () => patch({ done: !body.done }) }));
+  const retry = async () => {
+    if (current.current && failure.current && !(await writes.current?.catch(() => undefined))) {
+      doneWriting.current = false; setWriting(true); stage(current.current);
+    }
+    await flush(true);
+  };
+  const act = async (action: 'delete' | 'discard' | 'retry' | 'retry-delete') => {
+    if (busy || ((action === 'delete' || action === 'retry-delete') && !confirm('Удалить задачу?')) || (action === 'discard' && !confirm('Отказаться от локальных правок задачи?'))) return;
+    setBusy(true); setActionError('');
+    try {
+      if (!await flush()) return;
+      const latest = (await store.taskEntries()).find(candidate => candidate.task.id === id);
+      if (action === 'delete') {
+        if (latest && !await store.deleteTask(latest)) { setActionError('Задача изменилась. Проверьте изменения и повторите.'); return; }
+        onResolved(null);
+      } else {
+        if (!latest || latest.server?.version !== entry.server?.version) { setActionError('Серверная версия изменилась. Проверьте её и повторите.'); return; }
+        const result = await store.resolveTask(latest, action);
+        if (!result) { setActionError('Задача изменилась. Проверьте изменения и повторите.'); return; }
+        writes.current = undefined; current.current = undefined; setBuffer(undefined);
+        if (result.id !== id) onResolved(result.id);
       }
-      close();
-    } catch { setError('Не удалось записать изменения на устройстве.'); }
+    } catch { setActionError('Не удалось записать изменение. Повторите действие.'); }
     finally { setBusy(false); }
   };
-  const submit = (event: FormEvent) => { event.preventDefault(); void save('save'); };
-  return <dialog className="task-dialog" ref={dialog} onCancel={close} aria-labelledby="task-heading"><form onSubmit={submit}>
-    <h2 id="task-heading">{existing ? 'Изменить задачу' : 'Новая задача'}</h2>
-    {entry.error && <div role="alert" className="conflict"><p>{entry.remove ? 'Удаление не выполнено.' : 'Изменения не отправлены.'} {entry.server ? `На сервере: ${entry.server.title}. При сохранении серверная версия будет заменена.` : 'При сохранении будет создана новая задача.'}</p><button type="button" onClick={() => void save('discard')}>Отбросить мои изменения</button></div>}
-    <label>Название задачи<input required autoFocus maxLength={2000} value={body.title} onChange={e => setBody({ ...body, title:e.target.value })} placeholder="Что нужно сделать?"/></label>
-    <label>Описание<textarea rows={3} maxLength={10000} value={body.description ?? ''} onChange={e => setBody({ ...body, description:e.target.value || null })}/></label>
-    <label>Срок выполнения<input type="date" value={body.dueDate ?? ''} onChange={e => setBody({ ...body, dueDate:e.target.value || null })}/></label>
-    <label>Приоритет<select value={body.priority} onChange={e => setBody({ ...body, priority:e.target.value as TaskPriority })}>{Object.entries(priorities).map(([v,label]) => <option key={v} value={v}>{label}</option>)}</select></label>
-    <label>Связанная заметка<select value={body.noteId ?? ''} onChange={e => setBody({ ...body, noteId:e.target.value || null })}>
-      <option value="">Без заметки</option>
-      {body.noteId && !notes.some(item => item.id === body.noteId) && <option value={body.noteId}>Заметка недоступна</option>}
-      {notes.map(item => <option key={item.id} value={item.id}>{titleOf(bodyOf(item))}</option>)}
-    </select></label>
-    <label className="check"><input type="checkbox" checked={body.done} onChange={e => setBody({ ...body, done:e.target.checked })}/> Выполнено</label>
-    {error && <p role="alert" className="danger">{error}</p>}
-    <div className="actions">{existing && <button type="button" className="text-button danger" disabled={busy} onClick={() => void save('delete')}>Удалить</button>}<button type="button" onClick={close}>Отмена</button><button className="primary" disabled={busy || !body.title.trim()}>Сохранить</button></div>
-  </form></dialog>;
+  if (entry.server || entry.draft || entry.pending) hadEntity.current = true;
+  const unavailable = (!initiallyNew || hadEntity.current) && !entry.server && !entry.draft && !entry.pending && !buffer;
+  const label = (initiallyNew && !entry.draft && !entry.pending && !entry.server) ? 'Новая задача' : 'Карточка задачи';
+  const awaitingSnapshot = buffer && entry.draft?.revision !== buffer.revision && !sameTask(buffer.body, taskWrite(entry.task));
+  return <article className="editor task-editor" ref={editor} tabIndex={-1} aria-label={label}>
+    <EditorTop onBack={onBack} alwaysBack backLabel={linked ? 'К заметке' : 'К списку'}>
+      {failed ? <span className="status bad" role="status">Не удалось записать</span> : writing ? <span className="status" role="status">Записывается на устройство…</span> : entry.error ? <TaskLabel entry={entry}/> : awaitingSnapshot ? <span className="status" role="status">Черновик на устройстве</span> : unavailable ? null : initiallyNew && !entry.draft && !entry.pending && !entry.server ? <span className="status" role="status">Новая задача</span> : <TaskLabel entry={entry}/>}
+    </EditorTop>
+    <div className="editor-scroll"><form className="note-form" onSubmit={event => { event.preventDefault(); void flush(); }}>
+      {unavailable ? <p>Задача недоступна на устройстве.</p> : <>
+        <input ref={titleField} className="note-title" aria-label="Название задачи" maxLength={2000} value={body.title} disabled={busy} onChange={event => patch({ title: event.target.value })} placeholder="Что нужно сделать?"/>
+        {!body.title.trim() && (entry.draft || hadInput.current) && <p className="muted">Укажите название для синхронизации.</p>}
+        <label className="entry-text"><span>Описание <small>{(body.description?.length ?? 0).toLocaleString('ru-RU')} / 10 000</small></span><textarea rows={5} aria-label="Описание" maxLength={10000} value={body.description ?? ''} disabled={busy} placeholder="Добавьте детали задачи…" onChange={event => patch({ description: event.target.value || null })}/></label>
+        <div className="meta-fields">
+          <label>Срок выполнения<input placeholder="ГГГГ-ММ-ДД" value={body.dueDate ?? ''} disabled={busy} autoComplete="off" maxLength={16} aria-invalid={Boolean(body.dueDate && !validTaskDate(body.dueDate))} aria-describedby={body.dueDate ? 'task-date-info' : undefined} onChange={event => patch({ dueDate: event.target.value || null })}/></label>
+          <label>Приоритет<select value={body.priority} disabled={busy} onChange={event => patch({ priority: event.target.value as TaskPriority })}>{Object.entries(priorities).map(([v, name]) => <option key={v} value={v}>{name}</option>)}</select></label>
+        </div>
+        {body.dueDate && <p id="task-date-info"><Due due={body.dueDate} done={body.done} today={today}/>{!validTaskDate(body.dueDate) && ' · Укажите реальную дату в формате ГГГГ-ММ-ДД.'}</p>}
+        <label className="check"><input type="checkbox" checked={body.done} disabled={busy} onChange={event => patch({ done: event.target.checked })}/> Выполнено</label>
+        <section className="editor-card"><h2><Icon name="link"/> Связь с заметкой</h2>
+          <label>Связанная заметка<select value={body.noteId ?? ''} disabled={busy} onChange={event => patch({ noteId: event.target.value || null })}>
+            <option value="">Без заметки</option>
+            {body.noteId && !linkedNote && <option value={body.noteId}>Заметка недоступна</option>}
+            {notes.map(item => <option key={item.id} value={item.id}>{titleOf(bodyOf(item))}</option>)}
+          </select></label>
+          {linkedNote ? <button type="button" className="text-button" disabled={busy} onClick={() => openNote(linkedNote.id)}><Icon name="link"/> Открыть заметку: {titleOf(bodyOf(linkedNote))}</button> : body.noteId && <p>Заметка недоступна на устройстве. Связь можно убрать.</p>}
+        </section>
+        {entry.error && <div className="conflict" role="alert"><strong>{entry.error === 409 && entry.server ? 'На сервере другая версия' : !entry.server && body.baseVersion > 0 ? 'Задача удалена на сервере' : 'Сервер отклонил изменение'}</strong>
+          <p>Локальные правки не потеряны. Проверьте поля и выберите, какую версию оставить.</p>
+          {entry.server && <details><summary>Посмотреть серверную версию</summary><p className="server-text">{entry.server.title}{entry.server.description && `\n${entry.server.description}`}</p><p>{entry.server.done ? 'Выполнено' : 'Не выполнено'} · {priorities[entry.server.priority]} приоритет</p><Due due={entry.server.dueDate} done={entry.server.done} today={today}/></details>}
+          <div className="actions"><button type="button" disabled={busy || failed || (!entry.remove && !validTask(body))} onClick={() => void act(entry.remove && entry.server ? 'retry-delete' : 'retry')}>{entry.remove && entry.server ? 'Повторить удаление' : !entry.server && (body.baseVersion > 0 || entry.error === 404) ? 'Создать копию' : entry.error === 409 ? 'Оставить мои правки' : 'Повторить отправку'}</button>
+            <button type="button" disabled={busy || failed} onClick={() => void act('discard')}>{entry.server ? 'Принять серверную версию' : 'Отказаться от локальных правок'}</button></div>
+        </div>}
+      </>}
+      {failed && <div className="conflict" role="alert"><p>Не удалось записать задачу на устройстве. Ввод остаётся в карточке. Повторите сохранение перед выходом.</p><button type="button" onClick={() => void retry()}>Повторить запись</button></div>}
+      {actionError && <p className="danger" role="alert">{actionError}</p>}
+    </form></div>
+    {!unavailable && !entry.error && (entry.server || entry.pending || entry.draft) && <footer className="editor-footer"><button className="text-button danger" type="button" disabled={busy || failed} onClick={() => void act('delete')}>Удалить</button></footer>}
+  </article>;
 }
