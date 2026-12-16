@@ -28,8 +28,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -370,6 +373,7 @@ class PostgresApiTest {
         var linked = new TaskWrite(0L, "Позвонить", "учебная задача", "2028-02-29", TaskPriority.HIGH, false, noteId);
         saveTask(owner, linkedId, firstKey, linked).andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(1)).andExpect(jsonPath("$.priority").value("HIGH"))
+                .andExpect(jsonPath("$.description").value(linked.description()))
                 .andExpect(jsonPath("$.noteId").value(noteId.toString()));
         saveTask(owner, linkedId, firstKey, linked).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
         saveTask(owner, linkedId, UUID.randomUUID(), linked).andExpect(status().isConflict());
@@ -378,6 +382,8 @@ class PostgresApiTest {
         mvc.perform(bearer(get(API + "/tasks"), other)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
         saveTask(other, linkedId, UUID.randomUUID(), new TaskWrite(0L, "чужая", null, null, TaskPriority.NORMAL, false, null))
                 .andExpect(status().isNotFound());
+        saveTask(other, UUID.randomUUID(), UUID.randomUUID(), new TaskWrite(0L, "чужая ссылка", "секрет", null,
+                TaskPriority.NORMAL, false, noteId)).andExpect(status().isBadRequest());
 
         saveTask(owner, linkedId, UUID.randomUUID(), new TaskWrite(1L, "Позвонить вечером", "описание", null, TaskPriority.NORMAL, true, noteId))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2))
@@ -396,6 +402,13 @@ class PostgresApiTest {
         assertEquals(3, linkedAfter.path("version").asInt());
         assertTrue(linkedAfter.path("noteId").isMissingNode() || linkedAfter.path("noteId").isNull());
         assertEquals("Позвонить вечером", linkedAfter.path("title").asText());
+        assertEquals("описание", linkedAfter.path("description").asText());
+        assertTrue(linkedAfter.path("done").asBoolean());
+        saveTask(owner, linkedId, UUID.randomUUID(), new TaskWrite(2L, "устаревшая редакция", "локальное", null,
+                TaskPriority.NORMAL, true, noteId)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.current").doesNotExist());
+        saveTask(owner, linkedId, UUID.randomUUID(), new TaskWrite(3L, "Позвонить вечером", "описание", null,
+                TaskPriority.NORMAL, true, noteId)).andExpect(status().isBadRequest());
 
         var deleteKey = UUID.randomUUID();
         mvc.perform(bearer(delete(API + "/tasks/" + linkedId).param("baseVersion", "3").header("Idempotency-Key", deleteKey), owner))
@@ -415,6 +428,87 @@ class PostgresApiTest {
                 .andExpect(status().isBadRequest());
         saveTask(owner, UUID.randomUUID(), UUID.randomUUID(), new TaskWrite(0L, "ссылка", null, null, TaskPriority.NORMAL, false, UUID.randomUUID()))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test void legacyTaskRequestCanBeReplayedAndEnrichedByEitherClient() throws Exception {
+        var credentials = new Register(UUID.randomUUID() + "@example.invalid", "synthetic_password", INVITE);
+        var web = value(auth("register", "web", credentials).andExpect(status().isOk()));
+        var android = value(auth("login", "android", new Login(credentials.email(), credentials.password())).andExpect(status().isOk()));
+        assertEquals(web.path("userId"), android.path("userId"));
+        var task = UUID.randomUUID(); var key = UUID.randomUUID(); var noteId = UUID.randomUUID();
+        // Old client omitted optional fields rather than sending nulls.
+        var legacy = Map.of("baseVersion", 0, "title", "Прежняя задача", "priority", "NORMAL", "done", false);
+        mvc.perform(bearer(request(put(API + "/tasks/" + task), legacy).header("Idempotency-Key", key), web))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1))
+                .andExpect(jsonPath("$.description").doesNotExist()).andExpect(jsonPath("$.noteId").doesNotExist());
+        saveTask(android, task, key, new TaskWrite(0L, "Прежняя задача", null, null, TaskPriority.NORMAL, false, null))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        save(android, noteId, UUID.randomUUID(), write(0, true, "Заметка для связи")).andExpect(status().isOk());
+        var enriched = new TaskWrite(1L, "Прежняя задача", "Описание\nв две строки", "0001-01-01",
+                TaskPriority.NORMAL, false, noteId);
+        saveTask(android, task, UUID.randomUUID(), enriched).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2));
+        mvc.perform(bearer(get(API + "/tasks"), web)).andExpect(status().isOk()).andExpect(jsonPath("$[0].version").value(2))
+                .andExpect(jsonPath("$[0].description").value(enriched.description()))
+                .andExpect(jsonPath("$[0].dueDate").value(enriched.dueDate()))
+                .andExpect(jsonPath("$[0].noteId").value(noteId.toString()));
+    }
+
+    @Test void existingMigrationKeepsLegacyChecklistAndItsTaskFields() {
+        db.execute((ConnectionCallback<Void>) connection -> {
+            // Replay the original V1→V3 transition in a disposable schema and roll it back.
+            connection.setAutoCommit(false);
+            try (var sql = connection.createStatement()) {
+                var schema = "legacy_checklist_" + UUID.randomUUID().toString().replace("-", "");
+                sql.execute("CREATE SCHEMA " + schema);
+                sql.execute("SET LOCAL search_path TO " + schema + ", public");
+                ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/migration/V1__core.sql"));
+                ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/migration/V2__knowledge.sql"));
+                var owner = UUID.randomUUID(); var note = UUID.randomUUID(); var todo = UUID.randomUUID();
+                try (var insert = connection.prepareStatement("INSERT INTO brain_users VALUES (?, 'legacy@example.invalid', 'x', 7)")) {
+                    insert.setObject(1, owner);
+                    insert.executeUpdate();
+                }
+                try (var insert = connection.prepareStatement("""
+                        INSERT INTO notes(id,owner_id,version,cursor,text,private_note,archived,favorite,tasks,status,created_at,updated_at)
+                        VALUES (?,?,4,7,'текст заметки',true,false,false,?::jsonb,'PRIVATE',now(),now())
+                        """)) {
+                    insert.setObject(1, note);
+                    insert.setObject(2, owner);
+                    insert.setString(3, """
+                            [{"id":"%s","text":"Прежний чек-лист","done":true,"dueDate":"2028-02-29"}]
+                            """.formatted(todo));
+                    insert.executeUpdate();
+                }
+                ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/migration/V3__tasks.sql"));
+                try (var row = sql.executeQuery("""
+                        SELECT t.*,n.tasks->0->>'id' AS legacy_id,n.text AS note_text,n.version AS note_version,
+                            n.private_note,u.cursor AS owner_cursor
+                        FROM tasks t JOIN notes n ON n.id=t.note_id JOIN brain_users u ON u.id=t.owner_id
+                        """)) {
+                    assertTrue(row.next());
+                    assertEquals(todo, row.getObject("id", UUID.class));
+                    assertEquals(todo.toString(), row.getString("legacy_id"));
+                    assertEquals(owner, row.getObject("owner_id", UUID.class));
+                    assertEquals(note, row.getObject("note_id", UUID.class));
+                    assertEquals("Прежний чек-лист", row.getString("title"));
+                    assertEquals("2028-02-29", row.getString("due_date"));
+                    assertEquals("NORMAL", row.getString("priority"));
+                    assertTrue(row.getBoolean("done"));
+                    assertNull(row.getString("description"));
+                    assertEquals(1, row.getLong("version"));
+                    assertEquals(8, row.getLong("cursor"));
+                    assertEquals(8, row.getLong("owner_cursor"));
+                    assertEquals(4, row.getLong("note_version"));
+                    assertEquals("текст заметки", row.getString("note_text"));
+                    assertTrue(row.getBoolean("private_note"));
+                    assertFalse(row.next());
+                }
+            } finally {
+                connection.rollback();
+                connection.setAutoCommit(true);
+            }
+            return null;
+        });
     }
 
     @Test void agentCreateDecisionIsScopedAtomicAndRepeatSafe() throws Exception {
@@ -509,7 +603,10 @@ class PostgresApiTest {
 
     @Test void agentUpdatesOnlyDraftedFieldsAndRejectsAnObsoleteOrForeignTask() throws Exception {
         var owner = account(); var other = account(); var thread = UUID.randomUUID(); var task = UUID.randomUUID();
-        var initial = new TaskWrite(0L, "Целевое дело", "описание", "2031-02-05", TaskPriority.LOW, false, null);
+        var noteId = UUID.randomUUID();
+        save(owner, noteId, UUID.randomUUID(), write(0, false, "Источник для задачи")).andExpect(status().isOk());
+        db.update("DELETE FROM note_jobs WHERE note_id=?", noteId);
+        var initial = new TaskWrite(0L, "Целевое дело", "описание", "2031-02-05", TaskPriority.LOW, false, noteId);
         saveTask(owner, task, UUID.randomUUID(), initial).andExpect(status().isOk());
         var update = call("update_task", Map.of("taskId", task, "priority", "HIGH", "done", true));
         turn(other, thread, script("PROPOSAL", update)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ERROR"));
@@ -518,16 +615,25 @@ class PostgresApiTest {
         assertEquals(1, first.path("before").path("version").asInt());
         assertEquals(initial.description(), first.path("after").path("description").asText());
         assertEquals(initial.dueDate(), first.path("after").path("dueDate").asText());
-        mvc.perform(bearer(get(API + "/tasks"), owner)).andExpect(jsonPath("$[0].done").value(false));
-        saveTask(owner, task, UUID.randomUUID(), new TaskWrite(1L, "Целевое изменилось", initial.description(),
-                initial.dueDate(), TaskPriority.LOW, false, null)).andExpect(status().isOk());
+        assertEquals(noteId.toString(), first.path("after").path("noteId").asText());
+        mvc.perform(bearer(get(API + "/tasks"), owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].done").value(false)).andExpect(jsonPath("$[0].version").value(1));
+        var edited = new TaskWrite(1L, "Целевое изменилось", "Новое описание из карточки", initial.dueDate(),
+                TaskPriority.LOW, false, noteId);
+        saveTask(owner, task, UUID.randomUUID(), edited).andExpect(status().isOk());
         decide(owner, thread, first, AgentDecision.CONFIRM).andExpect(status().isConflict());
         var second = staged(turn(owner, thread, script("PROPOSAL", update)));
+        assertEquals(2, second.path("after").path("baseVersion").asInt());
+        assertEquals(edited.description(), second.path("after").path("description").asText());
         decide(owner, thread, second, AgentDecision.CONFIRM).andExpect(status().isOk())
-                .andExpect(jsonPath("$.task.title").value("Целевое изменилось"))
+                .andExpect(jsonPath("$.task.title").value(edited.title()))
                 .andExpect(jsonPath("$.task.version").value(3)).andExpect(jsonPath("$.task.done").value(true))
+                .andExpect(jsonPath("$.task.description").value(edited.description()))
+                .andExpect(jsonPath("$.task.dueDate").value(edited.dueDate()))
+                .andExpect(jsonPath("$.task.noteId").value(noteId.toString()))
                 .andExpect(jsonPath("$.task.priority").value("HIGH"));
-        taskCount(owner, 1);
+        mvc.perform(bearer(get(API + "/tasks"), owner)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].description").value(edited.description()));
     }
 
     @Test void agentFiltersCountsAndQuotesUseOnlyCurrentOwnedPublicData() throws Exception {
@@ -553,8 +659,12 @@ class PostgresApiTest {
         for (int i = 0; i < 13; i++) saveTask(owner, UUID.randomUUID(), UUID.randomUUID(),
                 new TaskWrite(0L, "Проверить дело " + i, null, "2031-02-05", TaskPriority.HIGH, false, publicNote)).andExpect(status().isOk());
         var hiddenTask = UUID.randomUUID();
+        var hiddenDescription = "Особое приватное описание";
         saveTask(owner, hiddenTask, UUID.randomUUID(),
-                new TaskWrite(0L, "Проверить приватное", null, "2031-02-05", TaskPriority.HIGH, false, privateNote)).andExpect(status().isOk());
+                new TaskWrite(0L, "Проверить приватное", hiddenDescription, "2031-02-05", TaskPriority.HIGH, false, privateNote))
+                .andExpect(status().isOk());
+        var ownTasks = value(mvc.perform(bearer(get(API + "/tasks"), owner)).andExpect(status().isOk()));
+        assertTrue(ownTasks.toString().contains(hiddenDescription));
         saveTask(other, UUID.randomUUID(), UUID.randomUUID(),
                 new TaskWrite(0L, "Проверить чужое", null, "2031-02-05", TaskPriority.HIGH, false, null)).andExpect(status().isOk());
         saveTask(owner, UUID.randomUUID(), UUID.randomUUID(),
@@ -564,6 +674,9 @@ class PostgresApiTest {
         assertEquals(13, listed.path("count").asInt());
         assertEquals(10, listed.path("tasks").size());
         assertFalse(listed.toString().contains(hiddenTask.toString()));
+        assertFalse(listed.toString().contains(hiddenDescription));
+        assertEquals(0, toolResult(turn(owner, thread, script("ANSWER", call("count_tasks", Map.of("query", hiddenDescription)))))
+                .path("count").asInt());
         var counted = toolResult(turn(owner, thread, script("ANSWER", call("count_tasks", filter))));
         assertEquals(13, counted.path("count").asInt());
         assertFalse(counted.has("tasks"));
@@ -597,9 +710,10 @@ class PostgresApiTest {
     @Test void ordinalFollowUpRestoresTheDisplayedChoiceThroughRealAgent() throws Exception {
         var owner = account(); var other = account(); var thread = UUID.randomUUID();
         var androidId = UUID.randomUUID(); var webId = UUID.randomUUID();
+        var webDescription = "Описание сохранить при переносе срока";
         saveTask(owner, androidId, UUID.randomUUID(), new TaskWrite(0L, ANDROID, null,
                 "2028-12-19", TaskPriority.NORMAL, false, null)).andExpect(status().isOk());
-        saveTask(owner, webId, UUID.randomUUID(), new TaskWrite(0L, WEB, null,
+        saveTask(owner, webId, UUID.randomUUID(), new TaskWrite(0L, WEB, webDescription,
                 "2028-12-20", TaskPriority.NORMAL, false, null)).andExpect(status().isOk());
         // Make the PostgreSQL order deterministic even when both inserts have the same timestamp.
         db.update("UPDATE tasks SET updated_at=updated_at-interval '1 minute' WHERE id=? AND owner_id=?",
@@ -622,10 +736,12 @@ class PostgresApiTest {
         assertEquals(webId.toString(), proposal.path("taskId").asText());
         assertEquals("2028-12-20", proposal.path("before").path("dueDate").asText());
         assertEquals("2028-12-24", proposal.path("after").path("dueDate").asText());
+        assertEquals(webDescription, proposal.path("after").path("description").asText());
         assertEquals(before, value(mvc.perform(bearer(get(API + "/tasks"), owner)).andExpect(status().isOk())));
         decide(owner, thread, proposal, AgentDecision.CONFIRM).andExpect(status().isOk())
                 .andExpect(jsonPath("$.task.id").value(webId.toString()))
-                .andExpect(jsonPath("$.task.version").value(2)).andExpect(jsonPath("$.task.dueDate").value("2028-12-24"));
+                .andExpect(jsonPath("$.task.version").value(2)).andExpect(jsonPath("$.task.dueDate").value("2028-12-24"))
+                .andExpect(jsonPath("$.task.description").value(webDescription));
         var after = value(mvc.perform(bearer(get(API + "/tasks"), owner)).andExpect(status().isOk()));
         assertEquals(before.get(1), after.get(1)); // Android was not changed.
     }

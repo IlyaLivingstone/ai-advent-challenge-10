@@ -2,6 +2,7 @@ package brain.mobile
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -33,13 +34,12 @@ internal fun Processing.label() = when (this) {
 internal fun tags(text: String) = text.split(',').map(String::trim).filter(String::isNotEmpty).distinct()
 
 @Composable
-internal fun NotesScreen(cards: List<Card>, open: (String) -> Unit) {
-    var filter by remember { mutableStateOf(0) }
+internal fun NotesScreen(cards: List<Card>, filter: Int, onFilter: (Int) -> Unit, listState: LazyListState, open: (String) -> Unit) {
     val shown = cards.filter { if (filter == 2) it.content.archived else !it.content.archived && (filter == 0 || it.content.favorite) }
-    LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 92.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 92.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Все", "Избранное", "Архив").forEachIndexed { index, text ->
-                FilterChip(filter == index, onClick = { filter = index }, label = { Text(text) })
+                FilterChip(filter == index, onClick = { onFilter(index) }, label = { Text(text) })
             }
         } }
         if (shown.isEmpty()) item { Text("Нет заметок в этой ленте.") }
@@ -63,7 +63,7 @@ internal fun NoteTile(card: Card, open: (String) -> Unit) {
 }
 
 @Composable
-internal fun Editor(app: BrainApplication, account: Identity, local: Local, id: String, creating: Boolean, observed: Card?, tasks: List<TaskRow>, editTask: (TaskRow?) -> Unit, open: (String) -> Unit, close: () -> Unit) {
+internal fun Editor(app: BrainApplication, account: Identity, local: Local, id: String, creating: Boolean, observed: Card?, tasks: List<TaskItem>, editTask: (String?) -> Unit, open: (String) -> Unit, close: () -> Unit) {
     var initial by remember { mutableStateOf<Card?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var related by remember { mutableStateOf<List<Hit>>(emptyList()) }
@@ -136,13 +136,13 @@ internal fun Editor(app: BrainApplication, account: Identity, local: Local, id: 
         }
         Text("Задачи", style = MaterialTheme.typography.titleMedium)
         tasks.filter { it.body.noteId == id }.forEach { task ->
-            TextButton(onClick = { editTask(task) }) {
-                Text((if (task.body.done) "✓ " else "○ ") + task.body.title + task.status())
+            TextButton(onClick = { editTask(task.id) }) {
+                Text((if (task.body.done) "✓ " else "○ ") + task.body.title.ifBlank { "Без названия" } + " · " + task.status())
             }
         }
-        if (current.remote != null || pending) {
+        if (current.remote != null) {
             OutlinedButton(onClick = { editTask(null) }) { Text("+ Добавить задачу") }
-        } else Text("Сначала сохраните заметку, чтобы связать с ней задачу.")
+        } else Text("Сначала сохраните и синхронизируйте заметку, чтобы связать с ней задачу.")
         if (body.tasks.isNotEmpty()) {
             Text("Старый чек-лист черновика", style = MaterialTheme.typography.labelLarge)
             body.tasks.forEach { Text(it.text) }

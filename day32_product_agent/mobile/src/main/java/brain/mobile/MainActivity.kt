@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -20,6 +21,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -30,6 +32,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.time.LocalDate
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -111,28 +114,72 @@ internal enum class Tab(val title: String, val symbol: String) {
     Notes("Заметки", "▤"), Tasks("Задачи", "✓"), Search("Поиск", "⌕"), Chat("Чат", "◌")
 }
 
+internal data class CardRoute(val tab: Tab, val id: String, val creating: Boolean = false, val seedNote: String? = null)
+internal fun popCard(routes: ArrayList<String>) = ArrayList(routes.dropLast(1))
+internal fun selectCard(routes: ArrayList<String>, route: CardRoute, linked: Boolean): ArrayList<String> =
+    ArrayList((if (linked || routes.isEmpty()) routes else routes.dropLast(1)) + json.toJson(route))
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AccountScreen(app: BrainApplication, account: Identity) {
     val local = remember(account) { app.local(account) }
     val cards by local.cards.collectAsStateWithLifecycle(emptyList())
-    val tasks by local.tasks.rows.collectAsStateWithLifecycle(emptyList())
-    var editingTask by rememberSaveable { mutableStateOf<String?>(null) }
-    fun editTask(row: TaskRow?) { editingTask = json.toJson(row) }
+    val loadedTasks by local.tasks.items.collectAsStateWithLifecycle(null)
+    val tasks = loadedTasks.orEmpty()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var tab by rememberSaveable { mutableStateOf(Tab.Notes) }
-    var selected by rememberSaveable { mutableStateOf<String?>(null) }
-    var creating by rememberSaveable { mutableStateOf(false) }
-    fun openNote(id: String) { creating = false; selected = id }
+    var routes by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    val encoded = routes.lastOrNull()
+    val active = remember(encoded) { encoded?.let { json.fromJson(it, CardRoute::class.java) } }
+    val activeTask = active?.takeIf { it.tab == Tab.Tasks }
+    val item = tasks.firstOrNull { it.id == activeTask?.id }
+    val taskSession = remember(activeTask?.id) { activeTask?.let {
+        TaskEditSession(it.id, local.tasks, app.background) { app.schedule(account, periodic = false) }
+    } }
+    var navigationBusy by remember { mutableStateOf(false) }
+    var actionError by remember { mutableStateOf<String?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf(TaskFilter.Active) }
+    val taskList = rememberLazyListState()
+    val notesList = rememberLazyListState()
+    var notesFilter by rememberSaveable { mutableIntStateOf(0) }
+    var today by remember { mutableStateOf(LocalDate.now()) }
+    fun leave(action: suspend () -> Unit) {
+        if (navigationBusy) return
+        if (taskSession == null) {
+            // Screen changes from a note don't alter its existing independent draft flow.
+            app.background.launch { safely({ actionError = it }) { action() } }
+        } else {
+            navigationBusy = true
+            actionError = null
+            app.background.launch {
+                try { if (taskSession.flush(item?.draft)) safely({ actionError = it }) { action() } }
+                finally { navigationBusy = false }
+            }
+        }
+    }
+    fun back() = leave { routes = popCard(routes) }
+    fun open(route: CardRoute, linked: Boolean = false) {
+        if (route.id != active?.id) leave { routes = selectCard(routes, route, linked) }
+    }
+    val stopFlush by rememberUpdatedState({ taskSession?.let { session -> app.background.launch { session.flush(item?.draft) } } })
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) stopFlush() }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(taskSession, item?.draft?.revision) {
+        if (item?.unqueued == true && item.problem == null && item.draft?.body?.forQueue() != null) taskSession?.debounce(item.draft)
+    }
     var menu by remember { mutableStateOf(false) }
     var logout by remember { mutableStateOf(false) }
     val chat = remember { ChatState() }
     val scope = rememberCoroutineScope()
-    val activeId = selected
     LaunchedEffect(account, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             app.schedule(account)
             launch { while (true) { delay(60_000); app.schedule(account, periodic = false) } }
+            launch { while (true) { today = LocalDate.now(); delay(1_000) } }
             while (true) {
                 safely({}) {
                     app.remote.stream(account) { it.events() }.collect {
@@ -143,12 +190,21 @@ private fun AccountScreen(app: BrainApplication, account: Identity) {
             }
         }
     }
-    BackHandler(activeId != null) { selected = null }
+    BackHandler(active != null) { back() }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val wide = maxWidth > 740.dp
+    val listWidth = (maxWidth * 0.39f).coerceAtMost(410.dp)
+    val section = active?.tab ?: tab
     Scaffold(
         modifier = Modifier.imePadding(),
         topBar = { TopAppBar(
-            title = { Text(if (activeId != null) "Заметка" else tab.title) },
-            navigationIcon = { if (activeId != null) TextButton(onClick = { selected = null }) { Text("Назад") } },
+            title = { Text(when {
+                active == null || wide -> section.title
+                active.tab == Tab.Notes -> "Заметка"
+                active.creating && item == null -> "Новая задача"
+                else -> "Задача"
+            }) },
+            navigationIcon = { if (active != null) TextButton(onClick = { back() }, enabled = !navigationBusy) { Text("Назад") } },
             actions = {
                 TextButton(onClick = { app.schedule(account, periodic = false) }) { Text("Синхр.") }
                 Box {
@@ -160,37 +216,68 @@ private fun AccountScreen(app: BrainApplication, account: Identity) {
                 }
             }
         ) },
-        bottomBar = { if (activeId == null) NavigationBar {
-            Tab.entries.forEach { destination -> NavigationBarItem(selected = tab == destination, onClick = { tab = destination },
+        bottomBar = { if (wide || active == null) NavigationBar {
+            Tab.entries.forEach { destination -> NavigationBarItem(selected = section == destination,
+                onClick = { leave { tab = destination; routes = arrayListOf() } },
                 icon = { Text(destination.symbol, style = MaterialTheme.typography.titleLarge) }, label = { Text(destination.title) }) }
         } },
-        floatingActionButton = { if (activeId == null) {
-            if (tab == Tab.Notes) ExtendedFloatingActionButton(onClick = { creating = true; selected = newId() }, text = { Text("Новая заметка") }, icon = { Text("+") })
-            if (tab == Tab.Tasks) ExtendedFloatingActionButton(onClick = { editTask(null) }, text = { Text("Новая задача") }, icon = { Text("+") })
-        } }
+        floatingActionButton = { if (section == Tab.Notes && (active == null || wide))
+            ExtendedFloatingActionButton(onClick = { open(CardRoute(Tab.Notes, newId(), creating = true)) }, text = { Text("Новая заметка") }, icon = { Text("+") }) }
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            if (activeId != null) key(activeId) {
-                Editor(app, account, local, activeId, creating, cards.firstOrNull { it.id == activeId }, tasks, ::editTask, ::openNote, { if (selected == activeId) selected = null })
-            } else when (tab) {
-                Tab.Notes -> NotesScreen(cards) { openNote(it) }
-                Tab.Tasks -> TasksScreen(app, account, local, cards, tasks, ::editTask, ::openNote)
-                Tab.Search -> SearchScreen(app, account, cards) { openNote(it) }
-                Tab.Chat -> ChatScreen(app, account, chat, scope) { openNote(it) }
+        Row(Modifier.fillMaxSize().padding(padding)) {
+            if (active == null || wide) {
+                val side = wide && (section == Tab.Notes || section == Tab.Tasks)
+                Box(if (side) Modifier.width(listWidth).fillMaxHeight() else Modifier.fillMaxSize()) {
+                    when (section) {
+                        Tab.Notes -> NotesScreen(cards, notesFilter, { notesFilter = it }, notesList) { open(CardRoute(Tab.Notes, it)) }
+                        Tab.Tasks -> if (loadedTasks == null) LinearProgressIndicator(Modifier.fillMaxWidth()) else
+                            TasksScreen(app, account, local, tasks, activeTask?.id, filter, { filter = it }, query, { query = it }, today, taskList,
+                                navigationBusy, { done ->
+                                    val body = taskSession?.visible(item, activeTask?.seedNote)
+                                    if (body != null) taskSession.change(body.copy(done = done), item)
+                                },
+                                { open(CardRoute(Tab.Tasks, newId(), creating = true)) }, { open(CardRoute(Tab.Tasks, it)) })
+                        Tab.Search -> SearchScreen(app, account, cards) { open(CardRoute(Tab.Notes, it), linked = true) }
+                        Tab.Chat -> ChatScreen(app, account, chat, scope) { open(CardRoute(Tab.Notes, it), linked = true) }
+                    }
+                }
+            }
+            if (wide && (section == Tab.Tasks || section == Tab.Notes)) VerticalDivider()
+            if (active == null) {
+                if (wide && (section == Tab.Tasks || section == Tab.Notes)) Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    Text(if (section == Tab.Tasks) "Выберите задачу или создайте новую" else "Выберите заметку или создайте новую")
+                }
+            } else key(active.id) {
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    if (taskSession == null) Editor(app, account, local, active.id, active.creating, cards.firstOrNull { it.id == active.id }, tasks,
+                        { task -> open(CardRoute(Tab.Tasks, task ?: newId(), task == null, active.id), linked = true) },
+                        { open(CardRoute(Tab.Notes, it), linked = true) }, { if (routes.lastOrNull() == encoded) back() })
+                    else if (loadedTasks == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    else Column {
+                        actionError?.let { Warning(it) }
+                        TaskEditor(item, active.seedNote, active.creating, cards, taskSession, navigationBusy, today,
+                            { open(CardRoute(Tab.Notes, it), linked = true) }, ::leave, resolve = { previous, discard ->
+                                val id = local.tasks.resolve(previous, discard)
+                                taskSession.clear()
+                                if (!discard) app.schedule(account, periodic = false)
+                                if (id == null) routes = popCard(routes)
+                                else if (id != active.id) routes = selectCard(routes, CardRoute(Tab.Tasks, id), linked = false)
+                            }, delete = { body ->
+                                local.tasks.delete(active.id, body)
+                                app.schedule(account, periodic = false)
+                                routes = popCard(routes)
+                            })
+                    }
+                }
             }
         }
     }
-    editingTask?.let { encoded ->
-        val row = remember(encoded) { json.fromJson(encoded, TaskRow::class.java) }
-        TaskEditor(app, account, local, row, activeId, cards) { editingTask = null }
     }
     if (logout) AlertDialog(onDismissRequest = { logout = false }, title = { Text("Выйти?") },
         text = { Text("Черновики и очередь остаются на устройстве и доступны только после входа в этот аккаунт на том же сервере.") },
-        confirmButton = { TextButton(onClick = {
+        confirmButton = { TextButton(enabled = !navigationBusy, onClick = {
             logout = false
-            app.stop(account)
-            // Revocation must outlive removal of this composition.
-            app.background.launch { safely({}) { app.remote.logout(account) } }
+            leave { app.stop(account); app.remote.logout(account) }
         }) { Text("Выйти") } }, dismissButton = { TextButton(onClick = { logout = false }) { Text("Отмена") } })
 }
 

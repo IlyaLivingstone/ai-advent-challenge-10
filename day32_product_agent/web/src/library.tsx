@@ -9,6 +9,15 @@ export const titleOf = (item: Pick<NoteWrite, 'title' | 'text'>) => item.title?.
 export const shortDate = (date: string) => new Date(date).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
 export type Entry = { id: string; note?: Note; draft?: Draft; op?: Operation };
 export const bodyOf = (item: Entry) => item.draft?.body ?? writeOf(item.note);
+export function Library({ editing, children }: { editing: boolean; children: ReactNode }) {
+  return <main className={`library ${editing ? 'editing' : ''}`}>{children}</main>;
+}
+export function SearchBox({ id, label, value, onChange }: { id?: string; label: string; value: string; onChange(value: string): void }) {
+  return <div className="search-box"><Icon name="search"/><input id={id} type="search" aria-label={label} value={value} onChange={event => onChange(event.target.value)} placeholder={label}/></div>;
+}
+export function EditorTop({ children, onBack, backLabel = 'К списку', alwaysBack = false }: { children: ReactNode; onBack(): void; backLabel?: string; alwaysBack?: boolean }) {
+  return <header className="editor-top"><button className={`text-button${alwaysBack ? '' : ' mobile-only'}`} onClick={onBack}><Icon name="back"/> {backLabel}</button>{!alwaysBack && <span className="eyebrow desktop-only">РАБОЧАЯ ОБЛАСТЬ</span>}<div className="editor-badges">{children}</div></header>;
+}
 export function Label({ item, sending }: { item: Entry; sending: string | null }) {
   if (item.op?.error) return <span className="status bad" role="status">{item.op.error === 409 ? 'Конфликт версий' : 'Не отправлено'}</span>;
   if (item.id === sending) return <span className="status" role="status">Отправляется</span>;
@@ -29,8 +38,8 @@ export function NoteList({ items, selected, open, onNew, sending }: {
     </button>;
   })}</div>;
 }
-export function Editor({ children, item, store, sending, open, onBack, onError, network }: {
-  children: ReactNode; item: Entry; store: Store; sending: string | null; open(id: string): void; onBack(): void; onError(error: string): void; network: string;
+export function Editor({ children, item, store, sending, open, onBack, onError, network, linked }: {
+  children: ReactNode; item: Entry; store: Store; sending: string | null; open(id: string): void; onBack(): void; onError(error: string): void; network: string; linked: boolean;
 }) {
   const [local, setLocal] = useState<Draft>();
   const [tagText, setTagText] = useState<string>();
@@ -78,7 +87,7 @@ export function Editor({ children, item, store, sending, open, onBack, onError, 
     catch { onError('Не удалось обработать конфликт.'); }
   };
   return <article className="editor">
-    <header className="editor-top"><button className="text-button mobile-only" onClick={onBack}><Icon name="back"/> К списку</button><span className="eyebrow desktop-only">РАБОЧАЯ ОБЛАСТЬ</span><div className="editor-badges">{unsaved ? <span className="status bad">Текст ещё не записан</span> : pendingWrite ? <span className="status" role="status">{pendingWrite}</span> : <Label item={item} sending={sending}/>}<button type="button" className={`icon-button ${body.favorite ? 'toggled' : ''}`} aria-label="Избранное" title="Избранное" aria-pressed={body.favorite} disabled={disabled} onClick={() => patch({ favorite: !body.favorite })}><Icon name="star"/></button></div></header>
+    <EditorTop onBack={onBack} alwaysBack={linked} backLabel={linked ? 'К задаче' : undefined}>{unsaved ? <span className="status bad">Текст ещё не записан</span> : pendingWrite ? <span className="status" role="status">{pendingWrite}</span> : <Label item={item} sending={sending}/>}<button type="button" className={`icon-button ${body.favorite ? 'toggled' : ''}`} aria-label="Избранное" title="Избранное" aria-pressed={body.favorite} disabled={disabled} onClick={() => patch({ favorite: !body.favorite })}><Icon name="star"/></button></EditorTop>
     <div className="editor-scroll"><form id="note-form" className="note-form" onSubmit={save}>
       <input className="note-title" aria-label="Заголовок" placeholder="Без названия" value={body.title ?? ''} disabled={disabled} onChange={event => patch({ title: event.target.value })}/>
       <div className="note-flags">

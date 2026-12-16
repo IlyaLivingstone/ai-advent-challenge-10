@@ -58,7 +58,7 @@ internal data class SyncState(@androidx.room.PrimaryKey val singleton: Int = 0, 
     @Query("DELETE FROM drafts WHERE id = :id AND revision = :revision") suspend fun deleteDraft(id: String, revision: String)
     @Query("DELETE FROM outbox WHERE id = :id AND `key` = :key") suspend fun deleteOutgoing(id: String, key: String)
 }
-@Database(entities = [Saved::class, Draft::class, Outgoing::class, SyncState::class, TaskRow::class], version = 2, exportSchema = false)
+@Database(entities = [Saved::class, Draft::class, Outgoing::class, SyncState::class, TaskRow::class, TaskDraft::class], version = 3, exportSchema = false)
 internal abstract class LocalDb : RoomDatabase() {
     abstract fun dao(): LocalDao
     abstract fun tasks(): TaskDao
