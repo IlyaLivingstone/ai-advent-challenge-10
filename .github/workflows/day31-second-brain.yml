@@ -1,28 +1,28 @@
-name: Day 31 Second Brain
+name: Day 32 Product Agent
 
 on:
   pull_request:
     paths:
-      - 'day31_second_brain/**'
-      - '.github/workflows/day31-*.yml'
+      - 'day32_product_agent/**'
+      - '.github/workflows/day31-second-brain.yml'
   push:
     branches: [main]
     paths:
-      - 'day31_second_brain/**'
-      - '.github/workflows/day31-*.yml'
+      - 'day32_product_agent/**'
+      - '.github/workflows/day31-second-brain.yml'
       # Materials alone do not trigger the main-branch publish/deploy workflow.
-      - '!day31_second_brain/**/*.md'
-      - '!day31_second_brain/**/Demo31*.mp4'
-      - '!day31_second_brain/**/Demo31*.mov'
-      - '!day31_second_brain/**/Demo31*.webm'
-      - '!day31_second_brain/**/*.apk'
+      - '!day32_product_agent/**/*.md'
+      - '!day32_product_agent/**/Demo32*.mp4'
+      - '!day32_product_agent/**/Demo32*.mov'
+      - '!day32_product_agent/**/Demo32*.webm'
+      - '!day32_product_agent/**/*.apk'
   workflow_dispatch:
 
 permissions: {}
 
 defaults:
   run:
-    working-directory: day31_second_brain
+    working-directory: day32_product_agent
 
 jobs:
   backend-contract:
@@ -32,7 +32,7 @@ jobs:
       contents: read
     env:
       # Fail instead of silently skipping the PostgreSQL integration suite.
-      DAY31_REQUIRE_POSTGRES_TESTS: 'true'
+      DAY32_REQUIRE_POSTGRES_TESTS: 'true'
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -67,8 +67,8 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: day31_second_brain/web/package-lock.json
-      - working-directory: day31_second_brain/web
+          cache-dependency-path: day32_product_agent/web/package-lock.json
+      - working-directory: day32_product_agent/web
         run: |
           npm ci
           npm run build
@@ -98,11 +98,15 @@ jobs:
           ./gradlew --no-daemon -p mobile testDebugUnitTest assembleDebug
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: second-brain-debug-${{ github.sha }}
-          path: day31_second_brain/mobile/build/outputs/apk/debug/*.apk
+          name: product-agent-debug-${{ github.sha }}
+          path: day32_product_agent/mobile/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
+  # Exercise the exact pinned VPS bootstrap and rollback scripts, never build the old app.
   containers:
+    defaults:
+      run:
+        working-directory: day31_second_brain
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -121,7 +125,12 @@ jobs:
           mkdir -p infra/models infra/backups
           cp .env.example .env
           docker compose config --quiet
-          docker compose up -d --build --wait --wait-timeout 240
+          (cd ../day32_product_agent && docker compose --env-file .env.example config --quiet)
+          for service in api web; do
+            docker build --build-arg BRAIN_VERSION="$BRAIN_VERSION" -t "second-brain-$service:local" \
+              -f "../day32_product_agent/infra/$service.Dockerfile" ../day32_product_agent
+          done
+          docker compose up -d --no-build --wait --wait-timeout 240
           expected_version() {
             curl -fsS --max-time 10 "http://localhost:18080/api/v1/$1" |
               jq -e --arg sha "$BRAIN_VERSION" '.status == "UP" and .version == $sha' >/dev/null
@@ -168,8 +177,8 @@ jobs:
       - id: api
         uses: docker/build-push-action@v7.4.0
         with:
-          context: ./day31_second_brain
-          file: ./day31_second_brain/infra/api.Dockerfile
+          context: ./day32_product_agent
+          file: ./day32_product_agent/infra/api.Dockerfile
           platforms: linux/amd64
           push: true
           tags: ghcr.io/ilyalivingstone/ai-advent-challenge-10/api:${{ github.sha }}
@@ -178,13 +187,13 @@ jobs:
           # Keep the digest of a single-platform image, not an attestation index.
           provenance: false
           sbom: false
-          cache-from: type=gha,scope=day31-api
-          cache-to: type=gha,mode=max,scope=day31-api
+          cache-from: type=gha,scope=day32-api
+          cache-to: type=gha,mode=max,scope=day32-api
       - id: web
         uses: docker/build-push-action@v7.4.0
         with:
-          context: ./day31_second_brain
-          file: ./day31_second_brain/infra/web.Dockerfile
+          context: ./day32_product_agent
+          file: ./day32_product_agent/infra/web.Dockerfile
           platforms: linux/amd64
           push: true
           tags: ghcr.io/ilyalivingstone/ai-advent-challenge-10/web:${{ github.sha }}
@@ -192,8 +201,8 @@ jobs:
           labels: org.opencontainers.image.source=https://github.com/IlyaLivingstone/ai-advent-challenge-10
           provenance: false
           sbom: false
-          cache-from: type=gha,scope=day31-web
-          cache-to: type=gha,mode=max,scope=day31-web
+          cache-from: type=gha,scope=day32-web
+          cache-to: type=gha,mode=max,scope=day32-web
 
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'IlyaLivingstone/ai-advent-challenge-10'

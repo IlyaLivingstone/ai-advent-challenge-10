@@ -1,0 +1,574 @@
+package brain.server;
+
+import brain.Agent;
+import brain.BrainApplication;
+import brain.Knowledge;
+import brain.api.*;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.Cookie;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import org.testcontainers.DockerClientFactory;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class PostgresApiTest {
+    private static final String API = "/api/v1";
+    private static final String INVITE = "synthetic-test-invite";
+    private ConfigurableApplicationContext context;
+    private PostgreSQLContainer<?> pg;
+    private MockMvc mvc;
+    private ObjectMapper json;
+    private JdbcTemplate db;
+    private JobTransactions jobs;
+
+    @BeforeAll void start() {
+        String url = System.getenv("DAY32_TEST_DB_URL");
+        String user = System.getenv("DAY32_TEST_DB_USERNAME");
+        String password = System.getenv("DAY32_TEST_DB_PASSWORD");
+        if (url == null || url.isBlank()) {
+            boolean available = DockerClientFactory.instance().isDockerAvailable();
+            if ("true".equalsIgnoreCase(System.getenv("DAY32_REQUIRE_POSTGRES_TESTS"))) assertTrue(available, "No disposable PostgreSQL available");
+            assumeTrue(available, "Docker unavailable; configure disposable DAY32_TEST_DB_URL explicitly");
+            pg = new PostgreSQLContainer<>(DockerImageName.parse("pgvector/pgvector:pg16").asCompatibleSubstituteFor("postgres"));
+            pg.start();
+            url = pg.getJdbcUrl();
+            user = pg.getUsername();
+            password = pg.getPassword();
+        } else {
+            assertTrue(url.matches("jdbc:postgresql://(?:127\\.0\\.0\\.1|localhost):[0-9]+/brain_backend_test"),
+                    "External integration database must be a dedicated loopback brain_backend_test database");
+            assertNotNull(user);
+        }
+        var props = Map.<String, Object>of("spring.datasource.url", url, "spring.datasource.username", user,
+                "spring.datasource.password", password == null ? "" : password,
+                "brain.invite", INVITE, "brain.version", "backend-it", "brain.worker.enabled", "false", "server.port", "0");
+        context = new SpringApplicationBuilder(BrainApplication.class, TestConfig.class)
+                .initializers(ctx -> ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("backend-it", props)))
+                .run();
+        mvc = MockMvcBuilders.webAppContextSetup((WebApplicationContext) context)
+                .addFilters(context.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build();
+        json = context.getBean(ObjectMapper.class);
+        db = context.getBean(JdbcTemplate.class);
+        jobs = context.getBean(JobTransactions.class);
+    }
+
+    @AfterAll void stop() {
+        if (context != null) context.close();
+        if (pg != null) pg.stop();
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class TestConfig {
+        @Primary @Bean Knowledge testKnowledge(JdbcTemplate db) {
+            return new Knowledge() {
+                @Override public Enrichment process(UUID owner, Note note) { throw new UnsupportedOperationException(); }
+                @Override public void forget(UUID owner, UUID id) {
+                    db.update("INSERT INTO backend_test_forget(owner_id,note_id) VALUES(?,?)", owner, id);
+                }
+                @Override public List<Hit> search(UUID owner, Search req) {
+                    if (!req.query().startsWith("agent-rag:")) return List.of();
+                    return java.util.Arrays.stream(req.query().substring("agent-rag:".length()).split(","))
+                            .map(UUID::fromString).map(id -> new Hit(id, "непроверенный заголовок", "дословный фрагмент", 1.0))
+                            .toList();
+                }
+                @Override public List<Hit> related(UUID owner, UUID id) { return List.of(); }
+                @Override public List<ChatMessage> history(UUID owner, UUID threadId) { return List.of(); }
+                @Override public void chat(UUID owner, Question req, java.util.function.Consumer<StreamEvent> emit,
+                        java.util.function.BooleanSupplier cancelled) {
+                    emit.accept(new StreamEvent(EventType.delta, "ответ", null, null));
+                }
+            };
+        }
+
+        @Primary @Bean Agent testAgent(ObjectMapper json) {
+            return (history, question, today, tools) -> {
+                try {
+                    var script = json.readTree(question);
+                    if (script.has("historySize")) assertEquals(script.path("historySize").asInt(), history.size());
+                    if (script.has("todayZone")) {
+                        assertEquals(java.time.LocalDate.now(java.time.ZoneId.of(script.path("todayZone").asText())), today);
+                    }
+                    if (script.has("candidate")) {
+                        var previous = json.readTree(history.getLast().content());
+                        assertEquals("CLARIFY", previous.path("status").asText());
+                        assertTrue(previous.path("candidates").toString().contains(script.path("candidate").asText()));
+                    }
+                    String last = "Ответ агента";
+                    for (var call : script.path("calls")) last = tools.call(call.path("tool").asText(), call.path("args").asText());
+                    if (script.path("throwAfter").asBoolean()) throw new IllegalStateException("synthetic private diagnostic");
+                    return new Agent.Result(AgentStatus.valueOf(script.path("status").asText("ANSWER")), last);
+                } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+                    throw new AssertionError(e);
+                }
+            };
+        }
+    }
+
+    @Test void browserAndAndroidSessionsRotateAndRevoke() throws Exception {
+        mvc.perform(get(API + "/health")).andExpect(status().isOk()).andExpect(jsonPath("$.version").value("backend-it"));
+        mvc.perform(get(API + "/sync").param("after", "0")).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("unauthorized"));
+        var email = UUID.randomUUID() + "@example.invalid";
+        var register = new Register(email, "synthetic_password", INVITE);
+        auth("register", "android", new Register(email, "synthetic_password", "wrong")).andExpect(status().isForbidden());
+        var result = mvc.perform(request(post(API + "/auth/register"), register).header("X-Client", "web").secure(true))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.refreshToken").doesNotExist()).andReturn().getResponse();
+        String cookieHeader = result.getHeader("Set-Cookie");
+        assertNotNull(cookieHeader);
+        assertTrue(cookieHeader.contains("Secure") && cookieHeader.contains("HttpOnly") && cookieHeader.contains("SameSite=Strict")
+                && cookieHeader.contains("Path=/api/v1/auth"));
+        var initial = parse(result.getContentAsString());
+        var webCookie = new Cookie("brain_refresh", cookieHeader.split(";")[0].split("=", 2)[1]);
+        auth("refresh", "android", new Refresh(webCookie.getValue())).andExpect(status().isUnauthorized());
+        var rotated = mvc.perform(request(post(API + "/auth/refresh"), Map.of()).header("X-Client", "web").cookie(webCookie))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertNotEquals(initial.path("accessToken").asText(), parse(rotated.getContentAsString()).path("accessToken").asText());
+        mvc.perform(bearer(get(API + "/sync").param("after", "0"), initial)).andExpect(status().isUnauthorized());
+        mvc.perform(request(post(API + "/auth/refresh"), Map.of()).header("X-Client", "web").cookie(webCookie))
+                .andExpect(status().isUnauthorized());
+        var newWebCookie = new Cookie("brain_refresh", rotated.getHeader("Set-Cookie").split(";")[0].split("=", 2)[1]);
+        mvc.perform(request(post(API + "/auth/logout"), Map.of()).header("X-Client", "web").cookie(newWebCookie))
+                .andExpect(status().isOk()).andExpect(header().string("Set-Cookie", org.hamcrest.Matchers.containsString("Max-Age=0")));
+        mvc.perform(bearer(get(API + "/sync").param("after", "0"), parse(rotated.getContentAsString())))
+                .andExpect(status().isUnauthorized());
+        var mobile = value(auth("login", "android", new Login(email, register.password())).andExpect(status().isOk()));
+        var mobileNext = value(auth("refresh", "android", new Refresh(mobile.path("refreshToken").asText())).andExpect(status().isOk()));
+        auth("refresh", "android", new Refresh(mobile.path("refreshToken").asText())).andExpect(status().isUnauthorized());
+        auth("logout", "android", new Refresh(mobileNext.path("refreshToken").asText())).andExpect(status().isOk());
+        mvc.perform(bearer(get(API + "/sync").param("after", "0"), mobileNext)).andExpect(status().isUnauthorized());
+    }
+
+    @Test void idempotencyConflictsOwnerIsolationAndTombstone() throws Exception {
+        forgetTable();
+        var owner = account(); var other = account();
+        var id = UUID.randomUUID(); var key = UUID.randomUUID();
+        var body = write(0, true, "данные теста");
+        save(owner, id, key, body).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PRIVATE"));
+        save(other, UUID.randomUUID(), key, body).andExpect(status().isOk()); // key scope is owner
+        save(other, id, UUID.randomUUID(), body).andExpect(status().isNotFound());
+        mvc.perform(bearer(get(note(id)), other)).andExpect(status().isNotFound());
+        mvc.perform(bearer(get(note(id) + "/related"), other)).andExpect(status().isNotFound());
+        save(owner, id, key, body).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        save(owner, id, key, write(0, true, "другой текст")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.current.text").value(body.text()));
+        save(owner, id, UUID.randomUUID(), write(0, true, "черновик")).andExpect(status().isConflict());
+        var revised = write(1, true, "новый текст");
+        save(owner, id, UUID.randomUUID(), revised).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2));
+        save(owner, id, key, body).andExpect(status().isOk()).andExpect(jsonPath("$.text").value(revised.text()));
+        var deleted = UUID.randomUUID();
+        mvc.perform(bearer(delete(note(id)).param("baseVersion", "2").header("Idempotency-Key", deleted), owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.deleted").value(true)).andExpect(jsonPath("$.version").value(3))
+                .andExpect(jsonPath("$.note").doesNotExist());
+        mvc.perform(bearer(delete(note(id)).param("baseVersion", "2").header("Idempotency-Key", deleted), owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(3));
+        mvc.perform(bearer(delete(note(id)).param("baseVersion", "1").header("Idempotency-Key", deleted), owner))
+                .andExpect(status().isConflict());
+        save(owner, id, key, body).andExpect(status().isNotFound());
+        save(owner, id, UUID.randomUUID(), body).andExpect(status().isNotFound());
+        mvc.perform(bearer(get(API + "/sync").param("after", "0"), owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.changes[0].version").value(3)).andExpect(jsonPath("$.changes[0].note").doesNotExist());
+        assertEquals("", db.queryForObject("SELECT text FROM notes WHERE id=?", String.class, id));
+        assertEquals(2, db.queryForObject("SELECT count(*) FROM backend_test_forget WHERE note_id=?", Integer.class, id));
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM note_requests WHERE note_id=? AND operation<>'delete' AND fingerprint IS NOT NULL", Integer.class, id));
+    }
+
+    @Test void durableClaimsTrackStatusAndIgnoreOutdatedResults() throws Exception {
+        forgetTable();
+        var owner = account(); var id = UUID.randomUUID();
+        var original = write(0, false, "original");
+        save(owner, id, UUID.randomUUID(), original).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PENDING"));
+        assertEquals(1, db.queryForObject("SELECT count(*) FROM note_jobs WHERE note_id=?", Integer.class, id));
+        var first = jobs.claim();
+        assertNotNull(first);
+        assertEquals(id, first.key().id());
+        mvc.perform(bearer(get(note(id)), owner)).andExpect(jsonPath("$.status").value("PROCESSING"));
+        db.update("UPDATE note_jobs SET available_at=now()-interval '1 second' WHERE note_id=?", id);
+        var reclaimed = jobs.claim(); // crash/lease recovery
+        assertNotNull(reclaimed);
+        assertNotEquals(first.token(), reclaimed.token());
+        var enrichment = new Knowledge.Enrichment("AI", "summary", List.of("ai"), "AI category", List.of());
+        jobs.finish(first, enrichment, true);
+        mvc.perform(bearer(get(note(id)), owner)).andExpect(jsonPath("$.status").value("PROCESSING"));
+        jobs.finish(reclaimed, null, false);
+        mvc.perform(bearer(get(note(id)), owner)).andExpect(jsonPath("$.status").value("FAILED"));
+        var retry = bearer(post(note(id) + "/retry").param("baseVersion", "1").header("Idempotency-Key", UUID.randomUUID()), owner);
+        mvc.perform(retry).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PENDING"));
+        var retryClaim = jobs.claim();
+        jobs.finish(retryClaim, enrichment, true);
+        mvc.perform(bearer(get(note(id)), owner)).andExpect(jsonPath("$.status").value("READY"))
+                .andExpect(jsonPath("$.summary").value("summary")).andExpect(jsonPath("$.version").value(1))
+                .andExpect(jsonPath("$.title").value(original.title())).andExpect(jsonPath("$.tasks[0].done").value(true));
+        save(owner, id, UUID.randomUUID(), write(1, false, "public edit")).andExpect(status().isOk());
+        var pendingPublic = jobs.claim();
+        save(owner, id, UUID.randomUUID(), write(2, true, "private now")).andExpect(status().isOk());
+        jobs.finish(pendingPublic, enrichment, true);
+        mvc.perform(bearer(get(note(id)), owner)).andExpect(jsonPath("$.status").value("PRIVATE"))
+                .andExpect(jsonPath("$.summary").doesNotExist());
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM note_jobs WHERE note_id=?", Integer.class, id));
+    }
+
+    @Test void concurrentWritesPaginateWithoutLosingCommittedRowsAndChatStreams() throws Exception {
+        var owner = account();
+        var start = new CountDownLatch(1);
+        var tasks = new ArrayList<java.util.concurrent.Future<?>>();
+        try (var executor = Executors.newFixedThreadPool(8)) {
+            for (int i = 0; i < NoteStore.PAGE_SIZE + 3; i++) tasks.add(executor.submit(() -> {
+                start.await();
+                save(owner, UUID.randomUUID(), UUID.randomUUID(), write(0, true, "parallel")).andExpect(status().isOk());
+                return null;
+            }));
+            start.countDown();
+            for (var task : tasks) task.get(20, TimeUnit.SECONDS);
+        }
+        var first = value(mvc.perform(bearer(get(API + "/sync").param("after", "0"), owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.hasMore").value(true)));
+        assertEquals(NoteStore.PAGE_SIZE, first.path("changes").size());
+        assertEquals(NoteStore.PAGE_SIZE, first.path("cursor").asInt());
+        var tail = value(mvc.perform(bearer(get(API + "/sync").param("after", first.path("cursor").asText()), owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.hasMore").value(false)));
+        assertEquals(3, tail.path("changes").size());
+        assertEquals(NoteStore.PAGE_SIZE + 3, tail.path("cursor").asInt());
+        var pending = mvc.perform(bearer(request(post(API + "/chat"), new Question(UUID.randomUUID(), "вопрос", null)), owner))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.request().asyncStarted()).andReturn();
+        mvc.perform(asyncDispatch(pending)).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.allOf(
+                        org.hamcrest.Matchers.containsString("event:delta\ndata:"),
+                        org.hamcrest.Matchers.containsString("\"type\":\"delta\""),
+                        org.hamcrest.Matchers.containsString("event:done\ndata:"))));
+    }
+
+    @Test void tasksAreIndependentIdempotentAndSurviveNoteDeletion() throws Exception {
+        var owner = account(); var other = account();
+        var noteId = UUID.randomUUID();
+        save(owner, noteId, UUID.randomUUID(), write(0, true, "источник задачи")).andExpect(status().isOk());
+
+        var linkedId = UUID.randomUUID(); var firstKey = UUID.randomUUID();
+        var linked = new TaskWrite(0L, "Позвонить", "учебная задача", "2028-02-29", TaskPriority.HIGH, false, noteId);
+        saveTask(owner, linkedId, firstKey, linked).andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(1)).andExpect(jsonPath("$.priority").value("HIGH"))
+                .andExpect(jsonPath("$.noteId").value(noteId.toString()));
+        saveTask(owner, linkedId, firstKey, linked).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        saveTask(owner, linkedId, UUID.randomUUID(), linked).andExpect(status().isConflict());
+        saveTask(owner, linkedId, firstKey, new TaskWrite(0L, "другое", null, null, TaskPriority.LOW, false, null))
+                .andExpect(status().isConflict());
+        mvc.perform(bearer(get(API + "/tasks"), other)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        saveTask(other, linkedId, UUID.randomUUID(), new TaskWrite(0L, "чужая", null, null, TaskPriority.NORMAL, false, null))
+                .andExpect(status().isNotFound());
+
+        saveTask(owner, linkedId, UUID.randomUUID(), new TaskWrite(1L, "Позвонить вечером", "описание", null, TaskPriority.NORMAL, true, noteId))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2))
+                .andExpect(jsonPath("$.done").value(true)).andExpect(jsonPath("$.noteId").value(noteId.toString()));
+        var independentId = UUID.randomUUID();
+        saveTask(owner, independentId, UUID.randomUUID(), new TaskWrite(0L, "Купить чай", null, null, TaskPriority.LOW, false, null))
+                .andExpect(status().isOk());
+        mvc.perform(bearer(get(API + "/tasks"), owner)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
+
+        mvc.perform(bearer(delete(note(noteId)).param("baseVersion", "1").header("Idempotency-Key", UUID.randomUUID()), owner))
+                .andExpect(status().isOk());
+        var afterNote = value(mvc.perform(bearer(get(API + "/tasks"), owner)).andExpect(status().isOk()));
+        JsonNode linkedAfter = null;
+        for (var item : afterNote) if (item.path("id").asText().equals(linkedId.toString())) linkedAfter = item;
+        assertNotNull(linkedAfter);
+        assertEquals(3, linkedAfter.path("version").asInt());
+        assertTrue(linkedAfter.path("noteId").isMissingNode() || linkedAfter.path("noteId").isNull());
+        assertEquals("Позвонить вечером", linkedAfter.path("title").asText());
+
+        var deleteKey = UUID.randomUUID();
+        mvc.perform(bearer(delete(API + "/tasks/" + linkedId).param("baseVersion", "3").header("Idempotency-Key", deleteKey), owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("DELETED"))
+                .andExpect(jsonPath("$.version").value("4"));
+        mvc.perform(bearer(delete(API + "/tasks/" + linkedId).param("baseVersion", "3").header("Idempotency-Key", deleteKey), owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("DELETED"));
+        mvc.perform(bearer(delete(API + "/tasks/" + linkedId).param("baseVersion", "2").header("Idempotency-Key", deleteKey), owner))
+                .andExpect(status().isConflict());
+        mvc.perform(bearer(get(API + "/tasks"), owner)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+        saveTask(owner, linkedId, UUID.randomUUID(), new TaskWrite(4L, "не вернуть", null, null, TaskPriority.NORMAL, false, null))
+                .andExpect(status().isNotFound());
+
+        saveTask(owner, UUID.randomUUID(), UUID.randomUUID(), new TaskWrite(0L, " ", null, null, TaskPriority.NORMAL, false, null))
+                .andExpect(status().isBadRequest());
+        saveTask(owner, UUID.randomUUID(), UUID.randomUUID(), new TaskWrite(0L, "срок", null, "2027-02-29", TaskPriority.NORMAL, false, null))
+                .andExpect(status().isBadRequest());
+        saveTask(owner, UUID.randomUUID(), UUID.randomUUID(), new TaskWrite(0L, "ссылка", null, null, TaskPriority.NORMAL, false, UUID.randomUUID()))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test void agentCreateDecisionIsScopedAtomicAndRepeatSafe() throws Exception {
+        var owner = account(); var other = account(); var thread = UUID.randomUUID();
+        mvc.perform(request(post(API + "/agent/turn"), new AgentRequest(thread, "question", null, null)))
+                .andExpect(status().isUnauthorized());
+        var approval = staged(turn(owner, thread, script("PROPOSAL", call("create_task",
+                Map.of("title", "Получить документы", "dueDate", "2028-02-29", "priority", "HIGH")))));
+        var taskId = approval.path("taskId").asText();
+        assertEquals("CREATE_TASK", approval.path("action").asText());
+        assertEquals(0, approval.path("after").path("baseVersion").asInt(-1));
+        taskCount(owner, 0);
+        decide(other, thread, approval, AgentDecision.CONFIRM).andExpect(status().isNotFound());
+        decide(owner, UUID.randomUUID(), approval, AgentDecision.CONFIRM).andExpect(status().isNotFound());
+        taskCount(owner, 0);
+        // A malformed decision cannot mutate anything, even with valid thread/proposal IDs.
+        var extra = Map.of("threadId", thread, "proposalId", approval.path("id").asText(), "decision", "CONFIRM", "title", "чужие параметры");
+        mvc.perform(bearer(request(post(API + "/agent/decision"), extra), owner)).andExpect(status().isBadRequest());
+        for (var ordinal : List.of(0, "0", " CONFIRM ")) {
+            var body = Map.of("threadId", thread, "proposalId", approval.path("id").asText(), "decision", ordinal);
+            mvc.perform(bearer(request(post(API + "/agent/decision"), body), owner)).andExpect(status().isBadRequest());
+        }
+        String duplicate = "{\"threadId\":\"%s\",\"proposalId\":\"%s\",\"decision\":\"CANCEL\",\"decision\":\"CONFIRM\"}"
+                .formatted(thread, approval.path("id").asText());
+        mvc.perform(bearer(post(API + "/agent/decision").contentType(MediaType.APPLICATION_JSON).content(duplicate), owner))
+                .andExpect(status().isBadRequest());
+        taskCount(owner, 0);
+        decide(owner, thread, approval, AgentDecision.CONFIRM).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CONFIRMED")).andExpect(jsonPath("$.task.id").value(taskId))
+                .andExpect(jsonPath("$.task.title").value("Получить документы")).andExpect(jsonPath("$.task.version").value(1));
+        decide(owner, thread, approval, AgentDecision.CONFIRM).andExpect(status().isOk()).andExpect(jsonPath("$.task.version").value(1));
+        decide(owner, thread, approval, AgentDecision.CANCEL).andExpect(status().isConflict());
+        taskCount(owner, 1);
+        assertEquals(1, db.queryForObject("SELECT count(*) FROM task_requests WHERE task_id=?", Integer.class, UUID.fromString(taskId)));
+        assertNull(db.queryForObject("SELECT payload FROM agent_proposals WHERE id=?", String.class,
+                UUID.fromString(approval.path("id").asText())));
+    }
+
+    @Test void concurrentAgentConfirmationsMutateExactlyOnce() throws Exception {
+        var owner = account(); var user = UUID.fromString(owner.path("userId").asText()); var thread = UUID.randomUUID();
+        var proposal = staged(turn(owner, thread, script("PROPOSAL", call("create_task", Map.of("title", "Две кнопки")))));
+        var request = new AgentDecisionRequest(thread, UUID.fromString(proposal.path("id").asText()), AgentDecision.CONFIRM);
+        var proposals = context.getBean(AgentProposals.class);
+        var ready = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            java.util.concurrent.Callable<AgentReply> confirmation = () -> {
+                ready.await();
+                // Invoke the transaction layer directly, without the per-instance HTTP dialog guard.
+                return proposals.decide(user, request);
+            };
+            var first = executor.submit(confirmation);
+            var second = executor.submit(confirmation);
+            ready.countDown();
+            var result = first.get(10, TimeUnit.SECONDS);
+            assertEquals(AgentStatus.CONFIRMED, result.status());
+            assertEquals(1L, result.task().version());
+            assertEquals(result, second.get(10, TimeUnit.SECONDS));
+        }
+        taskCount(owner, 1);
+    }
+
+    @Test void agentCancellationExpiryValidationAndErrorsDoNotWrite() throws Exception {
+        var owner = account(); var thread = UUID.randomUUID();
+        var create = call("create_task", Map.of("title", "Черновая задача"));
+        var cancelled = staged(turn(owner, thread, script("PROPOSAL", create)));
+        for (int i = 0; i < 2; i++) decide(owner, thread, cancelled, AgentDecision.CANCEL).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED")).andExpect(jsonPath("$.task").doesNotExist());
+        decide(owner, thread, cancelled, AgentDecision.CONFIRM).andExpect(status().isConflict());
+        var expired = staged(turn(owner, thread, script("PROPOSAL", create)));
+        db.update("UPDATE agent_proposals SET expires_at=now()-interval '1 second' WHERE id=?", UUID.fromString(expired.path("id").asText()));
+        decide(owner, thread, expired, AgentDecision.CONFIRM).andExpect(status().isConflict());
+        long stagedRows = agentRows(owner);
+        turn(owner, thread, Map.of("status", "PROPOSAL", "calls", List.of(create), "throwAfter", true)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ERROR")).andExpect(jsonPath("$.proposal").doesNotExist())
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("synthetic private diagnostic"))));
+        for (var invalid : List.of(
+                script("PROPOSAL"), script("ANSWER", create), script("PROPOSAL", create, create),
+                script("PROPOSAL", call("create_task", Map.of("title", "x", "dueDate", "2027-02-29"))),
+                script("ANSWER", call("list_tasks", Map.of("done", "false"))),
+                script("ANSWER", call("list_tasks", Map.of("notAllowed", true))),
+                script("ANSWER", Map.of("tool", "list_tasks", "args", "{\"done\":false,\"done\":true}")),
+                script("ANSWER", Map.of("tool", "list_tasks", "args", "{} {}")),
+                script("ANSWER", call("delete_task", Map.of())))) {
+            turn(owner, thread, invalid).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ERROR"))
+                    .andExpect(jsonPath("$.proposal").doesNotExist());
+        }
+        mvc.perform(bearer(request(post(API + "/agent/turn"), new AgentRequest(thread, "вопрос", null, "+03:00")), owner))
+                .andExpect(status().isBadRequest());
+        assertEquals(stagedRows, agentRows(owner));
+        taskCount(owner, 0);
+    }
+
+    @Test void agentUpdatesOnlyDraftedFieldsAndRejectsAnObsoleteOrForeignTask() throws Exception {
+        var owner = account(); var other = account(); var thread = UUID.randomUUID(); var task = UUID.randomUUID();
+        var initial = new TaskWrite(0L, "Целевое дело", "описание", "2031-02-05", TaskPriority.LOW, false, null);
+        saveTask(owner, task, UUID.randomUUID(), initial).andExpect(status().isOk());
+        var update = call("update_task", Map.of("taskId", task, "priority", "HIGH", "done", true));
+        turn(other, thread, script("PROPOSAL", update)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ERROR"));
+        var first = staged(turn(owner, thread, script("PROPOSAL", update)));
+        assertEquals("UPDATE_TASK", first.path("action").asText());
+        assertEquals(1, first.path("before").path("version").asInt());
+        assertEquals(initial.description(), first.path("after").path("description").asText());
+        assertEquals(initial.dueDate(), first.path("after").path("dueDate").asText());
+        mvc.perform(bearer(get(API + "/tasks"), owner)).andExpect(jsonPath("$[0].done").value(false));
+        saveTask(owner, task, UUID.randomUUID(), new TaskWrite(1L, "Целевое изменилось", initial.description(),
+                initial.dueDate(), TaskPriority.LOW, false, null)).andExpect(status().isOk());
+        decide(owner, thread, first, AgentDecision.CONFIRM).andExpect(status().isConflict());
+        var second = staged(turn(owner, thread, script("PROPOSAL", update)));
+        decide(owner, thread, second, AgentDecision.CONFIRM).andExpect(status().isOk())
+                .andExpect(jsonPath("$.task.title").value("Целевое изменилось"))
+                .andExpect(jsonPath("$.task.version").value(3)).andExpect(jsonPath("$.task.done").value(true))
+                .andExpect(jsonPath("$.task.priority").value("HIGH"));
+        taskCount(owner, 1);
+    }
+
+    @Test void agentFiltersCountsAndQuotesUseOnlyCurrentOwnedPublicData() throws Exception {
+        forgetTable();
+        var owner = account(); var other = account(); var thread = UUID.randomUUID();
+        var publicNote = UUID.randomUUID(); var privateNote = UUID.randomUUID(); var another = UUID.randomUUID(); var stale = UUID.randomUUID();
+        save(owner, publicNote, UUID.randomUUID(), write(0, false, "Текущий дословный фрагмент заметки")).andExpect(status().isOk());
+        save(owner, privateNote, UUID.randomUUID(), write(0, true, "Скрытый дословный фрагмент")).andExpect(status().isOk());
+        save(other, another, UUID.randomUUID(), write(0, false, "Чужой дословный фрагмент")).andExpect(status().isOk());
+        save(owner, stale, UUID.randomUUID(), write(0, false, "Другая редакция")).andExpect(status().isOk());
+        db.update("DELETE FROM note_jobs WHERE note_id IN (?,?,?)", publicNote, another, stale);
+        var search = call("search_notes", Map.of("query", "agent-rag:" + publicNote + "," + privateNote + "," + another + "," + stale));
+        var source = value(turn(owner, thread, script("ANSWER", search)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ANSWER")).andExpect(jsonPath("$.citations.length()").value(1))
+                .andExpect(jsonPath("$.citations[0].id").value(publicNote.toString()))
+                .andExpect(jsonPath("$.citations[0].title").value("manual"))
+                .andExpect(jsonPath("$.citations[0].quote").value("дословный фрагмент")));
+        assertEquals(1, json.readTree(source.path("text").asText()).path("notes").size());
+        var filtered = new AgentRequest(UUID.randomUUID(), json.writeValueAsString(script("ANSWER", search)),
+                new Filters(List.of("different"), null, null, null, null, null), "Pacific/Kiritimati");
+        mvc.perform(bearer(request(post(API + "/agent/turn"), filtered), owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.citations.length()").value(0));
+        for (int i = 0; i < 13; i++) saveTask(owner, UUID.randomUUID(), UUID.randomUUID(),
+                new TaskWrite(0L, "Проверить дело " + i, null, "2031-02-05", TaskPriority.HIGH, false, publicNote)).andExpect(status().isOk());
+        var hiddenTask = UUID.randomUUID();
+        saveTask(owner, hiddenTask, UUID.randomUUID(),
+                new TaskWrite(0L, "Проверить приватное", null, "2031-02-05", TaskPriority.HIGH, false, privateNote)).andExpect(status().isOk());
+        saveTask(other, UUID.randomUUID(), UUID.randomUUID(),
+                new TaskWrite(0L, "Проверить чужое", null, "2031-02-05", TaskPriority.HIGH, false, null)).andExpect(status().isOk());
+        saveTask(owner, UUID.randomUUID(), UUID.randomUUID(),
+                new TaskWrite(0L, "Проверить не подходящее", null, "2031-02-06", TaskPriority.HIGH, true, publicNote)).andExpect(status().isOk());
+        var filter = Map.of("query", "ПРОВЕРИТЬ", "done", false, "dueDate", "2031-02-05", "priority", "HIGH");
+        var listed = toolResult(turn(owner, thread, script("ANSWER", call("list_tasks", filter))));
+        assertEquals(13, listed.path("count").asInt());
+        assertEquals(10, listed.path("tasks").size());
+        assertFalse(listed.toString().contains(hiddenTask.toString()));
+        var counted = toolResult(turn(owner, thread, script("ANSWER", call("count_tasks", filter))));
+        assertEquals(13, counted.path("count").asInt());
+        assertFalse(counted.has("tasks"));
+        turn(owner, thread, script("PROPOSAL", call("update_task", Map.of("taskId", hiddenTask, "done", true))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ERROR"));
+        var proposal = staged(turn(owner, thread, script("PROPOSAL",
+                call("create_task", Map.of("title", "Дело по заметке", "noteId", publicNote)))));
+        save(owner, publicNote, UUID.randomUUID(), write(1, true, "Теперь приватная")).andExpect(status().isOk());
+        decide(owner, thread, proposal, AgentDecision.CONFIRM).andExpect(status().isConflict());
+        assertEquals(0, toolResult(turn(owner, thread, script("ANSWER", call("count_tasks", filter)))).path("count").asInt());
+        taskCount(owner, 15);
+    }
+
+    @Test void agentFollowUpKeepsScopedCandidatesAndEvictsStaleHistory() throws Exception {
+        var owner = account(); var other = account(); var thread = UUID.randomUUID(); var task = UUID.randomUUID();
+        saveTask(owner, task, UUID.randomUUID(), new TaskWrite(0L, "Кандидат", null, null, TaskPriority.NORMAL, false, null))
+                .andExpect(status().isOk());
+        turn(owner, thread, script("CLARIFY", call("list_tasks", Map.of("query", "Кандидат"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CLARIFY"));
+        turn(other, thread, Map.of("historySize", 0)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ANSWER"));
+        turn(owner, UUID.randomUUID(), Map.of("historySize", 0)).andExpect(status().isOk());
+        var follow = Map.of("historySize", 2, "candidate", task, "todayZone", "Pacific/Kiritimati");
+        mvc.perform(bearer(request(post(API + "/agent/turn"),
+                new AgentRequest(thread, json.writeValueAsString(follow), null, "Pacific/Kiritimati")), owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ANSWER"));
+        saveTask(owner, task, UUID.randomUUID(), new TaskWrite(1L, "Новая версия", null, null, TaskPriority.NORMAL, false, null))
+                .andExpect(status().isOk());
+        turn(owner, thread, Map.of("historySize", 0)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ANSWER"));
+    }
+
+    private long agentRows(JsonNode session) {
+        return db.queryForObject("SELECT count(*) FROM agent_proposals WHERE owner_id=?", Long.class,
+                UUID.fromString(session.path("userId").asText()));
+    }
+
+    private void taskCount(JsonNode session, int count) throws Exception {
+        mvc.perform(bearer(get(API + "/tasks"), session)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(count));
+    }
+
+    private ResultActions turn(JsonNode owner, UUID thread, Object script) throws Exception {
+        return mvc.perform(bearer(request(post(API + "/agent/turn"), new AgentRequest(thread, json.writeValueAsString(script), null, null)), owner));
+    }
+
+    private JsonNode staged(ResultActions result) throws Exception {
+        return value(result.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PROPOSAL"))
+                .andExpect(jsonPath("$.proposal.expiresAt").exists()).andExpect(jsonPath("$.task").doesNotExist())).path("proposal");
+    }
+
+    private JsonNode toolResult(ResultActions result) throws Exception {
+        return json.readTree(value(result.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ANSWER"))).path("text").asText());
+    }
+
+    private ResultActions decide(JsonNode owner, UUID thread, JsonNode proposal, AgentDecision decision) throws Exception {
+        var body = new AgentDecisionRequest(thread, UUID.fromString(proposal.path("id").asText()), decision);
+        return mvc.perform(bearer(request(post(API + "/agent/decision"), body), owner));
+    }
+
+    private Map<String, String> call(String name, Object args) throws Exception {
+        return Map.of("tool", name, "args", json.writeValueAsString(args));
+    }
+
+    private Map<String, Object> script(String response, Map<?, ?>... calls) {
+        return Map.of("status", response, "calls", List.of(calls));
+    }
+
+    private void forgetTable() {
+        db.execute("CREATE TABLE IF NOT EXISTS backend_test_forget(owner_id uuid NOT NULL,note_id uuid NOT NULL)");
+    }
+
+    private JsonNode account() throws Exception {
+        return value(auth("register", "android", new Register(UUID.randomUUID() + "@example.invalid", "synthetic_password", INVITE))
+                .andExpect(status().isOk()));
+    }
+
+    private NoteWrite write(long version, boolean isPrivate, String text) {
+        return new NoteWrite(version, text, "manual", List.of("manual"), "category", true, false,
+                isPrivate, List.of(new Todo(UUID.randomUUID(), "completed task", true, "2028-02-29")));
+    }
+
+    private ResultActions save(JsonNode owner, UUID id, UUID key, NoteWrite body) throws Exception {
+        return mvc.perform(bearer(request(put(note(id)), body).header("Idempotency-Key", key), owner));
+    }
+
+    private ResultActions saveTask(JsonNode owner, UUID id, UUID key, TaskWrite body) throws Exception {
+        return mvc.perform(bearer(request(put(API + "/tasks/" + id), body).header("Idempotency-Key", key), owner));
+    }
+
+    private ResultActions auth(String endpoint, String client, Object body) throws Exception {
+        return mvc.perform(request(post(API + "/auth/" + endpoint), body).header("X-Client", client));
+    }
+
+    private MockHttpServletRequestBuilder request(MockHttpServletRequestBuilder builder, Object body) throws Exception {
+        return builder.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));
+    }
+
+    private MockHttpServletRequestBuilder bearer(MockHttpServletRequestBuilder builder, JsonNode session) {
+        return builder.header("Authorization", "Bearer " + session.path("accessToken").asText());
+    }
+
+    private JsonNode value(ResultActions result) throws Exception { return parse(result.andReturn().getResponse().getContentAsString()); }
+    private JsonNode parse(String input) throws Exception { return json.readTree(input); }
+    private static String note(UUID id) { return API + "/notes/" + id; }
+}

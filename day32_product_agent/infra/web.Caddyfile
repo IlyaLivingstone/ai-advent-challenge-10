@@ -1,0 +1,16 @@
+:8081 {
+	root * /srv
+	@install path / /index.html /sw.js /service-worker.js /manifest.webmanifest /release.txt
+	header @install Cache-Control "no-cache"
+	header /assets/* Cache-Control "public, max-age=31536000, immutable"
+
+	@static path /assets/* /release.txt /sw.js /service-worker.js /manifest.webmanifest
+	handle @static {
+		file_server
+	}
+
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+}

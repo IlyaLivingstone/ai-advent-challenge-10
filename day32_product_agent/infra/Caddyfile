@@ -1,0 +1,13 @@
+{$BRAIN_SITE:http://localhost} {
+	# Не переписывать URI, включая /api/v1/events и /api/v1/chat.
+	@api path /api /api/*
+	handle @api {
+		reverse_proxy api:8080 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		reverse_proxy web:8081
+	}
+}

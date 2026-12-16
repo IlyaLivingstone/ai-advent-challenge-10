@@ -1,0 +1,35 @@
+package brain.ai;
+
+import brain.Agent;
+import brain.Knowledge;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@Configuration(proxyBeanMethods = false)
+public class KnowledgeConfiguration {
+    @Bean(destroyMethod = "close")
+    Embeddings brainEmbeddings(@Value("${BRAIN_MODEL_DIR:}") String directory) {
+        return LocalE5.load(directory);
+    }
+
+    @Bean
+    Knowledge knowledge(JdbcTemplate jdbc, PlatformTransactionManager transactions, Embeddings embeddings,
+                        @Value("${DEEPSEEK_API_KEY:}") String key,
+                        @Value("${BRAIN_DEEPSEEK_BASE_URL:https://api.deepseek.com}") String base,
+                        @Value("${BRAIN_DEEPSEEK_MODEL:deepseek-chat}") String modelId) {
+        var tx = new TransactionTemplate(transactions);
+        tx.setTimeout(40);
+        return new SecondBrainKnowledge(new KnowledgeStore(jdbc), tx, embeddings, new DeepSeek(key, base, modelId));
+    }
+
+    @Bean
+    Agent agent(@Value("${DEEPSEEK_API_KEY:}") String key,
+                @Value("${BRAIN_DEEPSEEK_BASE_URL:https://api.deepseek.com}") String base,
+                @Value("${BRAIN_DEEPSEEK_MODEL:deepseek-chat}") String modelId) {
+        return new ToolAgent(new AgentCompletions(key, base, modelId));
+    }
+}
