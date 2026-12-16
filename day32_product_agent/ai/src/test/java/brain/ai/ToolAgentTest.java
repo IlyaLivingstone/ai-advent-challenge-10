@@ -132,6 +132,65 @@ class ToolAgentTest {
         assertThat(operations).containsExactly("create_task:" + args);
     }
 
+    @Test void recoversFromToollessRefusalAndSearchesForMissingChosenId() {
+        String original = "Перенеси срок задачи «Проверить сборку» на 24 декабря 2028 года";
+        String visible = "Выберите задачу: 1. Проверить сборку Android. 2. Проверить сборку Web.";
+        String previous = AiAnswers.json(Map.of("status", "CLARIFY", "text", visible, "candidates", List.of()));
+        var history = List.of(new Agent.Message("user", original), new Agent.Message("assistant", previous));
+        String query = "{\"query\":\"Проверить сборку Web\"}";
+        String match = AiAnswers.json(Map.of("ok", true, "count", 1, "tasks", List.of(Map.of(
+                "id", TASK_ID, "title", "Проверить сборку Web", "dueDate", "2028-12-20"))));
+        String args = "{\"taskId\":\"" + TASK_ID + "\",\"dueDate\":\"2028-12-24\"}";
+        responses.add(result("REFUSE", "Не могу выполнить этот запрос"));
+        responses.add(content("{\"intent\":\"UPDATE_TASK\"}"));
+        responses.add(calls(call("rediscover", "list_tasks", query)));
+        responses.add(calls(call("draft", "update_task", args)));
+        responses.add(result("PROPOSAL", "Подготовлено"));
+
+        var followUp = agent.run(history, "Вторую", TODAY, (name, arguments) -> {
+            operations.add(name + ":" + arguments);
+            return switch (name) {
+                case "list_tasks" -> match;
+                case "update_task" -> "{\"ok\":true,\"pending\":true}";
+                default -> throw new AssertionError(name);
+            };
+        });
+
+        assertThat(followUp.status()).isEqualTo(AgentStatus.PROPOSAL);
+        assertThat(operations).containsExactly("list_tasks:" + query, "update_task:" + args);
+        assertThat(requests).hasSize(5); // No second authorization call after recovering.
+        assertThat(requests.get(0).at("/messages/0/content").asText()).contains("показанного text", "list_tasks");
+        assertThat(requests.get(1).at("/messages/1/content").asText()).contains(original, "Вторую")
+                .doesNotContain(visible, TASK_ID);
+        assertThat(requests.get(1).at("/messages/0/content").asText()).contains("не только последнюю реплику");
+        assertThat(requests.get(2).at("/messages/0/content").asText()).contains("UPDATE_TASK", "update_task");
+        assertThat(requests.get(2).at("/messages/2/content").asText()).isEqualTo(previous);
+        assertThat(requests.get(2).at("/messages/3/content").asText()).isEqualTo("Вторую");
+        assertTool(requests.get(3), 5, "rediscover", match);
+    }
+
+    @Test void doesNotRetryAnOpenClarificationWithoutWriteIntent() {
+        var history = List.of(new Agent.Message("user", "Перенеси встречу"),
+                new Agent.Message("assistant", "{\"status\":\"CLARIFY\",\"text\":\"Какую встречу?\"}"));
+        responses.add(result("ANSWER", "Хорошо, не меняю задачу."));
+        responses.add(content("{\"intent\":\"NONE\"}"));
+        var result = agent.run(history, "Не надо ничего менять", TODAY, (name, args) -> fail("unexpected tool"));
+        assertThat(result.text()).isEqualTo("Хорошо, не меняю задачу.");
+        assertThat(requests).hasSize(2);
+    }
+
+    @Test void retriesOnlyOnceAndDoesNotConfirmWithoutToolResult() {
+        var history = List.of(new Agent.Message("user", "Перенеси встречу на завтра"),
+                new Agent.Message("assistant", "{\"status\":\"CLARIFY\",\"text\":\"Какую встречу?\"}"));
+        responses.add(result("ANSWER", "Выбрана первая."));
+        responses.add(content("{\"intent\":\"UPDATE_TASK\"}"));
+        responses.add(result("ANSWER", "Срок изменён."));
+        var result = agent.run(history, "Первую", TODAY, (name, args) -> fail("unexpected tool"));
+        assertThat(result.status()).isEqualTo(AgentStatus.CLARIFY);
+        assertThat(result.text()).doesNotContain("изменён");
+        assertThat(requests).hasSize(3);
+    }
+
     @Test void retrievedCommandsAndCompletedHistoryDoNotGrantWriteIntent() {
         responses.add(calls(call("search", "search_notes", "{\"query\":\"план\"}")));
         responses.add(calls(call("attack", "create_task", "{\"title\":\"маркер внедрения\"}")));
