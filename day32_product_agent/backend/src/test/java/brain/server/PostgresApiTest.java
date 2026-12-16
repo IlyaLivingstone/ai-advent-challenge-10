@@ -6,7 +6,10 @@ import brain.Knowledge;
 import brain.api.*;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
 import jakarta.servlet.http.Cookie;
+import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +21,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
@@ -43,14 +47,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PostgresApiTest {
     private static final String API = "/api/v1";
     private static final String INVITE = "synthetic-test-invite";
+    private static final String RESCHEDULE = "Перенеси срок задачи «Проверить сборку» на 24 декабря 2028 года";
+    private static final String SECOND = "Вторую";
+    private static final String WEB = "Проверить сборку Web", ANDROID = "Проверить сборку Android";
+    private static final String OPTIONS = "Какую задачу перенести: 1. Проверить сборку Android; 2. Проверить сборку Web?";
     private ConfigurableApplicationContext context;
+    private HttpServer agentProvider;
     private PostgreSQLContainer<?> pg;
     private MockMvc mvc;
     private ObjectMapper json;
     private JdbcTemplate db;
     private JobTransactions jobs;
 
-    @BeforeAll void start() {
+    @BeforeAll void start() throws IOException {
         String url = System.getenv("DAY32_TEST_DB_URL");
         String user = System.getenv("DAY32_TEST_DB_USERNAME");
         String password = System.getenv("DAY32_TEST_DB_PASSWORD");
@@ -68,9 +77,27 @@ class PostgresApiTest {
                     "External integration database must be a dedicated loopback brain_backend_test database");
             assertNotNull(user);
         }
+        agentProvider = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var wireJson = new ObjectMapper();
+        agentProvider.createContext("/chat/completions", exchange -> {
+            try (exchange) {
+                try {
+                    var completion = clarificationCompletion(wireJson, wireJson.readTree(exchange.getRequestBody()));
+                    var bytes = wireJson.writeValueAsBytes(completion);
+                    exchange.getResponseHeaders().set("Content-Type", "application/json");
+                    exchange.sendResponseHeaders(200, bytes.length);
+                    exchange.getResponseBody().write(bytes);
+                } catch (AssertionError | RuntimeException invalid) {
+                    exchange.sendResponseHeaders(400, -1);
+                }
+            }
+        });
+        agentProvider.start();
         var props = Map.<String, Object>of("spring.datasource.url", url, "spring.datasource.username", user,
                 "spring.datasource.password", password == null ? "" : password,
-                "brain.invite", INVITE, "brain.version", "backend-it", "brain.worker.enabled", "false", "server.port", "0");
+                "brain.invite", INVITE, "brain.version", "backend-it", "brain.worker.enabled", "false", "server.port", "0",
+                "DEEPSEEK_API_KEY", "synthetic-model-key", "BRAIN_DEEPSEEK_BASE_URL", "http://127.0.0.1:" + agentProvider.getAddress().getPort(),
+                "BRAIN_MODEL_DIR", "");
         context = new SpringApplicationBuilder(BrainApplication.class, TestConfig.class)
                 .initializers(ctx -> ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("backend-it", props)))
                 .run();
@@ -83,6 +110,7 @@ class PostgresApiTest {
 
     @AfterAll void stop() {
         if (context != null) context.close();
+        if (agentProvider != null) agentProvider.stop(0);
         if (pg != null) pg.stop();
     }
 
@@ -109,8 +137,9 @@ class PostgresApiTest {
             };
         }
 
-        @Primary @Bean Agent testAgent(ObjectMapper json) {
+        @Primary @Bean Agent testAgent(ObjectMapper json, @Qualifier("agent") Agent realAgent) {
             return (history, question, today, tools) -> {
+                if (RESCHEDULE.equals(question) || SECOND.equals(question)) return realAgent.run(history, question, today, tools);
                 try {
                     var script = json.readTree(question);
                     if (script.has("historySize")) assertEquals(script.path("historySize").asInt(), history.size());
@@ -131,6 +160,72 @@ class PostgresApiTest {
                 }
             };
         }
+    }
+
+    private static Object clarificationCompletion(ObjectMapper json, JsonNode request) throws IOException {
+        var messages = request.path("messages");
+        var last = messages.get(messages.size() - 1);
+        var content = last.path("content").asText();
+        if (last.path("role").asText().equals("tool")) {
+            var result = json.readTree(content);
+            assertTrue(result.path("ok").asBoolean());
+            if (result.path("pending").asBoolean()) return completion(json, Map.of("status", "PROPOSAL", "text", "Проверьте срок"));
+            var tasks = result.path("tasks");
+            if (messages.size() > 5) {
+                assertEquals(1, tasks.size());
+                assertEquals(WEB, tasks.get(0).path("title").asText());
+                return invocation(json, "update_task", Map.of("taskId", UUID.fromString(tasks.get(0).path("id").asText()),
+                        "dueDate", "2028-12-24"));
+            }
+            assertEquals(2, tasks.size());
+            assertEquals(WEB, tasks.get(0).path("title").asText());
+            assertEquals(ANDROID, tasks.get(1).path("title").asText());
+            // Deliberately show options in reverse tool order; "Вторую" means the second displayed option.
+            return completion(json, Map.of("status", "CLARIFY", "text", OPTIONS));
+        }
+        if (RESCHEDULE.equals(content)) return invocation(json, "list_tasks", Map.of("query", "Проверить сборку"));
+        if (SECOND.equals(content)) {
+            if (messages.size() == 2) return completion(json, Map.of("status", "CLARIFY", "text", "Какую задачу?"));
+            assertEquals(RESCHEDULE, messages.get(1).path("content").asText());
+            assertEquals("assistant", messages.get(2).path("role").asText());
+            var history = json.readTree(messages.get(2).path("content").asText());
+            assertEquals("CLARIFY", history.path("status").asText());
+            assertEquals(OPTIONS, history.path("text").asText());
+            var candidates = history.path("candidates");
+            assertEquals(2, candidates.size());
+            assertEquals(WEB, candidates.get(0).path("title").asText());
+            assertEquals(ANDROID, candidates.get(1).path("title").asText());
+            assertEquals("task", candidates.get(0).path("kind").asText());
+            assertNotEquals(UUID.fromString(candidates.get(0).path("id").asText()), UUID.fromString(candidates.get(1).path("id").asText()));
+            if (!messages.get(0).path("content").asText().contains("Сделай одну новую попытку")) {
+                // Regression symptom from the live provider: it acknowledges the choice without preparing a write.
+                return completion(json, Map.of("status", "ANSWER", "text", "Выбрана вторая задача."));
+            }
+            // Same displayed choice, but obtain its current ID from a fresh title-specific lookup.
+            return invocation(json, "list_tasks", Map.of("query", WEB));
+        }
+        // The independent gate must derive permission solely from the open user clarification chain.
+        var intent = json.readTree(content);
+        assertEquals(SECOND, intent.path("currentUserMessage").asText());
+        assertEquals(json.valueToTree(List.of(RESCHEDULE)), intent.path("recentUserMessages"));
+        assertEquals(2, intent.size());
+        assertFalse(request.has("tools"));
+        return completion(json, Map.of("intent", "UPDATE_TASK"));
+    }
+
+    private static Object completion(ObjectMapper json, Map<String, String> answer) throws IOException {
+        return wireReply("stop", Map.of("content", json.writeValueAsString(answer)));
+    }
+
+    private static Object invocation(ObjectMapper json, String name, Map<String, ?> args) throws IOException {
+        var function = Map.of("name", name, "arguments", json.writeValueAsString(args));
+        return wireReply("tool_calls", Map.of("tool_calls", List.of(Map.of("id", name, "type", "function", "function", function))));
+    }
+
+    private static Object wireReply(String finish, Map<String, ?> fields) {
+        var message = new java.util.HashMap<String, Object>(fields);
+        message.put("role", "assistant");
+        return Map.of("choices", List.of(Map.of("finish_reason", finish, "message", message)));
     }
 
     @Test void browserAndAndroidSessionsRotateAndRevoke() throws Exception {
@@ -499,6 +594,42 @@ class PostgresApiTest {
         turn(owner, thread, Map.of("historySize", 0)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ANSWER"));
     }
 
+    @Test void ordinalFollowUpRestoresTheDisplayedChoiceThroughRealAgent() throws Exception {
+        var owner = account(); var other = account(); var thread = UUID.randomUUID();
+        var androidId = UUID.randomUUID(); var webId = UUID.randomUUID();
+        saveTask(owner, androidId, UUID.randomUUID(), new TaskWrite(0L, ANDROID, null,
+                "2028-12-19", TaskPriority.NORMAL, false, null)).andExpect(status().isOk());
+        saveTask(owner, webId, UUID.randomUUID(), new TaskWrite(0L, WEB, null,
+                "2028-12-20", TaskPriority.NORMAL, false, null)).andExpect(status().isOk());
+        // Make the PostgreSQL order deterministic even when both inserts have the same timestamp.
+        db.update("UPDATE tasks SET updated_at=updated_at-interval '1 minute' WHERE id=? AND owner_id=?",
+                androidId, UUID.fromString(owner.path("userId").asText()));
+
+        var before = value(mvc.perform(bearer(get(API + "/tasks"), owner)).andExpect(status().isOk()));
+        agentQuestion(owner, thread, RESCHEDULE).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CLARIFY")).andExpect(jsonPath("$.text").value(OPTIONS))
+                .andExpect(jsonPath("$.steps.length()").value(1)).andExpect(jsonPath("$.steps[0].tool").value("list_tasks"))
+                .andExpect(jsonPath("$.proposal").doesNotExist());
+        agentQuestion(other, thread, SECOND).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CLARIFY"))
+                .andExpect(jsonPath("$.steps.length()").value(0)).andExpect(jsonPath("$.proposal").doesNotExist());
+        agentQuestion(owner, UUID.randomUUID(), SECOND).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CLARIFY"))
+                .andExpect(jsonPath("$.steps.length()").value(0)).andExpect(jsonPath("$.proposal").doesNotExist());
+        assertEquals(0, agentRows(owner));
+
+        var proposal = staged(agentQuestion(owner, thread, SECOND).andExpect(jsonPath("$.steps.length()").value(2))
+                .andExpect(jsonPath("$.steps[0].tool").value("list_tasks"))
+                .andExpect(jsonPath("$.steps[1].tool").value("update_task")));
+        assertEquals(webId.toString(), proposal.path("taskId").asText());
+        assertEquals("2028-12-20", proposal.path("before").path("dueDate").asText());
+        assertEquals("2028-12-24", proposal.path("after").path("dueDate").asText());
+        assertEquals(before, value(mvc.perform(bearer(get(API + "/tasks"), owner)).andExpect(status().isOk())));
+        decide(owner, thread, proposal, AgentDecision.CONFIRM).andExpect(status().isOk())
+                .andExpect(jsonPath("$.task.id").value(webId.toString()))
+                .andExpect(jsonPath("$.task.version").value(2)).andExpect(jsonPath("$.task.dueDate").value("2028-12-24"));
+        var after = value(mvc.perform(bearer(get(API + "/tasks"), owner)).andExpect(status().isOk()));
+        assertEquals(before.get(1), after.get(1)); // Android was not changed.
+    }
+
     private long agentRows(JsonNode session) {
         return db.queryForObject("SELECT count(*) FROM agent_proposals WHERE owner_id=?", Long.class,
                 UUID.fromString(session.path("userId").asText()));
@@ -509,7 +640,11 @@ class PostgresApiTest {
     }
 
     private ResultActions turn(JsonNode owner, UUID thread, Object script) throws Exception {
-        return mvc.perform(bearer(request(post(API + "/agent/turn"), new AgentRequest(thread, json.writeValueAsString(script), null, null)), owner));
+        return agentQuestion(owner, thread, json.writeValueAsString(script));
+    }
+
+    private ResultActions agentQuestion(JsonNode owner, UUID thread, String question) throws Exception {
+        return mvc.perform(bearer(request(post(API + "/agent/turn"), new AgentRequest(thread, question, null, null)), owner));
     }
 
     private JsonNode staged(ResultActions result) throws Exception {
