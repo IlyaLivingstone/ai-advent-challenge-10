@@ -1,0 +1,23 @@
+.workspace-screen[hidden] { display: none; }
+.chat-mode { font-size: .79rem; min-height: 32px; padding: 0 .25rem; }
+.agent-layout .bubble { overflow-wrap: anywhere; }
+.agent-steps, .agent-proposal { margin-top: .75rem; padding: .65rem .75rem; border: 1px solid var(--line); border-radius: 8px; }
+.agent-steps ol { margin: .25rem 0 0; padding-left: 1.25rem; }
+.agent-steps li + li { margin-top: .35rem; }
+.agent-steps li > span { font-size: .83em; }
+.agent-proposal { background: var(--panel); }
+.agent-proposal h2 { margin-bottom: .2rem; }
+.agent-fields { margin: .5rem 0; }
+.agent-fields > div { display: grid; gap: .15rem .5rem; padding: .3rem .4rem; border-top: 1px solid var(--line); }
+.agent-fields > .changed { background: var(--soft); }
+.agent-fields.comparing > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.agent-fields dt { grid-column: 1 / -1; color: var(--muted); font-size: .82em; font-weight: 700; }
+.agent-fields dd { margin: 0; white-space: pre-wrap; }
+.agent-fields small { display: block; }
+.agent-buttons { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .55rem; }
+@media (max-width: 740px) {
+  .agent-layout .chat-heading { align-items: flex-start; }
+  .agent-layout .chat-heading .actions { margin-top: .6rem; }
+  .agent-layout .chat-filters { top: 105px; max-height: calc(100% - 112px); }
+  .agent-layout textarea:disabled { opacity: .8; }
+}

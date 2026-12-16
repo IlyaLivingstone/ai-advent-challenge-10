@@ -1,0 +1,17 @@
+.task-dialog {
+  width:min(460px,calc(100% - 24px)); max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px);
+  padding:clamp(14px,4vw,24px); border:1px solid var(--line); border-radius:16px; background:var(--panel); color:var(--text); box-shadow:var(--shade); overscroll-behavior:contain;
+}
+.task-dialog::backdrop {background:#080e0aca}
+.task-dialog form {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.task-dialog label:not(.check) {grid-template-columns:minmax(0,1fr)}
+.task-dialog select {min-width:0;width:100%;border:1px solid var(--line);border-radius:8px;color:var(--text);background:var(--surface);padding:.6rem}
+.task-dialog :is(select,input,textarea) {font:400 16px/1.35 system-ui,sans-serif}
+.task-dialog .actions {display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.task-dialog button {min-height:44px}
+.task-dialog .danger {margin-right:auto}
+.task-dialog .conflict {overflow-wrap:anywhere}
+.independent-task>div {min-width:0;flex:1;overflow-wrap:anywhere}
+.independent-task button.task-edit {display:grid;justify-content:stretch;gap:2px;grid-template-columns:minmax(0,1fr);width:100%;text-align:left;background:none;border:0;padding:4px;overflow-wrap:anywhere;color:var(--text)}
+.task-desc {white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--muted);font-size:.92rem}
+.independent-task .text-button {text-align:left;overflow-wrap:anywhere;max-width:100%}
