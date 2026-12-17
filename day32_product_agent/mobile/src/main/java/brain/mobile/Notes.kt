@@ -34,22 +34,26 @@ internal fun Processing.label() = when (this) {
 internal fun tags(text: String) = text.split(',').map(String::trim).filter(String::isNotEmpty).distinct()
 
 @Composable
-internal fun NotesScreen(cards: List<Card>, filter: Int, onFilter: (Int) -> Unit, listState: LazyListState, open: (String) -> Unit) {
+internal fun NotesScreen(cards: List<Card>, filter: Int, onFilter: (Int) -> Unit, listState: LazyListState,
+                         create: (() -> Unit)?, selected: String?, open: (String) -> Unit) {
     val shown = cards.filter { if (filter == 2) it.content.archived else !it.content.archived && (filter == 0 || it.content.favorite) }
     LazyColumn(state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 92.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        create?.let { action -> item { CreateCardButton(false, action) } }
         item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Все", "Избранное", "Архив").forEachIndexed { index, text ->
                 FilterChip(filter == index, onClick = { onFilter(index) }, label = { Text(text) })
             }
         } }
         if (shown.isEmpty()) item { Text("Нет заметок в этой ленте.") }
-        items(shown, key = { it.id }) { card -> NoteTile(card, open) }
+        items(shown, key = { it.id }) { card -> NoteTile(card, open, selected == card.id) }
     }
 }
 
 @Composable
-internal fun NoteTile(card: Card, open: (String) -> Unit) {
-    ElevatedCard(onClick = { open(card.id) }, modifier = Modifier.fillMaxWidth()) {
+internal fun NoteTile(card: Card, open: (String) -> Unit, selected: Boolean = false) {
+    ElevatedCard(onClick = { open(card.id) }, modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.elevatedCardColors(containerColor = if (selected)
+            MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val note = card.content
             Text((if (note.favorite) "★  " else "") + card.label, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)

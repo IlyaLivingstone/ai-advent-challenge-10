@@ -5,8 +5,9 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import brain.client.AgentDecisionRequest
-import brain.client.AgentRequest
 import brain.client.BrainApi
+import brain.client.ConversationEvent
+import brain.client.ConversationRequest
 import brain.client.Refresh
 import brain.client.Session
 import brain.client.StreamEvent
@@ -165,8 +166,6 @@ internal class Remote(private val vault: SessionStorage) {
         access ?: throw NoSession()
     }
     suspend fun <T> request(expected: Identity, call: suspend (BrainApi) -> Response<T>): T = requestInternal(expected, call = call)
-    suspend fun agentTurn(expected: Identity, body: AgentRequest) =
-        requestInternal(expected, retryOnConnectionFailure = false) { it.agentTurn(body) }
     suspend fun agentDecision(expected: Identity, body: AgentDecisionRequest) =
         requestInternal(expected, retryOnConnectionFailure = false) { it.agentDecision(body) }
     private suspend fun <T> requestInternal(
@@ -179,35 +178,48 @@ internal class Remote(private val vault: SessionStorage) {
         first.errorBody()?.close()
         return call(api(expected.origin, token(expected, before), streamCall, retryOnConnectionFailure)).requireBody()
     }
+    fun stream(expected: Identity, call: suspend (BrainApi) -> Response<ResponseBody>) =
+        eventStream(expected, call = call, read = ::readSse)
+
+    fun conversationStream(expected: Identity, body: ConversationRequest) =
+        eventStream(expected, retryOnConnectionFailure = false, call = { it.conversationStream(body) }, read = ::readConversationSse)
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun stream(expected: Identity, call: suspend (BrainApi) -> Response<ResponseBody>) = callbackFlow {
+    private fun <T> eventStream(
+        expected: Identity, retryOnConnectionFailure: Boolean = true,
+        call: suspend (BrainApi) -> Response<ResponseBody>, read: suspend (BufferedReader, suspend (T) -> Unit) -> Unit
+    ) = callbackFlow {
         val socket = AtomicReference<Call>()
-        val body = requestInternal(expected, socket, call = call)
-        val reader = launch(Dispatchers.IO) {
+        launch(Dispatchers.IO) {
             try {
-                body.charStream().buffered().use { input -> readSse(input) { send(it) } }
+                requestInternal(expected, socket, retryOnConnectionFailure, call).use { body ->
+                    body.charStream().buffered().use { input -> read(input) { send(it) } }
+                }
                 close()
             } catch (e: Exception) { close(e) }
         }
-        awaitClose {
-            socket.get()?.cancel()
-            reader.cancel()
-        }
+        awaitClose { socket.get()?.cancel() }
     }
 }
 
-internal suspend fun readSse(input: BufferedReader, emit: suspend (StreamEvent) -> Unit) {
+internal suspend fun readSse(input: BufferedReader, emit: suspend (StreamEvent) -> Unit) =
+    readSseFrames(input, flushEof = true) { data -> json.fromJson(data, StreamEvent::class.java)?.let { emit(it) } }
+
+internal suspend fun readConversationSse(input: BufferedReader, emit: suspend (ConversationEvent) -> Unit) =
+    readSseFrames(input, flushEof = false) { data -> json.fromJson(data, ConversationEvent::class.java)?.let { emit(it) } }
+
+private suspend fun readSseFrames(input: BufferedReader, flushEof: Boolean, emit: suspend (String) -> Unit) {
     val frame = ArrayList<String>()
     suspend fun flush() {
         if (frame.isEmpty()) return
-        val event = json.fromJson(frame.joinToString("\n"), StreamEvent::class.java)
+        val data = frame.joinToString("\n")
         frame.clear()
-        if (event != null) emit(event)
+        emit(data)
     }
     while (true) {
         val line = input.readLine() ?: break
         if (line.isEmpty()) flush()
         else if (line.startsWith("data:")) frame.add(line.substring(5).removePrefix(" "))
     }
-    flush()
+    if (flushEof) flush()
 }

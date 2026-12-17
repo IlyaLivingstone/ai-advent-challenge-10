@@ -72,7 +72,7 @@ export class BrainApi {
 for path, entries in spec['paths'].items():
     for method, op in entries.items():
         name = op['operationId']
-        group = 'Agent' if '/agent/' in path else 'Tasks' if path.startswith('/api/v1/tasks') else 'Auth' if '/auth/' in path else 'Knowledge' if name in ('search', 'related', 'history', 'chat') else 'Notes'
+        group = 'Conversation' if path.startswith('/api/v1/conversations') else 'Agent' if '/agent/' in path else 'Tasks' if path.startswith('/api/v1/tasks') else 'Auth' if '/auth/' in path else 'Knowledge' if name in ('search', 'related', 'history', 'chat') else 'Notes'
         mime, result = next(iter(op['responses']['200']['content'].items()))
         stream = mime == 'text/event-stream'
         jt, kt, tt = ('SseEmitter', 'okhttp3.ResponseBody', 'Response') if stream else [typename(result['schema'], lang) for lang in ('java', 'kt', 'ts')]

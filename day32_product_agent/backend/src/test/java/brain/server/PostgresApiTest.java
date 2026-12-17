@@ -54,6 +54,7 @@ class PostgresApiTest {
     private static final String SECOND = "Вторую";
     private static final String WEB = "Проверить сборку Web", ANDROID = "Проверить сборку Android";
     private static final String OPTIONS = "Какую задачу перенести: 1. Проверить сборку Android; 2. Проверить сборку Web?";
+    private static volatile CountDownLatch disconnectObserved;
     private ConfigurableApplicationContext context;
     private HttpServer agentProvider;
     private PostgreSQLContainer<?> pg;
@@ -146,6 +147,10 @@ class PostgresApiTest {
                 try {
                     var script = json.readTree(question);
                     if (script.has("historySize")) assertEquals(script.path("historySize").asInt(), history.size());
+                    if (script.has("readOnly")) assertEquals(script.path("readOnly").asBoolean(), tools.readOnly());
+                    if (script.has("previousStatus")) {
+                        assertEquals(script.path("previousStatus").asText(), json.readTree(history.getLast().content()).path("status").asText());
+                    }
                     if (script.has("todayZone")) {
                         assertEquals(java.time.LocalDate.now(java.time.ZoneId.of(script.path("todayZone").asText())), today);
                     }
@@ -156,6 +161,14 @@ class PostgresApiTest {
                     }
                     String last = "Ответ агента";
                     for (var call : script.path("calls")) last = tools.call(call.path("tool").asText(), call.path("args").asText());
+                    if (script.path("disconnect").asBoolean()) {
+                        // Open a real stream with a pending in-memory draft, then await transport cancellation.
+                        try {
+                            for (int i = 0; i < 80 && !tools.cancelled(); i++) Thread.sleep(100);
+                        } catch (InterruptedException stopped) { Thread.currentThread().interrupt(); }
+                        if (tools.cancelled()) disconnectObserved.countDown();
+                    }
+                    if (script.has("delta")) tools.delta(script.path("delta").asText());
                     if (script.path("throwAfter").asBoolean()) throw new IllegalStateException("synthetic private diagnostic");
                     return new Agent.Result(AgentStatus.valueOf(script.path("status").asText("ANSWER")), last);
                 } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
@@ -744,6 +757,123 @@ class PostgresApiTest {
                 .andExpect(jsonPath("$.task.description").value(webDescription));
         var after = value(mvc.perform(bearer(get(API + "/tasks"), owner)).andExpect(status().isOk()));
         assertEquals(before.get(1), after.get(1)); // Android was not changed.
+    }
+
+    @Test void conversationCombinesLegacyHistoryAndLiveSourcesWithoutLeakOrDuplication() throws Exception {
+        forgetTable();
+        var owner = account(); var other = account();
+        var ownerId = UUID.fromString(owner.path("userId").asText());
+        var source = UUID.randomUUID(); var thread = UUID.randomUUID();
+        save(owner, source, UUID.randomUUID(), write(0, false, "Проверяем дословный фрагмент")).andExpect(status().isOk());
+        db.update("INSERT INTO brain_threads(owner_id,thread_id) VALUES(?,?)", ownerId, thread);
+        db.update("INSERT INTO brain_thread_notes(owner_id,thread_id,note_id,version) VALUES(?,?,?,1)", ownerId, thread, source);
+        var citations = json.writeValueAsString(Map.of("items", List.of(new Citation(source, 1L, "Старая заметка", "дословный фрагмент"))));
+        db.update("INSERT INTO brain_turns(owner_id,thread_id,question,answer,citations) VALUES(?,?,?,?,?::jsonb)",
+                ownerId, thread, "Прежний вопрос", "Прежний ответ", citations);
+        var list = value(mvc.perform(bearer(get(API + "/conversations"), owner)).andExpect(status().isOk()));
+        assertEquals("Прежний вопрос", list.get(0).path("title").asText());
+        assertEquals(thread.toString(), list.get(0).path("threadId").asText());
+        assertTrue(history(other, thread).isEmpty());
+        var live = conversation(owner, thread, true, Map.of("historySize", 2, "previousStatus", "ANSWER", "readOnly", true,
+                "calls", List.of(call("search_notes", Map.of("query", "agent-rag:" + source))), "delta", "Проверенный ответ"));
+        assertEquals(List.of("step", "source", "delta", "done"), live.stream().map(e -> e.path("type").asText()).toList());
+        assertEquals(source.toString(), live.get(1).path("citation").path("id").asText());
+        var turns = history(owner, thread);
+        assertEquals(2, turns.size());
+        assertTrue(turns.get(0).path("readOnly").asBoolean());
+        assertEquals("Прежний ответ", turns.get(0).path("reply").path("text").asText());
+        assertEquals(live.getLast().path("reply"), turns.get(1).path("reply"));
+        assertTrue(history(other, thread).isEmpty());
+        assertEquals(1, db.queryForObject("SELECT count(*) FROM brain_turns WHERE owner_id=? AND thread_id=?", Integer.class, ownerId, thread));
+        save(owner, source, UUID.randomUUID(), write(1, true, "Скрытый текст")).andExpect(status().isOk());
+        assertTrue(history(owner, thread).isEmpty());
+        assertTrue(value(mvc.perform(bearer(get(API + "/conversations"), owner)).andExpect(status().isOk())).isEmpty());
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM conversation_turns WHERE owner_id=?", Integer.class, ownerId));
+        assertEquals("done", conversation(owner, thread, false, Map.of("historySize", 0)).getLast().path("type").asText());
+        assertEquals("done", conversation(owner, UUID.randomUUID(), false, Map.of("historySize", 0)).getLast().path("type").asText());
+    }
+
+    @Test void conversationDecisionsRetainHistoryAndReadOnlyRevokesOutstandingDrafts() throws Exception {
+        var owner = account(); var other = account(); var thread = UUID.randomUUID();
+        var task = UUID.randomUUID();
+        saveTask(owner, task, UUID.randomUUID(), new TaskWrite(0L, "Кандидат единого чата", "описание", "2028-04-04",
+                TaskPriority.NORMAL, false, null)).andExpect(status().isOk());
+        conversation(owner, thread, false, script("CLARIFY", call("list_tasks", Map.of("query", "Кандидат"))));
+        var result = conversation(owner, thread, false, Map.of("status", "PROPOSAL", "historySize", 2, "candidate", task,
+                "calls", List.of(call("update_task", Map.of("taskId", task, "done", true)))));
+        var draft = result.getLast().path("reply").path("proposal");
+        assertTrue(draft.has("id"));
+        assertFalse(value(mvc.perform(bearer(get(API + "/tasks"), owner))).get(0).path("done").asBoolean());
+        decide(other, thread, draft, AgentDecision.CONFIRM).andExpect(status().isNotFound());
+        decide(owner, UUID.randomUUID(), draft, AgentDecision.CONFIRM).andExpect(status().isNotFound());
+        for (int i = 0; i < 2; i++) decide(owner, thread, draft, AgentDecision.CONFIRM).andExpect(status().isOk())
+                .andExpect(jsonPath("$.task.version").value(2)).andExpect(jsonPath("$.task.description").value("описание"));
+        var confirmed = history(owner, thread).get(0).path("reply");
+        assertEquals("CONFIRMED", confirmed.path("status").asText());
+        assertEquals("update_task", confirmed.path("steps").get(0).path("tool").asText());
+        assertFalse(confirmed.has("proposal"));
+        assertEquals("done", conversation(owner, thread, false, Map.of("historySize", 2, "previousStatus", "CONFIRMED"))
+                .getLast().path("type").asText());
+
+        var create = call("create_task", Map.of("title", "Черновик без записи"));
+        var proposal = conversation(owner, thread, false, script("PROPOSAL", create)).getLast().path("reply").path("proposal");
+        var legacy = staged(turn(owner, thread, script("PROPOSAL", create)));
+        var readonly = conversation(owner, thread, true, script("PROPOSAL", create));
+        assertEquals(List.of("step", "error"), readonly.stream().map(e -> e.path("type").asText()).toList());
+        for (var revoked : List.of(proposal, legacy)) decide(owner, thread, revoked, AgentDecision.CONFIRM)
+                .andExpect(status().isConflict());
+        assertEquals("CANCELLED", history(owner, thread).get(2).path("reply").path("status").asText());
+        assertEquals(3, history(owner, thread).size());
+        taskCount(owner, 1);
+
+        var expires = conversation(owner, thread, false, script("PROPOSAL", create)).getLast().path("reply").path("proposal");
+        db.update("UPDATE agent_proposals SET expires_at=now()-interval '1 second' WHERE id=?", UUID.fromString(expires.path("id").asText()));
+        assertEquals("CANCELLED", history(owner, thread).get(3).path("reply").path("status").asText());
+        decide(owner, thread, expires, AgentDecision.CONFIRM).andExpect(status().isConflict());
+        taskCount(owner, 1);
+    }
+
+    @Test void conversationStopsOnRealDisconnectWithNoDraftOrHistory() throws Exception {
+        var owner = account(); var thread = UUID.randomUUID();
+        disconnectObserved = new CountDownLatch(1);
+        var script = Map.of("disconnect", true, "status", "PROPOSAL", "calls",
+                List.of(call("create_task", Map.of("title", "Разорванный поток"))));
+        var body = json.writeValueAsBytes(new ConversationRequest(thread, json.writeValueAsString(script), null, null, false));
+        int port = Integer.parseInt(context.getEnvironment().getProperty("local.server.port"));
+        var url = java.net.URI.create("http://127.0.0.1:" + port + API + "/conversations/stream");
+        try (var client = java.net.http.HttpClient.newHttpClient()) {
+            var request = java.net.http.HttpRequest.newBuilder(url).header("Content-Type", "application/json")
+                    .header("Authorization", "Bearer " + owner.path("accessToken").asText())
+                    .POST(java.net.http.HttpRequest.BodyPublishers.ofByteArray(body)).build();
+            var response = client.send(request, java.net.http.HttpResponse.BodyHandlers.ofInputStream());
+            assertEquals(200, response.statusCode());
+            try (var reader = new java.io.BufferedReader(new java.io.InputStreamReader(response.body(), java.nio.charset.StandardCharsets.UTF_8))) {
+                assertTrue(reader.lines().anyMatch("event:step"::equals));
+                mvc.perform(bearer(request(post(API + "/conversations/stream"),
+                        new ConversationRequest(thread, "повтор", null, null, false)), owner)).andExpect(status().isConflict());
+            }
+            assertTrue(disconnectObserved.await(7, TimeUnit.SECONDS), "SSE disconnect did not interrupt the model");
+        }
+        assertTrue(history(owner, thread).isEmpty());
+        assertEquals(0, agentRows(owner));
+        taskCount(owner, 0);
+    }
+
+    private List<JsonNode> conversation(JsonNode owner, UUID thread, boolean readOnly, Object script) throws Exception {
+        var body = new ConversationRequest(thread, json.writeValueAsString(script), null, null, readOnly);
+        var pending = mvc.perform(bearer(request(post(API + "/conversations/stream"), body), owner))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.request().asyncStarted()).andReturn();
+        var response = mvc.perform(asyncDispatch(pending)).andExpect(status().isOk()).andReturn().getResponse();
+        assertEquals("text/event-stream", response.getContentType());
+        var events = new ArrayList<JsonNode>();
+        for (var line : response.getContentAsString(java.nio.charset.StandardCharsets.UTF_8).split("\n")) {
+            if (line.startsWith("data:")) events.add(parse(line.substring(5)));
+        }
+        return events;
+    }
+
+    private JsonNode history(JsonNode owner, UUID thread) throws Exception {
+        return value(mvc.perform(bearer(get(API + "/conversations/" + thread), owner)).andExpect(status().isOk()));
     }
 
     private long agentRows(JsonNode session) {

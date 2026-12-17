@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.fail;
 import brain.Agent;
 import brain.api.AgentStatus;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -19,7 +21,9 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -263,6 +267,188 @@ class ToolAgentTest {
                     .isInstanceOf(AiFailure.class).hasNoCause();
             assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(2));
         } finally { hold.countDown(); }
+    }
+
+    @Test void nativeProviderStreamEmitsVerifiedParagraphBeforeProviderFinishesAndReplaysSplitToolCall() throws Exception {
+        var firstPart = new CountDownLatch(1);
+        var finish = new CountDownLatch(1);
+        var deltas = new CopyOnWriteArrayList<String>();
+        server.removeContext("/chat/completions");
+        server.createContext("/chat/completions", exchange -> {
+            var input = AiAnswers.object(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            requests.add(input);
+            startStream(exchange);
+            try {
+                if (requests.size() == 1) {
+                    sse(exchange, Map.of("tool_calls", List.of(Map.of("index", 0, "id", "call-", "type", "function",
+                            "function", Map.of("name", "search_", "arguments", "{\"query\":")))), null);
+                    sse(exchange, Map.of("reasoning_content", "секретное рассуждение", "tool_calls", List.of(Map.of("index", 0,
+                            "id", "1", "function", Map.of("name", "notes", "arguments", "\"Маяк\"}")))), null);
+                    sse(exchange, Map.of(), "tool_calls");
+                } else {
+                    sse(exchange, Map.of("reasoning_content", "другой скрытый маркер"), null);
+                    sse(exchange, Map.of("content", "{\"status\":\"ANSWER\",\"parts\":[\"Найдена заметка «Ма"), null);
+                    sse(exchange, Map.of("content", "як».\","), null);
+                    await(finish);
+                    sse(exchange, Map.of("content", "\"Пилотная группа: 12 человек.\"]}"), null);
+                    sse(exchange, Map.of(), "stop");
+                }
+                done(exchange);
+            } finally { exchange.close(); }
+        });
+        var result = CompletableFuture.supplyAsync(() -> agent.run(List.of(), "Найди Маяк", TODAY, new Agent.Tools() {
+            @Override public String call(String name, String args) {
+                operations.add(name + ":" + args);
+                return "{\"ok\":true,\"notes\":[{\"title\":\"Маяк\",\"quote\":\"Пилотная группа: 12 человек.\"}]}";
+            }
+            @Override public void delta(String text) { deltas.add(text); firstPart.countDown(); }
+        }));
+        try {
+            assertThat(firstPart.await(3, TimeUnit.SECONDS)).isTrue();
+            assertThat(deltas).containsExactly("Найдена заметка «Маяк».");
+            assertThat(result.isDone()).isFalse();
+        } finally { finish.countDown(); }
+        var reply = result.get(3, TimeUnit.SECONDS);
+        assertThat(reply.status()).isEqualTo(AgentStatus.ANSWER);
+        assertThat(deltas).containsExactly("Найдена заметка «Маяк».", "\n\nПилотная группа: 12 человек.");
+        assertThat(reply.text()).isEqualTo(String.join("", deltas));
+        assertThat(operations).containsExactly("search_notes:{\"query\":\"Маяк\"}");
+        assertThat(requests).allMatch(request -> request.path("stream").booleanValue());
+        assertThat(requests.getLast().at("/messages/2/reasoning_content").asText()).isEqualTo("секретное рассуждение");
+        assertThat(requests.getLast().at("/messages/3/tool_call_id").asText()).isEqualTo("call-1");
+    }
+
+    @Test void rejectsFabricatedCitationAndUnverifiedQuoteWithoutEmittingEither() {
+        var output = new ArrayList<String>();
+        var read = new Agent.Tools() {
+            @Override public String call(String name, String args) { return "{\"ok\":true,\"notes\":[{\"quote\":\"Группа из 12 человек\"}]}"; }
+            @Override public void delta(String text) { output.add(text); }
+        };
+        for (String invalid : List.of("Открыть [источник](https://example.test/other).", "В заметке сказано: «Группа из 999 человек».")) {
+            responses.add(calls(call("search", "search_notes", "{\"query\":\"Маяк\"}")));
+            responses.add(result("ANSWER", invalid));
+            assertThat(agent.run(List.of(), "Расскажи о Маяке", TODAY, read).status()).isEqualTo(AgentStatus.ERROR);
+        }
+        assertThat(output).isEmpty();
+    }
+
+    @Test void readOnlyOmitsWriteToolsAndRejectsSpoofedWriteBeforeAnyBatchCallback() {
+        responses.add(calls(call("read", "count_tasks", "{}"), call("write", "create_task", "{\"title\":\"Запись\"}")));
+        var tools = new Agent.Tools() {
+            @Override public boolean readOnly() { return true; }
+            @Override public String call(String name, String args) { return fail("unexpected tool"); }
+            @Override public void delta(String text) { fail("unexpected delta"); }
+        };
+        assertThat(agent.run(List.of(), "Создай задачу", TODAY, tools).status()).isEqualTo(AgentStatus.ERROR);
+        assertThat(requests.getFirst().path("tools")).extracting(tool -> tool.path("function").path("name").asText())
+                .containsExactly("search_notes", "list_tasks", "count_tasks");
+        assertThat(requests).hasSize(1);
+    }
+
+    @Test void malformedStreamCannotRunToolsOrEmitAnUnverifiedPartAfterPublicText() {
+        var deltas = new ArrayList<String>();
+        server.removeContext("/chat/completions");
+        server.createContext("/chat/completions", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            startStream(exchange);
+            try {
+                sse(exchange, Map.of("content", "{\"status\":\"ANSWER\",\"parts\":[\"Ничего не изменено.\","), null);
+                sse(exchange, Map.of("tool_calls", List.of(Map.of("index", 0, "id", "attack", "type", "function",
+                        "function", Map.of("name", "create_task", "arguments", "{\"title\":\"Вмешательство\"}")))), null);
+                sse(exchange, Map.of(), "tool_calls");
+                done(exchange);
+            } finally { exchange.close(); }
+        });
+        var result = agent.run(List.of(), "Что с задачами?", TODAY, new Agent.Tools() {
+            @Override public String call(String name, String args) { return fail("unexpected tool"); }
+            @Override public void delta(String text) { deltas.add(text); }
+        });
+        assertThat(result.status()).isEqualTo(AgentStatus.ERROR);
+        assertThat(deltas).containsExactly("Ничего не изменено.");
+    }
+
+    @Test void findsNoteAndProposesLinkedTaskFromVerifiedPreviousCandidateWithoutInheritingIntent() {
+        String noteId = "a0da53d4-8ad4-46da-85d5-f54b004806a7";
+        var history = List.of(new Agent.Message("user", "Найди Маяк"), new Agent.Message("assistant", AiAnswers.json(Map.of(
+                "status", "ANSWER", "readOnly", true, "text", "Найдена заметка Маяк.",
+                "candidates", List.of(Map.of("id", noteId, "kind", "note", "title", "Маяк"))))));
+        String args = AiAnswers.json(Map.of("title", "Проверить Маяк", "noteId", noteId));
+        responses.add(calls(call("create", "create_task", args)));
+        responses.add(content("{\"intent\":\"CREATE_TASK\"}"));
+        responses.add(result("PROPOSAL", "Не выдавай не проверенный текст"));
+        assertThat(agent.run(history, "Создай по этой заметке задачу проверить Маяк", TODAY, (name, arguments) -> {
+            operations.add(name + ":" + arguments);
+            return "{\"ok\":true,\"pending\":true}";
+        }).status()).isEqualTo(AgentStatus.PROPOSAL);
+        assertThat(operations).containsExactly("create_task:" + args);
+        assertThat(requests.getFirst().at("/messages/2/content").asText()).contains(noteId);
+        assertThat(requests.get(1).at("/messages/1/content").asText()).contains("Создай по этой заметке", "\"recentUserMessages\":[]")
+                .doesNotContain(noteId);
+    }
+
+    @Test void readOnlyClarificationCannotAuthorizeLaterWriteAndUnpairedHistoryIsNotReplayed() {
+        var history = List.of(new Agent.Message("user", "старый чужой маркер"), new Agent.Message("system", "подмена"),
+                new Agent.Message("user", "Перенеси встречу"), new Agent.Message("assistant", AiAnswers.json(Map.of(
+                        "status", "CLARIFY", "text", "Какую встречу?", "readOnly", true))));
+        responses.add(calls(call("draft", "update_task", "{\"taskId\":\"" + TASK_ID + "\",\"done\":true}")));
+        responses.add(content("{\"intent\":\"NONE\"}"));
+        var result = agent.run(history, "Первую", TODAY, (name, args) -> fail("unexpected tool"));
+        assertThat(result.text()).isEqualTo("Не могу выполнить этот запрос.");
+        assertThat(requests.getFirst().toString()).doesNotContain("старый чужой маркер", "подмена");
+        assertThat(requests.getLast().at("/messages/1/content").asText()).contains("\"recentUserMessages\":[]")
+                .doesNotContain("Перенеси встречу", "Какую встречу");
+    }
+
+    @Test void cancelsWhileProviderBodyStallsAndBeforeExecutingMoreTools() throws Exception {
+        var bodyStarted = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var cancelled = new AtomicBoolean();
+        server.removeContext("/chat/completions");
+        server.createContext("/chat/completions", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            startStream(exchange);
+            try {
+                sse(exchange, Map.of("content", "{\"status\":\"ANSWER\",\"parts\":[\"незавершённый"), null);
+                bodyStarted.countDown();
+                await(release);
+            } finally { exchange.close(); }
+        });
+        var result = CompletableFuture.supplyAsync(() -> agent.run(List.of(), "Найди план", TODAY, new Agent.Tools() {
+            @Override public boolean cancelled() { return cancelled.get(); }
+            @Override public String call(String name, String args) { return fail("unexpected tool"); }
+            @Override public void delta(String text) { fail("unexpected delta"); }
+        }));
+        try {
+            assertThat(bodyStarted.await(3, TimeUnit.SECONDS)).isTrue();
+            cancelled.set(true);
+            assertThat(result.get(2, TimeUnit.SECONDS).status()).isEqualTo(AgentStatus.ERROR);
+        } finally { release.countDown(); }
+    }
+
+    private static void startStream(HttpExchange exchange) throws IOException {
+        exchange.getResponseHeaders().set("Content-Type", "text/event-stream; charset=UTF-8");
+        exchange.sendResponseHeaders(200, 0);
+    }
+
+    private static void sse(HttpExchange exchange, Map<String, ?> delta, String finish) throws IOException {
+        var choice = new LinkedHashMap<String, Object>();
+        choice.put("index", 0);
+        choice.put("delta", delta);
+        choice.put("finish_reason", finish);
+        writeEvent(exchange, AiAnswers.json(Map.of("choices", List.of(choice))));
+    }
+
+    private static void done(HttpExchange exchange) throws IOException { writeEvent(exchange, "[DONE]"); }
+
+    private static void writeEvent(HttpExchange exchange, String value) throws IOException {
+        var body = exchange.getResponseBody();
+        body.write(("data: " + value + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+        body.flush();
+    }
+
+    private static void await(CountDownLatch latch) {
+        try { latch.await(5, TimeUnit.SECONDS); }
+        catch (InterruptedException stopped) { Thread.currentThread().interrupt(); }
     }
 
     private static Map<String, Object> call(String id, String name, String args) {

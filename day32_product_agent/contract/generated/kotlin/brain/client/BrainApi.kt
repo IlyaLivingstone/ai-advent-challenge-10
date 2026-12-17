@@ -165,6 +165,37 @@ data class UserTask(
     val updatedAt: String
 )
 
+data class ConversationRequest(
+    val threadId: String,
+    val question: String,
+    val filters: Filters? = null,
+    val timeZone: String? = null,
+    val readOnly: Boolean? = null
+)
+
+data class ConversationSummary(
+    val threadId: String,
+    val title: String,
+    val updatedAt: String
+)
+
+data class ConversationTurn(
+    val question: String,
+    val reply: AgentReply,
+    val createdAt: String,
+    val readOnly: Boolean
+)
+
+enum class ConversationEventType { step, source, delta, done, error }
+
+data class ConversationEvent(
+    val type: ConversationEventType,
+    val text: String? = null,
+    val step: AgentStep? = null,
+    val citation: Citation? = null,
+    val reply: AgentReply? = null
+)
+
 enum class AgentStatus { ANSWER, CLARIFY, PROPOSAL, CONFIRMED, CANCELLED, ERROR }
 
 enum class AgentAction { CREATE_TASK, UPDATE_TASK }
@@ -268,6 +299,16 @@ interface BrainApi {
 
     @DELETE("/api/v1/tasks/{id}")
     suspend fun deleteTask(@Path("id") id: String, @Query("baseVersion") baseVersion: Long, @Header("Idempotency-Key") idempotencyKey: String): retrofit2.Response<Info>
+
+    @GET("/api/v1/conversations")
+    suspend fun conversations(): retrofit2.Response<List<ConversationSummary>>
+
+    @GET("/api/v1/conversations/{threadId}")
+    suspend fun conversationHistory(@Path("threadId") threadId: String): retrofit2.Response<List<ConversationTurn>>
+
+    @Streaming
+    @POST("/api/v1/conversations/stream")
+    suspend fun conversationStream(@Body body: ConversationRequest): retrofit2.Response<okhttp3.ResponseBody>
 
     @POST("/api/v1/agent/turn")
     suspend fun agentTurn(@Body body: AgentRequest): retrofit2.Response<AgentReply>

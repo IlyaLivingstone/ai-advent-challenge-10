@@ -134,7 +134,7 @@ internal fun TasksScreen(app: BrainApplication, account: Identity, local: Local,
     val shown = tasks.filter { filter.matches(it.body, query, today) }
     val outside = tasks.filter { it.problem != null && it !in shown }
     LazyColumn(state = listState, contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { Button(onClick = newTask) { Text("+ Новая задача") } }
+        item { CreateCardButton(true, newTask, enabled = !navigationBusy) }
         item { TaskField(query, onQuery, "Поиск по задачам") }
         item {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

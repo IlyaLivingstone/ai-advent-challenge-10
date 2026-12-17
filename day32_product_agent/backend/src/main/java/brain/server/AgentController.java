@@ -17,15 +17,19 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @RestController
-class AgentController implements AgentApi {
+class AgentController implements AgentApi, ConversationApi {
     private static final Duration HISTORY_TTL = Duration.ofMinutes(30);
     private static final int MAX_DIALOGS = 256, MAX_MESSAGES = 8, MAX_HISTORY = 16_000;
     private static final int MAX_CONTEXT_SOURCES = 120;
@@ -42,18 +46,123 @@ class AgentController implements AgentApi {
     private final AgentSources sources;
     private final AgentProposals proposals;
     private final ObjectMapper json;
+    private final ConversationStore conversations;
+    private final Streams streams;
     private final Set<Dialog> busy = ConcurrentHashMap.newKeySet();
     private final Semaphore concurrentTurns = new Semaphore(32);
     private final Map<Dialog, Context> contexts = new LinkedHashMap<>(16, 0.75f, true);
 
     AgentController(ObjectProvider<Agent> agent, ObjectProvider<Knowledge> knowledge, TaskStore tasks,
-                    AgentSources sources, AgentProposals proposals, ObjectMapper json) {
+                    AgentSources sources, AgentProposals proposals, ObjectMapper json,
+                    ConversationStore conversations, Streams streams) {
         this.agent = agent;
         this.knowledge = knowledge;
         this.tasks = tasks;
         this.sources = sources;
         this.proposals = proposals;
         this.json = json;
+        this.conversations = conversations;
+        this.streams = streams;
+    }
+
+    @Override public List<ConversationSummary> conversations() { return conversations.summaries(ApiSecurity.owner()); }
+
+    @Override public List<ConversationTurn> conversationHistory(UUID threadId) {
+        return conversations.recent(ApiSecurity.owner(), threadId, 100).reversed().stream()
+                .map(ConversationStore.Stored::turn).toList();
+    }
+
+    @Override public SseEmitter conversationStream(ConversationRequest request) {
+        if (request.threadId() == null || request.question() == null || request.question().isBlank()
+                || !NoteValidation.storable(request.question(), 4000)) throw ApiFailure.invalid();
+        BrainController.validate(request.filters());
+        var zone = zone(request.timeZone());
+        var dialog = new Dialog(ApiSecurity.owner(), request.threadId());
+        var impl = agent.getIfAvailable();
+        if (impl == null) throw ApiFailure.unavailable();
+        if (!busy.add(dialog)) throw ApiFailure.conflict(null);
+        if (!concurrentTurns.tryAcquire()) {
+            busy.remove(dialog);
+            throw ApiFailure.unavailable();
+        }
+        Runnable settled = () -> {
+            busy.remove(dialog);
+            concurrentTurns.release();
+        };
+        try {
+            return streams.conversation((emit, cancelled) -> stream(dialog, request, zone, impl, emit, cancelled), settled);
+        } catch (RuntimeException ex) {
+            settled.run();
+            throw ex;
+        }
+    }
+
+    private void stream(Dialog dialog, ConversationRequest request, ZoneId zone, Agent impl,
+                        Consumer<ConversationEvent> emit, BooleanSupplier cancelled) {
+        boolean readOnly = Boolean.TRUE.equals(request.readOnly());
+        if (readOnly) proposals.enterReadOnly(dialog.owner(), dialog.thread(), cancelled);
+        var filters = effectiveFilters(request.filters());
+        var history = durableContext(dialog, filters);
+        var question = request.question().strip();
+        var input = String.join("\n", history.messages().stream().filter(m -> m.role().equals("user"))
+                .map(Agent.Message::content).toList()) + "\n" + question;
+        var tools = new AgentTurnTools(dialog.owner(), filters, input, tasks, sources, knowledge::getIfAvailable,
+                json, history.versions(), readOnly, cancelled, emit);
+        if (tools.cancelled()) throw new CancellationException();
+        var result = impl.run(history.messages(), question, LocalDate.now(zone), tools);
+        if (tools.cancelled()) throw new CancellationException();
+        if (tools.failed() || !valid(result, tools) || (readOnly && result.status() == AgentStatus.PROPOSAL)) {
+            throw ApiFailure.invalid();
+        }
+        String text = result.status() == AgentStatus.PROPOSAL ? PROPOSED : result.text();
+        var reply = new AgentReply(dialog.thread(), result.status(), text, tools.steps(), tools.citations(), tools.proposal(), null);
+        var turn = new ConversationStore.NewTurn(UUID.randomUUID(), question, reply,
+                conversations.assistant(result.status(), text, tools.candidates(), readOnly), filters, readOnly, tools.versions());
+        try {
+            proposals.record(dialog.owner(), dialog.thread(), turn, cancelled);
+            if (!sources.current(dialog.owner(), turn.versions())) throw ApiFailure.conflict(null);
+            emit.accept(new ConversationEvent(ConversationEventType.done, null, null, null, reply));
+        } catch (RuntimeException deliveryOrCommitFailure) {
+            // If transport failed during terminal publication (or commit outcome was uncertain),
+            // retract only this request's row/draft. No task write can run on a stream worker.
+            boolean interrupted = Thread.interrupted();
+            try { proposals.discard(dialog.owner(), dialog.thread(), turn); }
+            finally { if (interrupted) Thread.currentThread().interrupt(); }
+            throw deliveryOrCommitFailure;
+        }
+    }
+
+    private Context durableContext(Dialog dialog, Filters filters) {
+        var cutoff = Instant.now().minus(HISTORY_TTL);
+        var messages = new ArrayList<Agent.Message>();
+        var notes = new LinkedHashMap<UUID, Long>();
+        var tasks = new LinkedHashMap<UUID, Long>();
+        int size = 0;
+        for (var entry : conversations.recent(dialog.owner(), dialog.thread(), MAX_MESSAGES / 2)) {
+            var turn = entry.turn();
+            if (turn.createdAt().isBefore(cutoff) || !Objects.equals(entry.filters(), filters)
+                    || !NoteValidation.storable(turn.question(), 4000) || !sources.current(dialog.owner(), entry.versions())) break;
+            size += turn.question().length() + entry.assistant().length();
+            if (size > MAX_HISTORY || notes.size() + tasks.size() + entry.versions().notes().keySet().stream()
+                    .filter(id -> !notes.containsKey(id)).count() + entry.versions().tasks().keySet().stream()
+                    .filter(id -> !tasks.containsKey(id)).count() > MAX_CONTEXT_SOURCES) break;
+            notes.putAll(entry.versions().notes());
+            tasks.putAll(entry.versions().tasks());
+            messages.addFirst(new Agent.Message("assistant", entry.assistant()));
+            messages.addFirst(new Agent.Message("user", turn.question()));
+        }
+        var versions = new AgentSources.Versions(Map.copyOf(notes), Map.copyOf(tasks));
+        if (!sources.current(dialog.owner(), versions)) return new Context(List.of(), filters, AgentSources.Versions.empty(), cutoff);
+        return new Context(List.copyOf(messages), filters, versions, cutoff);
+    }
+
+    private static Filters effectiveFilters(Filters filters) {
+        if (filters == null) return null;
+        var tags = filters.tags() == null || filters.tags().isEmpty() ? null : filters.tags().stream().distinct().sorted().toList();
+        Boolean archived = Boolean.TRUE.equals(filters.archived()) ? true : null;
+        if (tags == null && archived == null && filters.category() == null && filters.favorite() == null
+                && filters.from() == null && filters.to() == null) return null;
+        return new Filters(tags, filters.category(), filters.favorite(), archived, filters.from(), filters.to());
     }
 
     @Override public AgentReply agentTurn(AgentRequest request) {

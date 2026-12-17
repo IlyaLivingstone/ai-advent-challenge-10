@@ -2,10 +2,11 @@
 """Loopback-only DeepSeek test double; records counts, never request bodies."""
 import argparse
 import json
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Lock
 
-from agent_fixture import agent_response
+from agent_fixture import SLOW, agent_response
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -26,6 +27,34 @@ class Handler(BaseHTTPRequestHandler):
         with self.server.lock:
             stats = dict(self.server.counts)
         self.reply(200, stats)
+
+    def agent_stream(self, payload, answer, bump):
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/event-stream')
+        self.end_headers()
+        def chunk(delta, finish=None):
+            event = dict(choices=[dict(index=0, delta=delta, finish_reason=finish)])
+            self.wfile.write(b'data: ' + json.dumps(event).encode() + b'\n\n')
+            self.wfile.flush()
+        try:
+            bump('agent_sse')
+            if answer.get('tool_calls'):
+                chunk(dict(tool_calls=[dict(index=i, **call) for i, call in enumerate(answer['tool_calls'])]))
+                chunk({}, 'tool_calls')
+            else:
+                content = answer['content']
+                # Withhold the second paragraph to exercise partial delivery and client disconnects.
+                boundary = content.find('", "', content.find('[')) if '[' in content else -1
+                if boundary > 0:
+                    chunk(dict(content=content[:boundary+2]))
+                    question = next(m['content'] for m in reversed(payload['messages']) if m['role'] == 'user')
+                    time.sleep(8 if question == SLOW else 0.35)
+                    content = content[boundary+2:]
+                chunk(dict(content=content))
+                chunk({}, 'stop')
+            self.wfile.write(b'data: [DONE]\n\n')
+        except (BrokenPipeError, ConnectionResetError):
+            bump('agent_disconnect')
 
     def do_POST(self):
         try:
@@ -58,7 +87,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(404, {'error': {'message': 'Unexpected synthetic endpoint'}})
         if self.server.fail:
             return self.reply(400, {'error': {'message': 'Injected synthetic provider failure', 'type': 'invalid_request_error'}})
-        if payload.get('stream'):
+        def bump(key):
+            with self.server.lock:
+                self.server.counts[key] = self.server.counts.get(key, 0) + 1
+        agent = payload['messages'][0]['content'].startswith('Ты — агент заметок и задач')
+        if agent and not self.server.agent_fixture:
+            return self.reply(400, {'error': {'message': 'Agent fixture disabled'}})
+        if payload.get('stream') and not agent:
+            bump('rag_sse')
             self.send_response(200)
             self.send_header('Content-Type', 'text/event-stream')
             self.end_headers()
@@ -76,9 +112,6 @@ class Handler(BaseHTTPRequestHandler):
             return
         answer = None
         if self.server.agent_fixture:
-            def bump(key):
-                with self.server.lock:
-                    self.server.counts[key] = self.server.counts.get(key, 0) + 1
             try:
                 answer = agent_response(payload, bump)
             except (AssertionError, KeyError, TypeError, ValueError, StopIteration, IndexError):
@@ -87,6 +120,8 @@ class Handler(BaseHTTPRequestHandler):
         if answer is None:
             answer = dict(content=json.dumps(dict(title='Учебная карточка', summary='Учебная проверка', tags=[],
                                                   category='qa', tasks=[]), ensure_ascii=False))
+        if agent and payload.get('stream'):
+            return self.agent_stream(payload, answer, bump)
         finish = 'tool_calls' if answer.get('tool_calls') else 'stop'
         self.reply(200, dict(id='qa', object='chat.completion', created=0, model='deepseek-chat',
                              choices=[dict(index=0, message=dict(role='assistant', **answer), finish_reason=finish)],
@@ -98,11 +133,11 @@ def main():
     parser.add_argument('--port', type=int, default=19032)
     parser.add_argument('--fail', action='store_true')
     parser.add_argument('--quote-first', action='store_true', help='Echo top passage for SSE tests, NOT an AI model')
-    parser.add_argument('--agent-fixture', action='store_true', help='Enable exact synthetic day-32 tool scenarios')
+    parser.add_argument('--agent-fixture', action='store_true', help='Enable day-32 tool scenarios and --quote-first')
     args = parser.parse_args()
     with ThreadingHTTPServer(('127.0.0.1', args.port), Handler) as server:
         server.fail = args.fail
-        server.quote_first = args.quote_first
+        server.quote_first = args.quote_first or args.agent_fixture
         server.agent_fixture = args.agent_fixture
         server.lock = Lock()
         server.counts = dict(requests=0, private_hits=0, public_hits=0)

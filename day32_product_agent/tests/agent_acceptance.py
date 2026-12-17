@@ -8,7 +8,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from acceptance import Api, note_write, require, wait_notes
-from agent_fixture import COUNT, CREATE, FAIL, MOVE, NEW_DATE, NEW_TASK, NOTE, NOTE_TEXT, SECOND
+from agent_fixture import COUNT, CREATE, FAIL, LINK, MOVE, NEW_DATE, NEW_TASK, NOTE, NOTE_TEXT, SEARCH, SECOND
 
 
 def seed(api, invite):
@@ -103,6 +103,36 @@ def verify(api, token, seed_data):
     print('PASS: управляемый сбой count_tasks; ложный ответ провайдера отброшен, записи нет')
 
 
+def conversation(api, token, seed_data):
+    thread = str(uuid4())
+    def ask(question, read_only=False):
+        return api.call('POST', '/conversations/stream', token=token, sse=True,
+                        body=dict(threadId=thread, question=question, readOnly=read_only))
+
+    def history():
+        return api.call('GET', '/conversations/' + thread, token=token)
+
+    events = ask(SEARCH)
+    require([e['type'] for e in events] == ['step', 'source', 'delta', 'delta', 'done'], 'поток поиска')
+    require(events[1]['citation']['id'] == seed_data['noteId'] and
+            events[2]['text'] + events[3]['text'] == events[-1]['reply']['text'], 'источник и абзацы')
+    require(history()[0]['reply'] == events[-1]['reply'], 'потерян ответ в истории')
+    draft = ask(LINK)[-1]['reply']['proposal']
+    require(draft['after']['noteId'] == seed_data['noteId'], 'ссылка на заметку из истории')
+    response = ask(CREATE, True)[-1]['reply']
+    require(response['status'] == 'ANSWER' and not response.get('proposal') and history()[-1]['readOnly'], 'только чтение')
+    api.call('POST', '/agent/decision', token=token, status=409,
+             body=dict(threadId=thread, proposalId=draft['id'], decision='CONFIRM'))
+    print('PASS: абзацы SSE, источник → предложение по контексту → только чтение, старое подтверждение отклонено')
+
+    thread = str(uuid4())
+    legacy = api.call('POST', '/chat', token=token, sse=True, body=dict(threadId=thread, question=SEARCH))
+    require(legacy[-1]['type'] == 'done' and any(e['type'] == 'source' for e in legacy), 'старый RAG')
+    require(history()[0]['reply']['citations'][0]['id'] == seed_data['noteId'], 'история старого RAG')
+    require(ask(LINK)[-1]['reply']['proposal']['after']['noteId'] == seed_data['noteId'], 'контекст старого RAG')
+    print('PASS: /chat SSE и продолжение старого диалога в едином чате')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--origin', default='http://127.0.0.1:8032')
@@ -114,6 +144,7 @@ def main():
     require(api.call('GET', '/health').get('status') == 'UP', 'API не готов')
     token, data = seed(api, invite)
     verify(api, token, data)
+    conversation(api, token, data)
     if args.ui_fixture:
         _, ui_data = seed(api, invite)
         path = Path(__file__).resolve().parents[1] / '.gradle-local/agent-qa-ui.json'

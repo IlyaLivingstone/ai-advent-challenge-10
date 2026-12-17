@@ -1,5 +1,7 @@
 package brain.server;
 
+import brain.api.ConversationEvent;
+import brain.api.ConversationEventType;
 import brain.api.EventType;
 import brain.api.StreamEvent;
 import java.io.IOException;
@@ -21,6 +23,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @Component
 class Streams {
     interface Chat { void run(Consumer<StreamEvent> emit, BooleanSupplier cancelled); }
+    interface Conversation { void run(Consumer<ConversationEvent> emit, BooleanSupplier cancelled); }
+    private interface Work { void run(SseEmitter emitter, BooleanSupplier cancelled); }
     private record Watch(UUID owner, SseEmitter emitter) {}
     private final Set<Watch> watchers = ConcurrentHashMap.newKeySet();
     private final ConcurrentMap<SseEmitter, Runnable> chats = new ConcurrentHashMap<>();
@@ -55,6 +59,30 @@ class Streams {
     }
 
     SseEmitter chat(Chat action) {
+        return start((emitter, done) -> {
+            action.run(event -> {
+                if (done.getAsBoolean()) throw new CancellationException();
+                if (event.type() == EventType.delta || event.type() == EventType.source) send(emitter, event);
+            }, done);
+            if (!done.getAsBoolean()) send(emitter, terminal(EventType.done, null));
+        }, emitter -> send(emitter, terminal(EventType.error, "Не удалось получить ответ")));
+    }
+
+    SseEmitter conversation(Conversation action, Runnable settled) {
+        return start((emitter, done) -> action.run(event -> {
+            if (done.getAsBoolean()) throw new CancellationException();
+            send(emitter, event.type().name(), event);
+        }, done), emitter -> {
+            var error = new ConversationEvent(ConversationEventType.error, "Не удалось завершить ответ.", null, null, null);
+            send(emitter, error.type().name(), error);
+        }, settled);
+    }
+
+    private SseEmitter start(Work work, Consumer<SseEmitter> error) {
+        return start(work, error, () -> {});
+    }
+
+    private SseEmitter start(Work work, Consumer<SseEmitter> error, Runnable settled) {
         if (!chatSlots.tryAcquire()) throw ApiFailure.unavailable();
         var emitter = new SseEmitter(Duration.ofMinutes(3).toMillis());
         var cancelled = new AtomicBoolean();
@@ -76,23 +104,20 @@ class Streams {
                 BooleanSupplier done = () -> cancelled.get() || Thread.currentThread().isInterrupted();
                 try {
                     if (done.getAsBoolean()) return;
-                    action.run(event -> {
-                        if (done.getAsBoolean()) throw new CancellationException();
-                        if (event.type() == EventType.delta || event.type() == EventType.source) send(emitter, event);
-                    }, done);
-                    if (!done.getAsBoolean()) send(emitter, terminal(EventType.done, null));
+                    work.run(emitter, done);
                 } catch (CancellationException ignored) {
                     // Request closed.
                 } catch (RuntimeException ex) {
                     if (!done.getAsBoolean()) {
-                        try { send(emitter, terminal(EventType.error, "Не удалось получить ответ")); }
+                        try { error.accept(emitter); }
                         catch (CancellationException ignored) { /* request closed */ }
                     }
                 } finally {
                     running.set(null);
                     stop.run();
-                    emitter.complete();
                     chatSlots.release();
+                    settled.run();
+                    emitter.complete();
                 }
             });
         } catch (RejectedExecutionException ex) {
@@ -112,7 +137,11 @@ class Streams {
     private static StreamEvent terminal(EventType type, String text) { return new StreamEvent(type, text, null, null); }
 
     private static void send(SseEmitter emitter, StreamEvent event) {
-        try { emitter.send(SseEmitter.event().name(event.type().name()).data(event, MediaType.APPLICATION_JSON)); }
+        send(emitter, event.type().name(), event);
+    }
+
+    private static void send(SseEmitter emitter, String name, Object event) {
+        try { emitter.send(SseEmitter.event().name(name).data(event, MediaType.APPLICATION_JSON)); }
         catch (IOException | IllegalStateException ex) {
             emitter.completeWithError(ex);
             throw new CancellationException();

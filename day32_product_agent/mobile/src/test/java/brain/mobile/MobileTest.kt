@@ -6,21 +6,32 @@ import brain.client.AgentDecision
 import brain.client.AgentDecisionRequest
 import brain.client.AgentProposal
 import brain.client.AgentReply
-import brain.client.AgentRequest
 import brain.client.AgentStatus
 import brain.client.AgentStep
 import brain.client.Citation
+import brain.client.ConversationEvent
+import brain.client.ConversationEventType
+import brain.client.ConversationRequest
+import brain.client.ConversationSummary
+import brain.client.ConversationTurn
 import brain.client.EventType
 import brain.client.NoteWrite
 import brain.client.TaskPriority
 import brain.client.TaskWrite
 import brain.client.UserTask
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.LocalDate
+import java.time.Instant
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
@@ -289,7 +300,7 @@ class MobileTest {
         Unit
     }
 
-    @Test fun agentClarificationPreviewAndExplicitConfirmationRefreshTasks() = runBlocking {
+    @Test fun conversationClarificationHistoryAndExplicitConfirmationRefreshTasks() = runBlocking {
         MockWebServer().use { server ->
             server.start()
             val remote = Remote(TestStorage())
@@ -297,36 +308,43 @@ class MobileTest {
             val account = remote.login("http://127.0.0.1:${server.port}/", "test@example.invalid", "test-password", null)
             server.takeRequest(1, TimeUnit.SECONDS)
 
-            val chat = ChatState().apply { question = "Сделай задачу"; tagFilter = " встреча, клиент "; favorite = true }
+            val storage = MemoryChatStorage()
+            val chat = ChatState(storage).apply { edit { copy(question = "Сделай задачу", tags = " встреча, клиент ", favorite = true) } }
             val thread = chat.thread
             val citation = Citation(newId(), 1, "Встреча", "Проверить макет")
             val steps = listOf(AgentStep("search_notes", "Найдена заметка", true))
-            server.enqueue(response(json.toJson(AgentReply(thread, AgentStatus.CLARIFY, "Какой макет?", steps, listOf(citation)))))
-            chat.ask { remote.agentTurn(account, it) }
-            assertEquals(AgentStatus.CLARIFY, chat.turns.single().reply?.status)
-            assertEquals(steps, chat.turns.single().reply?.steps)
-            assertEquals(listOf(citation), chat.turns.single().reply?.citations)
-            assertNull(chat.proposal)
+            val clarify = AgentReply(thread, AgentStatus.CLARIFY, "Какой макет?", steps, listOf(citation))
+            server.enqueue(sse(ConversationEvent(ConversationEventType.step, step = steps.single()),
+                ConversationEvent(ConversationEventType.source, citation = citation), ConversationEvent(ConversationEventType.delta, text = "Какой"), done(clarify)))
+            chat.ask { remote.conversationStream(account, it) }
+            assertEquals(AgentStatus.CLARIFY, chat.turns.single().reply.status)
+            assertEquals(steps, chat.turns.single().reply.steps)
+            assertEquals(listOf(citation), chat.turns.single().reply.citations)
+            assertNull(chat.proposal())
             val first = requireNotNull(server.takeRequest(1, TimeUnit.SECONDS))
-            assertEquals("/api/v1/agent/turn", first.path)
+            assertEquals("/api/v1/conversations/stream", first.path)
             assertEquals("Bearer agent-token", first.getHeader("Authorization"))
-            val request = json.fromJson(first.body.readUtf8(), AgentRequest::class.java)
+            val request = json.fromJson(first.body.readUtf8(), ConversationRequest::class.java)
             assertEquals(ZoneId.systemDefault().id, request.timeZone)
             assertEquals(listOf("встреча", "клиент"), request.filters?.tags)
             assertEquals(true, request.filters?.favorite)
             assertEquals(thread, request.threadId)
+            assertEquals(false, request.readOnly)
+            assertEquals("Какой макет?", chat.turns.single().reply.text)
+            assertNull(chat.preview)
+            assertEquals("", chat.draft.question)
 
             val after = stored.write().copy(done = true)
-            val proposal = AgentProposal(newId(), AgentAction.UPDATE_TASK, stored.id, after, "2027-01-02T00:00:00Z", stored)
-            chat.question = "Макет клиента"
-            server.enqueue(response(json.toJson(AgentReply(thread, AgentStatus.PROPOSAL, "Изменить статус?", emptyList(), emptyList(), proposal))))
-            chat.ask { remote.agentTurn(account, it) }
+            val proposal = AgentProposal(newId(), AgentAction.UPDATE_TASK, stored.id, after, "2099-01-02T00:00:00Z", stored)
+            chat.edit { copy(question = "Макет клиента") }
+            server.enqueue(sse(done(AgentReply(thread, AgentStatus.PROPOSAL, "Изменить статус?", steps, listOf(citation), proposal))))
+            chat.ask { remote.conversationStream(account, it) }
             val clarification = requireNotNull(server.takeRequest(1, TimeUnit.SECONDS))
-            assertEquals("/api/v1/agent/turn", clarification.path)
-            assertEquals(request.copy(question = "Макет клиента"), json.fromJson(clarification.body.readUtf8(), AgentRequest::class.java))
-            assertEquals(proposal, chat.proposal)
-            chat.decide(newId(), AgentDecision.CONFIRM, { error("wrong proposal") }, { error("unexpected refresh") })
-            chat.question = "Подтверждаю"
+            assertEquals("/api/v1/conversations/stream", clarification.path)
+            assertEquals(request.copy(question = "Макет клиента"), json.fromJson(clarification.body.readUtf8(), ConversationRequest::class.java))
+            assertEquals(proposal, chat.proposal())
+            chat.decide(newId(), AgentDecision.CONFIRM, { error("wrong proposal") }, { error("unexpected history") }, { error("unexpected refresh") })
+            chat.edit { copy(question = "Подтверждаю") }
             chat.ask { error("ask must be blocked by pending proposal") }
             assertNull(server.takeRequest(100, TimeUnit.MILLISECONDS))
 
@@ -335,9 +353,9 @@ class MobileTest {
             server.enqueue(response(json.toJson(listOf(updated))))
             var row = requireNotNull(TaskRow(stored.id).snapshot(stored))
             chat.decide(proposal.id, AgentDecision.CONFIRM, {
-                chat.decide(proposal.id, AgentDecision.CONFIRM, { error("double click") }, { error("unexpected refresh") })
+                chat.decide(proposal.id, AgentDecision.CONFIRM, { error("double click") }, { error("unexpected history") }, { error("unexpected refresh") })
                 remote.agentDecision(account, it)
-            }) {
+            }, { error("unexpected history") }) {
                 row = requireNotNull(row.snapshot(remote.request(account) { it.listTasks() }.single()))
             }
             assertEquals(updated.write(), row.body)
@@ -346,40 +364,127 @@ class MobileTest {
             assertEquals(AgentDecisionRequest(thread, proposal.id, AgentDecision.CONFIRM),
                 json.fromJson(decision.body.readUtf8(), AgentDecisionRequest::class.java))
             assertEquals("/api/v1/tasks", server.takeRequest(1, TimeUnit.SECONDS)?.path)
-            assertNull(chat.proposal)
-            assertEquals(updated, chat.turns.last().resolution?.task)
-            chat.reset()
+            assertNull(chat.proposal())
+            assertEquals(updated, chat.turns.last().reply.task)
+            assertEquals(steps, chat.turns.last().reply.steps)
+            assertEquals(listOf(citation), chat.turns.last().reply.citations)
+            val saved = chat.turns
+            chat.newThread()
             assertNotEquals(thread, chat.thread)
             assertTrue(chat.turns.isEmpty())
+            assertEquals(ChatDraft(), chat.draft)
+            assertEquals(chat.thread, ChatState(storage).thread)
+            server.enqueue(response(json.toJson(listOf(ConversationSummary(thread, "Сделай задачу", "2098-01-02T00:00:00Z")))))
+            val summary = remote.request(account) { it.conversations() }.single()
+            assertEquals("/api/v1/conversations", server.takeRequest(1, TimeUnit.SECONDS)?.path)
+            chat.select(summary.threadId)
+            server.enqueue(response(json.toJson(saved)))
+            chat.loadHistory { id -> remote.request(account) { it.conversationHistory(id) } }
+            assertEquals("/api/v1/conversations/$thread", server.takeRequest(1, TimeUnit.SECONDS)?.path)
+            assertEquals(saved, chat.turns)
+            assertEquals("Подтверждаю", chat.draft.question)
+            assertNull(chat.proposal())
         }
     }
 
-    @Test fun agentCancellationExpiryAndModelErrorDoNotRefreshOrWriteLocally() = runBlocking {
-        val chat = ChatState()
+    @Test fun readOnlyExpiryAndAmbiguousDecisionNeverActivateOrReplayAWrite() = runBlocking {
+        val now = Instant.parse("2026-01-01T00:00:00Z")
+        val chat = ChatState(MemoryChatStorage()) { now }
         val proposal = AgentProposal(newId(), AgentAction.CREATE_TASK, newId(), task, "2027-01-02T00:00:00Z")
         val thread = chat.thread
         fun reply(status: AgentStatus, proposal: AgentProposal? = null) = AgentReply(thread, status, "Ответ", emptyList(), emptyList(), proposal)
-        chat.question = "Создай задачу"
-        chat.ask { reply(AgentStatus.PROPOSAL, proposal) }
+        chat.edit { copy(question = "Создай задачу", readOnly = true) }
+        chat.ask { request ->
+            assertEquals(true, request.readOnly)
+            flowOf(done(reply(AgentStatus.PROPOSAL, proposal)))
+        }
+        assertTrue(chat.turns.isEmpty())
+        assertEquals("Создай задачу", chat.draft.question)
+        chat.edit { copy(readOnly = false) }
+        chat.ask { flowOf(done(reply(AgentStatus.PROPOSAL, proposal.copy(expiresAt = now.toString())))) }
+        assertNull(chat.proposal())
+        chat.edit { copy(question = "Создай снова") }
+        chat.ask { flowOf(done(reply(AgentStatus.PROPOSAL, proposal))) }
+        chat.edit { copy(readOnly = true) }
+        chat.decide(proposal.id, AgentDecision.CONFIRM, { error("read-only") }, { error("read-only") }, { error("read-only") })
         chat.decide(proposal.id, AgentDecision.CANCEL, {
             assertEquals(AgentDecisionRequest(thread, proposal.id, AgentDecision.CANCEL), it)
             reply(AgentStatus.CANCELLED)
-        }, { error("must not refresh after cancel") })
-        assertNull(chat.proposal)
-        assertEquals(AgentStatus.CANCELLED, chat.turns.last().resolution?.status)
+        }, { error("unexpected history") }, { error("must not refresh after cancel") })
+        assertNull(chat.proposal())
+        assertEquals(AgentStatus.CANCELLED, chat.turns.last().reply.status)
 
-        chat.question = "Создай заново"
-        chat.ask { reply(AgentStatus.PROPOSAL, proposal) }
-        chat.decide(proposal.id, AgentDecision.CONFIRM, { throw ApiError(409) }, { error("must not refresh after conflict") })
-        assertNull(chat.proposal)
-        assertTrue(chat.turns.last().stale)
-        assertNotNull(chat.turns.last().warning)
-        assertFalse(chat.running)
+        val another = proposal.copy(id = newId())
+        chat.edit { copy(question = "Создай заново", readOnly = false) }
+        chat.ask { flowOf(done(reply(AgentStatus.PROPOSAL, another))) }
+        var refresh = 0
+        chat.decide(another.id, AgentDecision.CONFIRM, { throw java.io.IOException("Lost response") }, { id ->
+            assertEquals(thread, id)
+            chat.turns.dropLast(1) + chat.turns.last().let { it.copy(reply = it.reply.copy(status = AgentStatus.CONFIRMED)) }
+        }, { refresh++ })
+        assertNull(chat.proposal())
+        assertEquals(AgentStatus.CONFIRMED, chat.turns.last().reply.status)
+        assertEquals(1, refresh)
+        assertNotNull(chat.warning)
+        assertFalse(chat.busy)
+    }
 
-        chat.question = "Новый запрос"
-        chat.ask { reply(AgentStatus.ERROR, proposal) }
-        assertEquals(AgentStatus.ERROR, chat.turns.last().reply?.status)
-        assertNull(chat.proposal)
+    @Test fun conversationShowsPartialEventsButStopAndTruncatedEofPreserveDraft() = runBlocking {
+        val storage = MemoryChatStorage()
+        val chat = ChatState(storage)
+        val first = chat.thread
+        val ready = CompletableDeferred<Unit>()
+        val step = AgentStep("search_notes", "Найдена заметка", true)
+        val citation = Citation(newId(), 1L, "Тема", "Цитата")
+        chat.edit { copy(question = "Спроси", readOnly = true, category = "Категория") }
+        val job = launch { chat.ask { flow {
+            emit(ConversationEvent(ConversationEventType.step, step = step))
+            emit(ConversationEvent(ConversationEventType.source, citation = citation))
+            emit(ConversationEvent(ConversationEventType.delta, text = "Часть ответа"))
+            ready.complete(Unit)
+            awaitCancellation()
+        } } }
+        ready.await()
+        assertEquals(StreamPreview("Спроси", "Часть ответа", listOf(step), listOf(citation)), chat.preview)
+        assertTrue(chat.turns.isEmpty())
+        chat.stop()
+        job.join()
+        assertTrue(job.isCancelled)
+        assertEquals("Спроси", chat.draft.question)
+        assertNull(chat.preview)
+        val frame = "data: ${json.toJson(done(AgentReply(first, AgentStatus.ANSWER, "итог", emptyList(), emptyList())))}"
+        chat.ask { flow { readConversationSse("$frame\r\n".reader().buffered()) { emit(it) } } }
+        assertTrue(chat.turns.isEmpty())
+        assertEquals("Спроси", chat.draft.question)
+        assertNotNull(chat.warning)
+        chat.newThread()
+        assertEquals(ChatDraft(), chat.draft)
+        assertEquals(listOf(first), chat.localDrafts())
+        chat.select(first)
+        assertEquals(ChatDraft(question = "Спроси", readOnly = true, category = "Категория"), chat.draft)
+    }
+
+    @Test fun lateHistoryCannotOverwriteNewConversation() = runBlocking {
+        val storage = MemoryChatStorage()
+        val old = newId()
+        storage.select(old)
+        val chat = ChatState(storage)
+        val gate = CompletableDeferred<Unit>()
+        val started = CompletableDeferred<Unit>()
+        val fetch = launch { chat.loadHistory {
+            started.complete(Unit)
+            gate.await()
+            listOf(ConversationTurn("Старый вопрос", AgentReply(old, AgentStatus.ANSWER, "Старый ответ", emptyList(), emptyList()), "", true))
+        } }
+        started.await()
+        chat.newThread()
+        chat.edit { copy(question = "Новый вопрос") }
+        gate.complete(Unit)
+        fetch.join()
+        assertNotEquals(old, chat.thread)
+        assertTrue(chat.turns.isEmpty())
+        assertEquals("Новый вопрос", chat.draft.question)
+        assertFalse(chat.loading)
     }
 
     @Test fun agentDecisionNeverAutomaticallyReplaysAWriteAfterServiceUnavailable() = runBlocking {
@@ -399,7 +504,27 @@ class MobileTest {
         }
     }
 
+    @Test fun conversationPostIsNotReplayedAfterServiceUnavailable() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val remote = Remote(TestStorage())
+            server.enqueue(response(session("chat-token", "chat-refresh")))
+            val account = remote.login("http://127.0.0.1:${server.port}/", "test@example.invalid", "test-password", null)
+            server.takeRequest(1, TimeUnit.SECONDS)
+            val request = ConversationRequest(newId(), "Создай задачу", readOnly = false)
+            server.enqueue(MockResponse().setResponseCode(503).addHeader("Retry-After", "0"))
+            server.enqueue(sse(done(AgentReply(request.threadId, AgentStatus.ANSWER, "Лишний ответ", emptyList(), emptyList()))))
+            val error = runCatching { remote.conversationStream(account, request).collect() }.exceptionOrNull() as? ApiError
+            assertEquals(503, error?.status)
+            assertEquals("/api/v1/conversations/stream", server.takeRequest(1, TimeUnit.SECONDS)?.path)
+            assertNull(server.takeRequest(100, TimeUnit.MILLISECONDS))
+        }
+    }
+
     private fun response(body: String) = MockResponse().addHeader("Content-Type", "application/json").setBody(body)
+    private fun sse(vararg events: ConversationEvent) = MockResponse().addHeader("Content-Type", "text/event-stream; charset=utf-8")
+        .setBody(events.joinToString("") { "event: ${it.type}\ndata: ${json.toJson(it)}\n\n" })
+    private fun done(reply: AgentReply) = ConversationEvent(ConversationEventType.done, reply = reply)
     private fun session(access: String, refresh: String) = """{"userId":"a1","email":"test@example.invalid","accessToken":"$access","refreshToken":"$refresh"}"""
 
     private class TestStorage : SessionStorage {
@@ -408,5 +533,15 @@ class MobileTest {
         override fun read(): String? = value
         override fun save(origin: String, value: String) { this.value = value }
         override fun clear() { value = null }
+    }
+
+    private class MemoryChatStorage : ChatStorage {
+        private var selection: String? = null
+        private val drafts = mutableMapOf<String, ChatDraft>()
+        override fun selected() = selection
+        override fun select(thread: String) { selection = thread }
+        override fun draft(thread: String) = drafts[thread] ?: ChatDraft()
+        override fun save(thread: String, draft: ChatDraft) { drafts[thread] = draft }
+        override fun drafts() = drafts.filterValues { it.question.isNotBlank() }.keys.toList()
     }
 }
