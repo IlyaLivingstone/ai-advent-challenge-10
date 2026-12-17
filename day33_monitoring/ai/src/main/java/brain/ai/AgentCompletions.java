@@ -1,5 +1,6 @@
 package brain.ai;
 
+import static brain.ai.LlmTelemetry.Detail.*;
 import static brain.ai.LlmTelemetry.Error.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -131,12 +132,12 @@ final class AgentCompletions {
                         buffer.get(copy);
                         bytes.writeBytes(copy);
                     }), () -> false);
-                    var envelope = AiAnswers.object(decode(bytes));
+                    var envelope = envelope(decode(bytes));
                     sample.usage = LlmTelemetry.Usage.parse(envelope.path("usage"));
                     var choice = choice(envelope);
                     reply = validated(choice.path("message"), choice.path("finish_reason").asText());
                 }
-                if (!agent && reply.message().path("content").asText("").length() > 24_000) throw failure();
+                if (!agent && reply.message().path("content").asText("").length() > 24_000) throw invalid(response_too_large);
                 sample.status = reply.refused() ? LlmTelemetry.Status.error : LlmTelemetry.Status.success;
                 sample.error = reply.refused() ? refused : null;
                 return new Reply(reply.message(), reply.refused(), sample.id);
@@ -152,10 +153,14 @@ final class AgentCompletions {
                 sample.error = switch (invalid) {
                     case WireFailure wire -> wire.type;
                     case ExecutionException execution -> execution.getCause() instanceof java.net.http.HttpTimeoutException ? timeout : transport;
-                    case AiFailure ignored -> invalid_response;
+                    case AiFailure rejected -> {
+                        sample.detail = rejected.detail == null ? invalid_answer : rejected.detail;
+                        yield invalid_response;
+                    }
                     default -> other;
                 };
             }
+            if (sample != null && sample.detail != null) throw invalid(sample.detail);
             throw failure();
         } finally {
             if (sample != null) sample.record(telemetry, model, call, retry);
@@ -178,21 +183,27 @@ final class AgentCompletions {
         WireFailure(LlmTelemetry.Error type) { this.type = type; }
     }
 
+    private static JsonNode envelope(String payload) {
+        if (payload.length() > 24_000) throw invalid(response_too_large);
+        try { return AiAnswers.object(payload); }
+        catch (AiFailure malformed) { throw invalid(invalid_json); }
+    }
+
     private static JsonNode choice(JsonNode envelope) {
         var choices = envelope.path("choices");
-        if (!choices.isArray() || choices.size() != 1 || !choices.get(0).isObject()) throw failure();
+        if (!choices.isArray() || choices.size() != 1 || !choices.get(0).isObject()) throw invalid(invalid_response_structure);
         return choices.get(0);
     }
 
     private static Reply validated(JsonNode message, String reason) {
         if (reason.equals("content_filter")) return new Reply(message, true);
-        if (!message.path("role").asText().equals("assistant")) throw failure();
+        if (!message.path("role").asText().equals("assistant")) throw invalid(invalid_response_structure);
         if (message.path("refusal").isTextual() && !message.path("refusal").asText().isBlank())
             return new Reply(message, true);
-        if (!reason.equals("stop") && !reason.equals("tool_calls")) throw failure();
+        if (!reason.equals("stop") && !reason.equals("tool_calls")) throw invalid(invalid_finish_reason);
         var calls = message.path("tool_calls");
-        if (!calls.isMissingNode() && !calls.isNull() && !calls.isArray()) throw failure();
-        if (reason.equals("tool_calls") != (calls.size() > 0)) throw failure();
+        if (!calls.isMissingNode() && !calls.isNull() && !calls.isArray()) throw invalid(invalid_tool_call);
+        if (reason.equals("tool_calls") != (calls.size() > 0)) throw invalid(invalid_tool_call);
         return new Reply(message, false);
     }
 
@@ -205,7 +216,7 @@ final class AgentCompletions {
 
     private static String decode(ByteArrayOutputStream bytes) {
         try { return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes.toByteArray())).toString(); }
-        catch (java.nio.charset.CharacterCodingException invalid) { throw failure(); }
+        catch (java.nio.charset.CharacterCodingException malformed) { throw invalid(invalid_utf8); }
     }
 
     // Request just one HTTP batch at a time; all parsing and callbacks run on the turn thread.
@@ -236,7 +247,7 @@ final class AgentCompletions {
                 @SuppressWarnings("unchecked") var buffers = (List<ByteBuffer>) event;
                 for (var buffer : buffers) {
                     remaining -= buffer.remaining();
-                    if (remaining < 0) throw failure();
+                    if (remaining < 0) throw invalid(response_too_large);
                 }
                 callback.accept(buffers);
                 if (complete.getAsBoolean()) return;
@@ -285,22 +296,23 @@ final class AgentCompletions {
         }
 
         private void event(String payload) {
-            if (done) throw failure();
+            if (done) throw invalid(invalid_response_structure);
             if (payload.equals("[DONE]")) {
-                if (finish == null) throw failure();
+                if (finish == null) throw invalid(incomplete_stream);
                 done = true;
                 return;
             }
-            var object = AiAnswers.object(payload);
+            var object = envelope(payload);
             if (object.path("choices").isEmpty() && object.path("usage").isObject()) {
                 if (finish != null) measured.usage = LlmTelemetry.Usage.parse(object.path("usage"));
                 return;
             }
-            if (finish != null) throw failure();
+            if (finish != null) throw invalid(invalid_response_structure);
             var choice = choice(object);
-            if (choice.path("index").asInt(0) != 0) throw failure();
+            if (choice.path("index").asInt(0) != 0) throw invalid(invalid_response_structure);
             var delta = choice.path("delta");
-            if (!delta.isObject() || (delta.hasNonNull("role") && !"assistant".equals(delta.path("role").asText()))) throw failure();
+            if (!delta.isObject() || (delta.hasNonNull("role") && !"assistant".equals(delta.path("role").asText())))
+                throw invalid(invalid_response_structure);
             append(reasoning, delta.path("reasoning_content"));
             var rejection = delta.path("refusal");
             if (rejection.isTextual() && !rejection.textValue().isBlank()) refused = true;
@@ -311,25 +323,25 @@ final class AgentCompletions {
             }
             var invocations = delta.path("tool_calls");
             if (!invocations.isMissingNode() && !invocations.isNull()) {
-                if (!invocations.isArray()) throw failure();
+                if (!invocations.isArray()) throw invalid(invalid_tool_call);
                 for (var call : invocations) {
-                    if (!text.toString().isBlank()) throw failure();
+                    if (!text.toString().isBlank()) throw invalid(invalid_tool_call);
                     var index = call.path("index");
                     if (!index.isIntegralNumber() || !index.canConvertToInt() || index.intValue() < 0
-                            || index.intValue() >= 6 || index.intValue() > tools.size()) throw failure();
+                            || index.intValue() >= 6 || index.intValue() > tools.size()) throw invalid(invalid_tool_call);
                     if (index.intValue() == tools.size()) tools.add(new ToolChunks());
                     tools.get(index.intValue()).append(call);
                 }
             }
             var chunk = delta.path("content");
             append(text, chunk);
-            if (!tools.isEmpty() && !text.toString().isBlank()) throw failure();
+            if (!tools.isEmpty() && !text.toString().isBlank()) throw invalid(invalid_tool_call);
             if (chunk.isTextual() && tools.isEmpty() && !refused && (finish == null || finish.equals("stop")))
                 consumer.accept(chunk.textValue());
         }
 
         Reply reply() {
-            if (!done || !data.isEmpty() || line.size() != 0) throw failure();
+            if (!done || !data.isEmpty() || line.size() != 0) throw invalid(incomplete_stream);
             var message = JsonNodeFactory.instance.objectNode().put("role", "assistant");
             if (refused) return new Reply(message, true);
             if (text.isEmpty()) message.putNull("content");
@@ -349,7 +361,7 @@ final class AgentCompletions {
         void append(JsonNode call) {
             AgentCompletions.append(id, call.path("id"));
             if (call.hasNonNull("type")) {
-                if (!"function".equals(call.path("type").asText())) throw failure();
+                if (!"function".equals(call.path("type").asText())) throw invalid(invalid_tool_call);
                 if (type.isEmpty()) type.append("function");
             }
             AgentCompletions.append(name, call.path("function").path("name"));
@@ -365,8 +377,12 @@ final class AgentCompletions {
 
     private static void append(StringBuilder target, JsonNode chunk) {
         if (chunk.isNull() || chunk.isMissingNode()) return;
-        if (!chunk.isTextual()) throw failure();
+        if (!chunk.isTextual()) throw invalid(invalid_response_structure);
         target.append(chunk.textValue());
+    }
+
+    private static AiFailure invalid(LlmTelemetry.Detail detail) {
+        return new AiFailure("Облачный ИИ временно недоступен", detail);
     }
 
     private static AiFailure failure() { return new AiFailure("Облачный ИИ временно недоступен"); }

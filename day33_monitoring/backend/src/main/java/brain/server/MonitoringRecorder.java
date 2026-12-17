@@ -53,12 +53,12 @@ final class MonitoringRecorder implements LlmTelemetry.Sink {
         submit(() -> writer.update("""
                 INSERT INTO llm_attempt (request_id,call_id,turn_id,retry_count,started_at,finished_at,duration_ms,
                     model,operation,status,http_status,error_type,input_tokens,output_tokens,cache_hit_tokens,
-                    cache_miss_tokens,cost_usd,tariff_version) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    cache_miss_tokens,cost_usd,tariff_version,error_detail) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """, event.requestId(), event.callId(), event.turnId(), event.retryCount(),
                 event.startedAt().atOffset(ZoneOffset.UTC), event.finishedAt().atOffset(ZoneOffset.UTC), event.durationMs(),
                 event.model(), event.operation(), event.status().name(), event.httpStatus(),
                 event.errorType() == null ? null : event.errorType().name(), usage.input(), usage.output(), usage.cacheHit(),
-                usage.cacheMiss(), cost, cost == null ? null : tariff.version()));
+                usage.cacheMiss(), cost, cost == null ? null : tariff.version(), event.errorDetail()));
 
         String model = METRIC_MODELS.contains(event.model()) ? event.model() : "other";
         meters.counter(PREFIX + "llm_attempts", "model", model, "operation", event.operation(), "status", event.status().name(),

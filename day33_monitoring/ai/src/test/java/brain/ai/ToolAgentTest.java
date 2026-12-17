@@ -60,6 +60,114 @@ class ToolAgentTest {
 
     @AfterEach void stop() { server.stop(0); }
 
+    @Test void retriesInvalidResponseAfterToolWithoutReplayingTheTool() {
+        responses.add(calls(call("list", "list_tasks", "{}")));
+        responses.add("{\"choices\":[],\"usage\":{\"prompt_tokens\":13,\"completion_tokens\":2}}");
+        responses.add(result("ANSWER", "Задач нет."));
+        var result = LlmTelemetry.inNewTurn(() -> agent.run(List.of(), "Задачи?", TODAY, (name, args) -> {
+            operations.add(name);
+            return "{\"ok\":true,\"tasks\":[]}";
+        }));
+        assertThat(result.status()).isEqualTo(AgentStatus.ANSWER);
+        assertThat(operations).containsExactly("list_tasks");
+        assertThat(requests).hasSize(3);
+        assertThat(requests.getLast()).isEqualTo(requests.get(1));
+        assertThat(attempts).extracting(LlmTelemetry.Attempt::retryCount).containsExactly(0, 0, 1);
+        assertThat(attempts).extracting(LlmTelemetry.Attempt::requestId).doesNotHaveDuplicates();
+        assertThat(attempts).extracting(LlmTelemetry.Attempt::turnId).containsOnly(attempts.getFirst().turnId());
+        var bad = attempts.get(1);
+        assertThat(bad.callId()).isEqualTo(attempts.getLast().callId()).isNotEqualTo(attempts.getFirst().callId());
+        assertThat(bad.errorType()).isEqualTo(LlmTelemetry.Error.invalid_response);
+        assertThat(bad.errorDetail()).isEqualTo("invalid_response_structure");
+        assertThat(bad.usage().input()).isEqualTo(13L);
+        assertThat(attempts.getLast().errorDetail()).isNull();
+    }
+
+    @Test void replayCannotDispatchAnotherBatchWithNewIds() {
+        responses.add(calls(call("list", "list_tasks", "{}")));
+        responses.add("{");
+        responses.add(calls(call("again", "list_tasks", "{}")));
+        var answer = agent.run(List.of(), "Задачи?", TODAY, (name, args) -> {
+            operations.add(name);
+            return "{\"ok\":true,\"tasks\":[]}";
+        });
+        assertThat(answer.status()).isEqualTo(AgentStatus.ERROR);
+        assertThat(operations).containsExactly("list_tasks");
+        assertThat(attempts).hasSize(3);
+    }
+
+    @Test void stopsAfterOneRetryAndNeverLogsProviderPayloads() {
+        responses.add("PRIVATE_MARKER");
+        responses.add("{\"choices\":[{\"message\":{\"role\":\"assistant\"},\"finish_reason\":\"PRIVATE_MARKER\"}]}");
+        responses.add(result("ANSWER", "Не должно прийти"));
+        var answer = agent.run(List.of(), "Задачи?", TODAY, (name, args) -> fail("unexpected tool"));
+        assertThat(answer.status()).isEqualTo(AgentStatus.ERROR);
+        assertThat(attempts).extracting(LlmTelemetry.Attempt::retryCount).containsExactly(0, 1);
+        assertThat(attempts).extracting(LlmTelemetry.Attempt::errorDetail).containsExactly("invalid_json", "invalid_finish_reason");
+        assertThat(attempts.toString()).doesNotContain("PRIVATE_MARKER");
+    }
+
+    @Test void cancellationAfterRecordingTheFirstAttemptPreventsReplay() {
+        responses.add("{");
+        var answer = agent.run(List.of(), "Задачи?", TODAY, new Agent.Tools() {
+            @Override public String call(String name, String args) { return fail("unexpected tool"); }
+            @Override public boolean cancelled() { return !attempts.isEmpty(); }
+        });
+        assertThat(answer.status()).isEqualTo(AgentStatus.ERROR);
+        assertThat(requests).hasSize(1);
+        assertThat(attempts).singleElement().extracting(LlmTelemetry.Attempt::errorDetail).isEqualTo("invalid_json");
+    }
+
+    @Test void noRetryWithPendingDraft() {
+        responses.add(calls(call("new", "create_task", "{\"title\":\"План\"}")));
+        responses.add(content("{\"intent\":\"CREATE_TASK\"}"));
+        responses.add("{");
+        var answer = agent.run(List.of(), "Создай задачу План", TODAY, (name, args) -> {
+            operations.add(name);
+            return "{\"ok\":true,\"pending\":true}";
+        });
+        assertThat(answer.status()).isEqualTo(AgentStatus.ERROR);
+        assertThat(operations).containsExactly("create_task");
+        assertThat(attempts).hasSize(3);
+        assertThat(attempts.getLast().errorDetail()).isEqualTo("invalid_json");
+    }
+
+    @Test void noRetryOnHttpFailureOrInvalidIntent() {
+        agent.run(List.of(), "Задачи?", TODAY, (name, args) -> fail("unexpected tool"));
+        assertThat(attempts).hasSize(1);
+        assertThat(attempts.getFirst().errorType()).isEqualTo(LlmTelemetry.Error.http_5xx);
+        assertThat(attempts.getFirst().errorDetail()).isNull();
+        responses.add(calls(call("new", "create_task", "{\"title\":\"План\"}")));
+        responses.add("{");
+        agent.run(List.of(), "Создай задачу План", TODAY, (name, args) -> fail("unexpected tool"));
+        assertThat(attempts).hasSize(3);
+        assertThat(attempts.getLast().operation()).isEqualTo("agent_intent");
+        assertThat(attempts.getLast().errorDetail()).isEqualTo("invalid_json");
+    }
+
+    @Test void incompleteStreamBeforePublicationUsesFreshParserOnRetry() {
+        var deltas = new ArrayList<String>();
+        server.removeContext("/chat/completions");
+        server.createContext("/chat/completions", exchange -> {
+            requests.add(AiAnswers.object(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
+            startStream(exchange);
+            try {
+                if (requests.size() == 1) sse(exchange, Map.of("content", "{\"status\":\"ANSWER\",\"parts\":[\"обрыв"), null);
+                else {
+                    sse(exchange, Map.of("content", "{\"status\":\"ANSWER\",\"parts\":[\"Готово.\"]}"), "stop");
+                    done(exchange);
+                }
+            } finally { exchange.close(); }
+        });
+        var answer = agent.run(List.of(), "Задачи?", TODAY, new Agent.Tools() {
+            @Override public String call(String name, String args) { return fail("unexpected tool"); }
+            @Override public void delta(String text) { deltas.add(text); }
+        });
+        assertThat(answer.status()).isEqualTo(AgentStatus.ANSWER);
+        assertThat(deltas).containsExactly("Готово.");
+        assertThat(attempts).extracting(LlmTelemetry.Attempt::errorDetail).containsExactly("incomplete_stream", null);
+    }
+
     @Test void callsSearchThenListAndExactCountAndReplaysResultsWithTheirIds() {
         String searchArgs = "{\"query\":\"план\"}";
         String listArgs = "{\"done\":false,\"dueDate\":\"2026-12-17\"}";
@@ -391,6 +499,7 @@ class ToolAgentTest {
         });
         assertThat(result.status()).isEqualTo(AgentStatus.ERROR);
         assertThat(deltas).containsExactly("Ничего не изменено.");
+        assertThat(attempts).singleElement().extracting(LlmTelemetry.Attempt::errorDetail).isEqualTo("invalid_tool_call");
     }
 
     @Test void findsNoteAndProposesLinkedTaskFromVerifiedPreviousCandidateWithoutInheritingIntent() {

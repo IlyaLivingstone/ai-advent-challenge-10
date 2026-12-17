@@ -170,6 +170,7 @@ class PostgresApiTest {
         assertEquals(0.0000058, data.path("cost_usd").asDouble(), 0.000000000001);
         assertEquals(195.0, data.at("/duration_ms/p95").asDouble());
         assertEquals(1, data.at("/errors_by_type/http_429").asInt());
+        assertTrue(data.path("latest_invalid_response").isNull());
         assertEquals(1, data.at("/tools/list_tasks/success").asInt());
         assertTrue(data.at("/cost_by_model/custom-compatible/cost_usd").isNull()
                 || data.at("/cost_by_model/custom-compatible/cost_usd").isMissingNode());
@@ -215,6 +216,65 @@ class PostgresApiTest {
         recorder.expire();
         awaitMonitoringCount("SELECT count(*) FROM llm_attempt WHERE request_id=?", 0, old);
         assertEquals(0L, db.queryForObject("SELECT count(*) FROM llm_tool_execution WHERE request_id=?", Long.class, old));
+    }
+
+    @Test void latestInvalidResponseLinksOnlyTheSameTurnAndCall() throws Exception {
+        var start = Instant.parse("2081-01-03T00:00:00Z").plusSeconds(new java.util.Random().nextLong(100_000_000));
+        var recorder = context.getBean(MonitoringRecorder.class);
+        var turn = UUID.randomUUID();
+        var call = UUID.randomUUID();
+        var request = UUID.randomUUID();
+        var failed = UUID.randomUUID();
+        var usage = new LlmTelemetry.Usage(null, null, null, null);
+        // Legacy positional insert: the 18 V6 values must still work without an error_detail.
+        db.update("""
+                INSERT INTO llm_attempt VALUES (?, ?, NULL, 0, ?, ?, 100, 'deepseek-chat', 'rag_answer',
+                    'error', 200, 'invalid_response', NULL, NULL, NULL, NULL, NULL, NULL)
+                """, UUID.randomUUID(), UUID.randomUUID(), start.atOffset(ZoneOffset.UTC), start.plusMillis(100).atOffset(ZoneOffset.UTC));
+        recorder.attempt(new LlmTelemetry.Attempt(request, UUID.randomUUID(), turn, 0, start.plusMillis(200), start.plusMillis(300),
+                100, "deepseek-chat", "agent_chat", LlmTelemetry.Status.success, 200, null, usage));
+        recorder.tool(new LlmTelemetry.ToolExecution(request, turn, start.plusMillis(400), LlmTelemetry.Tool.list_tasks,
+                LlmTelemetry.Status.success));
+        recorder.tool(new LlmTelemetry.ToolExecution(request, turn, start.plusMillis(500), LlmTelemetry.Tool.count_tasks,
+                LlmTelemetry.Status.error));
+        var other = UUID.randomUUID();
+        var otherTurn = UUID.randomUUID();
+        recorder.attempt(new LlmTelemetry.Attempt(other, UUID.randomUUID(), otherTurn, 0, start.plusMillis(600),
+                start.plusMillis(700), 100, "deepseek-chat", "agent_chat", LlmTelemetry.Status.success, 200, null, usage));
+        recorder.tool(new LlmTelemetry.ToolExecution(other, otherTurn, start.plusMillis(800), LlmTelemetry.Tool.search_notes,
+                LlmTelemetry.Status.success));
+        var at = start.plusSeconds(1);
+        recorder.attempt(new LlmTelemetry.Attempt(failed, call, turn, 0, at, at.plusMillis(123), 123, "deepseek-chat",
+                "agent_chat", LlmTelemetry.Status.error, 200, LlmTelemetry.Error.invalid_response, usage, "incomplete_stream"));
+        recorder.attempt(new LlmTelemetry.Attempt(UUID.randomUUID(), call, turn, 1, start.plusSeconds(2), start.plusMillis(2100),
+                100, "deepseek-chat", "agent_chat", LlmTelemetry.Status.success, 200, null, usage));
+        awaitMonitoringCount("SELECT count(*) FROM llm_attempt WHERE call_id=?", 2, call);
+
+        var legacy = latestInvalid(start, at);
+        assertEquals(start.toString(), legacy.path("started_at").asText());
+        for (String field : List.of("detail", "previous_tool", "retry_status")) assertTrue(legacy.path(field).isNull(), field);
+        var latest = latestInvalid(start, start.plusSeconds(3));
+        assertEquals(latest, latestInvalid(at, start.plusSeconds(2)));
+        assertEquals(9, latest.size());
+        assertEquals(at.toString(), latest.path("started_at").asText());
+        assertEquals("deepseek-chat", latest.path("model").asText());
+        assertEquals("agent_chat", latest.path("operation").asText());
+        assertEquals(123, latest.path("duration_ms").asInt());
+        assertEquals(200, latest.path("http_status").asInt());
+        assertEquals("incomplete_stream", latest.path("detail").asText());
+        assertEquals("list_tasks", latest.path("previous_tool").asText());
+        assertEquals(0, latest.path("retry_count").asInt(-1));
+        assertEquals("success", latest.path("retry_status").asText());
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                () -> db.update("UPDATE llm_attempt SET error_detail='arbitrary text' WHERE request_id=?", failed));
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                () -> db.update("UPDATE llm_attempt SET error_detail='invalid_json' WHERE request_id=?", request));
+    }
+
+    private JsonNode latestInvalid(Instant from, Instant to) throws Exception {
+        return value(mvc.perform(monitor(get(MonitoringController.BASE + "/summary")
+                .param("from", from.toString()).param("to", to.toString()))).andExpect(status().isOk()))
+                .path("latest_invalid_response");
     }
 
     private MockHttpServletRequestBuilder monitor(MockHttpServletRequestBuilder request) {

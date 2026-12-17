@@ -165,6 +165,36 @@ class ObserverIntegrationTest(unittest.TestCase):
         self.assertEqual(len(self.mock.messages), 1)
         self.assertEqual(self.state.data["offset"], 7)
 
+    def test_response_incident_in_menu_and_diagnostics(self):
+        incident = dict(started_at='2026-12-17T06:59:56.616Z', model='deepseek-chat', operation='agent_chat',
+                        previous_tool='list_tasks', duration_ms=2104, http_status=200,
+                        detail='incomplete_stream', retry_count=0, retry_status='success')
+        self.mock.payload = dict(metrics(errors=1), errors_by_type={'invalid_response': 1},
+                                 latest_invalid_response=incident)
+        self.mock.updates = [update(1, '⚠️ Ошибки'), update(2, '🔍 Что происходит?')]
+        self.observer.poll(NOW)
+        self.assertEqual(len(self.mock.messages), 2)
+        for text in self.mock.messages:
+            for expected in ('17.12 09:59:56 МСК', 'Чат · deepseek-chat · HTTP 200 · 2104 мс',
+                             'Список задач', 'Поток ответа завершился не полностью',
+                             'Повтор вызова модели: успешен', 'ошибки: 1'):
+                self.assertIn(expected, text)
+        incident.update(detail=None, retry_status=None)
+        self.assertIn('Точная причина не записана', self.question('/errors'))
+        incident.update(retry_count=1)
+        self.assertIn('Ошибка на повторной попытке', self.question('/errors'))
+
+    def test_incident_never_echoes_arbitrary_fields_or_stale_time(self):
+        event = dict.fromkeys(('model', 'operation', 'http_status', 'duration_ms', 'previous_tool',
+                               'detail', 'retry_status', 'retry_count'), 'private-data')
+        event['started_at'] = '2026-12-17T06:59:00Z'
+        self.mock.payload = dict(metrics(errors=1), errors_by_type={'invalid_response': 1},
+                                 latest_invalid_response=event)
+        self.assertNotIn('private-data', self.question('/errors'))
+        for at in (None, 'private-data', '2026-12-17T07:00:00Z', '2026-12-15T07:00:00Z'):
+            event['started_at'] = at
+            self.assertNotIn('Последняя ошибка', self.question('/errors'))
+
     def test_mobile_menu_round_trip(self):
         self.mock.updates = [update(1, '/start')]
         self.observer.poll(NOW)

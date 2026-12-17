@@ -13,11 +13,28 @@ public final class LlmTelemetry {
     enum Operation { agent_intent, agent_chat, rag_answer, note_enrich }
     public enum Status { success, error, cancelled }
     public enum Error { http_429, http_5xx, http_4xx, http_other, timeout, transport, invalid_response, refused, other }
+    public enum Detail { invalid_json, invalid_utf8, invalid_response_structure, invalid_finish_reason,
+                         invalid_tool_call, incomplete_stream, response_too_large, invalid_answer }
     public enum Tool { search_notes, list_tasks, count_tasks, create_task, update_task }
 
     public record Attempt(UUID requestId, UUID callId, UUID turnId, int retryCount, Instant startedAt,
                           Instant finishedAt, long durationMs, String model, String operation, Status status,
-                          Integer httpStatus, Error errorType, Usage usage) {}
+                          Integer httpStatus, Error errorType, Usage usage, String errorDetail) {
+        public Attempt {
+            if (errorDetail != null) {
+                if (errorType != Error.invalid_response) throw new IllegalArgumentException("Unexpected error detail");
+                try { Detail.valueOf(errorDetail); }
+                catch (IllegalArgumentException unknown) { throw new IllegalArgumentException("Unknown error detail"); }
+            }
+        }
+
+        public Attempt(UUID requestId, UUID callId, UUID turnId, int retryCount, Instant startedAt,
+                       Instant finishedAt, long durationMs, String model, String operation, Status status,
+                       Integer httpStatus, Error errorType, Usage usage) {
+            this(requestId, callId, turnId, retryCount, startedAt, finishedAt, durationMs, model, operation,
+                    status, httpStatus, errorType, usage, null);
+        }
+    }
     public record ToolExecution(UUID requestId, UUID turnId, Instant finishedAt, Tool tool, Status status) {}
     public interface Sink {
         Sink NOOP = new Sink() {};
@@ -81,11 +98,12 @@ public final class LlmTelemetry {
         Usage usage = Usage.UNKNOWN;
         Status status = Status.error;
         Error error = Error.other;
+        Detail detail;
 
         void record(Sink sink, String model, Call call, int retry) {
             var event = new Attempt(id, call.id(), call.turnId(), retry, started, Instant.now(),
                     TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - nanos), safeModel(model), call.operation().name(),
-                    status, http, error, usage);
+                    status, http, error, usage, detail == null ? null : detail.name());
             try { sink.attempt(event); } catch (RuntimeException ignored) { /* telemetry is fail-open */ }
         }
     }

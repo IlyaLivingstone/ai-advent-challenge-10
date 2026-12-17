@@ -131,7 +131,8 @@ final class ToolAgent implements Agent {
             boolean failed = false;
             String checkedIntent = null;
             String retryTool = null;
-            LlmTelemetry.Call continuationRetry = null;
+            LlmTelemetry.Call retryCall = null;
+            boolean retried = false;
             while (true) {
                 checkTurn(deadline, tools);
                 var active = pending || failed || calls == MAX_CALLS ? List.of() : readOnly ? READ_TOOLS : TOOLS;
@@ -140,11 +141,22 @@ final class ToolAgent implements Agent {
                 UUID requestId;
                 // A pending draft, a failed callback or an unresolved write clarification is not public answer text.
                 boolean publicStream = !pending && !failed && (calls > 0 || clarification.isEmpty()) && retryTool == null;
-                var call = continuationRetry == null ? new LlmTelemetry.Call(LlmTelemetry.Operation.agent_chat) : continuationRetry;
-                int retry = continuationRetry == null ? 0 : 1;
-                continuationRetry = null;
+                var call = retryCall == null ? new LlmTelemetry.Call(LlmTelemetry.Operation.agent_chat) : retryCall;
+                int retry = retryCall == null ? 0 : 1;
+                retryCall = null;
                 try (var answerParts = new VerifiedAnswer(evidence, publicStream ? text -> emit(tools, deadline, text) : null)) {
-                    var reply = model.complete(messages, active, deadline, tools::cancelled, answerParts::accept, call, retry);
+                    AgentCompletions.Reply reply;
+                    try {
+                        reply = model.complete(messages, active, deadline, tools::cancelled, answerParts::accept, call, retry);
+                    } catch (AiFailure invalid) {
+                        // Only replay the HTTP exchange. Keep completed tool results and the original turn deadline.
+                        if (invalid.detail == null || invalid.detail == LlmTelemetry.Detail.response_too_large
+                                || retried || pending || failed || answerParts.published()) throw invalid;
+                        checkTurn(deadline, tools);
+                        retried = true;
+                        retryCall = call;
+                        continue;
+                    }
                     requestId = reply.requestId();
                     checkTurn(deadline, tools);
                     if (failed) return FAILURE;
@@ -161,10 +173,12 @@ final class ToolAgent implements Agent {
                                 default -> null;
                             };
                             if (retryTool != null) {
-                                 // Do not feed the premature response back as if it were a conversation turn.
-                                 messages.set(0, message("system", system + RETRY_CONTINUATION.formatted(checkedIntent, retryTool)));
-                                 continuationRetry = call;
-                                 continue;
+                                if (retried) return REPHRASE;
+                                // Do not feed the premature response back as if it were a conversation turn.
+                                messages.set(0, message("system", system + RETRY_CONTINUATION.formatted(checkedIntent, retryTool)));
+                                retried = true;
+                                retryCall = call;
+                                continue;
                             }
                         }
                         if (retryTool != null && answer.status() == AgentStatus.ANSWER && !answer.equals(REFUSAL)) answer = REPHRASE;
@@ -174,7 +188,8 @@ final class ToolAgent implements Agent {
                         }
                         return answer;
                     }
-                    if (answerParts.published()) return FAILURE;
+                    // A replay after a tool result may produce an answer, never dispatch another batch.
+                    if (answerParts.published() || (retry != 0 && calls > 0)) return FAILURE;
                 }
                 if (!requested.isArray() || active.isEmpty() || requested.size() > MAX_CALLS - calls) return FAILURE;
 
