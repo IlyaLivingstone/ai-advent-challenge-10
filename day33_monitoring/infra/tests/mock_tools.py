@@ -101,6 +101,40 @@ def container_mount_names(container):
     return "".join(mounts)
 
 
+def container_mount_objects(container):
+    bind_sources = {
+        "/models": "/opt/second-brain/models",
+        "/etc/caddy/Caddyfile": "/opt/second-brain/bootstrap/infra/Caddyfile",
+    }
+    mounts = []
+    for item in container.get("mounts", []):
+        parts = item.split(":", 2)
+        if len(parts) != 3:
+            continue
+        typ, name, destination = parts
+        if typ == "bind":
+            mounts.append(
+                {
+                    "Type": "bind",
+                    "Source": bind_sources.get(destination, "/host" + destination),
+                    "Destination": destination,
+                    "Mode": "ro",
+                    "RW": False,
+                }
+            )
+        elif typ == "volume":
+            mounts.append(
+                {
+                    "Type": "volume",
+                    "Name": name,
+                    "Source": "/var/lib/docker/volumes/" + name + "/_data",
+                    "Destination": destination,
+                    "Driver": "local",
+                }
+            )
+    return mounts
+
+
 def docker_inspect(args, state):
     fmt = None
     refs = []
@@ -122,7 +156,33 @@ def docker_inspect(args, state):
     container = find_container(state, refs[0])
     if container is None:
         return "", 1
+    if fmt == "{{json .Mounts}}":
+        return json.dumps(container_mount_objects(container)) + "\n", 0
     if fmt is None or "com.docker.compose.project" in fmt:
+        if "{{.Image}}" in fmt:
+            if "com.docker.compose.project.config_files" in fmt:
+                return "|".join(
+                    [
+                        container["id"],
+                        container["image"],
+                        container.get("status", "running"),
+                        container.get("health", ""),
+                        container.get("project", "second-brain"),
+                        container["service"],
+                        container.get("workdir", ""),
+                        container.get("configs", ""),
+                    ]
+                ) + "\n", 0
+            return "|".join(
+                [
+                    container["id"],
+                    container["image"],
+                    container.get("status", "running"),
+                    container.get("health", ""),
+                    container.get("project", "second-brain"),
+                    container["service"],
+                ]
+            ) + "\n", 0
         if "com.docker.compose.project" in fmt and "{{.Image}}" not in fmt:
             return "|".join(
                 [
@@ -131,7 +191,7 @@ def docker_inspect(args, state):
                     container.get("health", ""),
                     container.get("project", "second-brain"),
                     container["service"],
-                    container_mount_names(container),
+                    container.get("mounts", []) and " ".join(container.get("mounts", [])) + " ",
                 ]
             ) + "\n", 0
         return container_full(container), 0
