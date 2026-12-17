@@ -126,7 +126,7 @@ export function accountApi(owner: string) {
   });
 }
 
-export async function stream(response: Response, receive: (event: StreamEvent) => void) {
+export async function stream<Event = StreamEvent>(response: Response, receive: (event: Event) => boolean | void) {
   const reader = response.body?.getReader();
   if (!reader) throw new Error('Empty stream');
   const decoder = new TextDecoder();
@@ -136,7 +136,7 @@ export async function stream(response: Response, receive: (event: StreamEvent) =
     if (text.startsWith('data:')) data.push(text.slice(5).replace(/^ /, ''));
     if (!text && data.length) {
       const json = data.join('\n'); data = [];
-      receive(JSON.parse(json) as StreamEvent);
+      return receive(JSON.parse(json) as Event);
     }
   };
   try {
@@ -144,8 +144,11 @@ export async function stream(response: Response, receive: (event: StreamEvent) =
       const { value, done } = await reader.read();
       rest += decoder.decode(value, { stream: !done });
       let cut: number;
-      while ((cut = rest.indexOf('\n')) >= 0) { line(rest.slice(0, cut)); rest = rest.slice(cut + 1); }
-      if (done) { if (rest) line(rest); line(''); break; }
+      while ((cut = rest.indexOf('\n')) >= 0) {
+        if (line(rest.slice(0, cut)) === false) return;
+        rest = rest.slice(cut + 1);
+      }
+      if (done) { if (!rest || line(rest) !== false) line(''); break; }
     }
   } finally { void reader.cancel().catch(() => undefined); reader.releaseLock(); }
 }

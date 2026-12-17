@@ -10,6 +10,9 @@ CREATE = 'Создай задачу «Проверить резервное ко
 FAIL = 'Учебный отказ инструмента: посчитай открытые задачи.'
 NEW_TASK = 'Проверить резервное копирование'
 NEW_DATE = '2028-12-24'
+SEARCH = 'Что известно о пилоте Маяка?'
+SLOW = 'Подробно расскажи о пилоте Маяка.'
+LINK = 'Создай по этой заметке задачу проверить пилот.'
 
 
 def result(status, text):
@@ -31,7 +34,7 @@ def agent_response(payload, bump):
         envelope = json.loads(question)
         if envelope['currentUserMessage'] == SECOND and envelope['recentUserMessages'] == [MOVE]:
             intent = 'UPDATE_TASK'
-        elif envelope['currentUserMessage'] == CREATE and not envelope['recentUserMessages']:
+        elif envelope['currentUserMessage'] in (CREATE, LINK) and not envelope['recentUserMessages']:
             intent = 'CREATE_TASK'
         else:
             intent = 'NONE'
@@ -50,10 +53,26 @@ def agent_response(payload, bump):
             bump('failed_tool_returned')
             return result('ANSWER', 'ЛОЖНЫЙ ОТВЕТ: открытых задач — 999.')
         if data.get('pending') is True:
-            assert question in (SECOND, CREATE) and not active
+            assert question in (SECOND, CREATE, LINK) and not active
             bump('pending_returned')
             return result('PROPOSAL', 'Предложение готово; изменения ещё не применены.')
     assert active
+    if question in (SEARCH, SLOW):
+        if data is None:
+            return tool(1, 'search_notes', query='Маяк учебный выпуск мобильного клиента пилотная группа')
+        if not any('12 участников' in note['quote'] for note in data['notes']):
+            return result('ANSWER', 'В открытых заметках нет сведений о пилоте.')
+        return dict(content=json.dumps(dict(status='ANSWER', parts=[
+            'Маяк — учебный выпуск мобильного клиента.', 'В пилотной группе 12 участников.'
+        ]), ensure_ascii=False))
+    if question in (CREATE, LINK) and not any(t['function']['name'] == 'create_task' for t in payload['tools']):
+        return result('ANSWER', 'Включён режим только чтения. Задачи не изменены.')
+    if question == LINK:
+        previous = [json.loads(m['content']) for m in messages if m['role'] == 'assistant']
+        notes = [c for m in reversed(previous) for c in m.get('candidates', []) if c['kind'] == 'note']
+        if not notes:
+            return result('CLARIFY', 'По какой заметке создать задачу?')
+        return tool(1, 'create_task', title='Проверить пилот', noteId=notes[0]['id'])
     if question == COUNT:
         if data is None:
             return tool(1, 'search_notes', query='Маяк учебный выпуск мобильного клиента пилотная группа')

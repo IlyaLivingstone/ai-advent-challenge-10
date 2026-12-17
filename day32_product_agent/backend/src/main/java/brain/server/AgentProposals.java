@@ -15,10 +15,14 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
+import java.util.function.BooleanSupplier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 class AgentProposals {
@@ -33,13 +37,54 @@ class AgentProposals {
     private final NoteStore notes;
     private final TaskStore tasks;
     private final AgentSources sources;
+    private final ConversationStore conversations;
 
-    AgentProposals(JdbcTemplate db, ObjectMapper json, NoteStore notes, TaskStore tasks, AgentSources sources) {
+    AgentProposals(JdbcTemplate db, ObjectMapper json, NoteStore notes, TaskStore tasks, AgentSources sources,
+                   ConversationStore conversations) {
         this.db = db;
         this.json = json;
         this.notes = notes;
         this.tasks = tasks;
         this.sources = sources;
+        this.conversations = conversations;
+    }
+
+    @Transactional(timeout = 5)
+    public void enterReadOnly(UUID owner, UUID thread, BooleanSupplier cancelled) {
+        notes.lockOwner(owner);
+        if (cancelled.getAsBoolean()) throw new CancellationException();
+        db.update("""
+                UPDATE agent_proposals SET state='STALE',payload=NULL
+                WHERE owner_id=? AND thread_id=? AND state='PENDING'
+                """, owner, thread);
+        conversations.deactivate(owner, thread);
+    }
+
+    @Transactional(timeout = 5)
+    public void record(UUID owner, UUID thread, ConversationStore.NewTurn turn, BooleanSupplier cancelled) {
+        notes.lockOwner(owner);
+        if (cancelled.getAsBoolean()) throw new CancellationException();
+        var proposal = turn.reply().proposal();
+        if (proposal != null) {
+            if (turn.readOnly() || !Instant.now().isBefore(proposal.expiresAt())) throw ApiFailure.conflict(null);
+            stage(owner, thread, proposal, turn.versions());
+        } else if (!sources.current(owner, turn.versions())) throw ApiFailure.conflict(null);
+        conversations.insert(owner, thread, turn);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void beforeCommit(boolean readOnly) {
+                if (cancelled.getAsBoolean()) throw new CancellationException();
+            }
+        });
+    }
+
+    @Transactional(timeout = 5)
+    public void discard(UUID owner, UUID thread, ConversationStore.NewTurn turn) {
+        notes.lockOwner(owner);
+        var proposal = turn.reply().proposal();
+        if (proposal != null) db.update("""
+                DELETE FROM agent_proposals WHERE owner_id=? AND thread_id=? AND id=? AND state IN ('PENDING','STALE')
+                """, owner, thread, proposal.id());
+        conversations.discard(owner, thread, turn);
     }
 
     @Transactional(timeout = 5)
@@ -77,7 +122,9 @@ class AgentProposals {
         }
         if (!confirm) {
             finish(owner, request.proposalId(), "CANCELLED");
-            return cancelled(request.threadId());
+            var decision = cancelled(request.threadId());
+            conversations.resolve(owner, request.threadId(), request.proposalId(), decision);
+            return decision;
         }
 
         var payload = decode(pending.payload());
@@ -92,7 +139,9 @@ class AgentProposals {
             throw ex;
         }
         finish(owner, request.proposalId(), "CONFIRMED");
-        return confirmed(request.threadId(), result);
+        var decision = confirmed(request.threadId(), result);
+        conversations.resolve(owner, request.threadId(), request.proposalId(), decision);
+        return decision;
     }
 
     private void finish(UUID owner, UUID id, String state) {
@@ -100,8 +149,10 @@ class AgentProposals {
     }
 
     @Scheduled(fixedDelay = 60000)
-    void expire() {
+    @Transactional(timeout = 5)
+    public void expire() {
         db.update("UPDATE agent_proposals SET state='STALE',payload=NULL WHERE state='PENDING' AND expires_at<=now()");
+        conversations.expireProposals();
         db.update("DELETE FROM agent_proposals WHERE delete_after<=now()");
     }
 

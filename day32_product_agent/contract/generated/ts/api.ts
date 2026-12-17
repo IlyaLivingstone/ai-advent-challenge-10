@@ -161,6 +161,37 @@ export interface UserTask {
   updatedAt: string
 }
 
+export interface ConversationRequest {
+  threadId: string
+  question: string
+  filters?: Filters | null
+  timeZone?: string | null
+  readOnly?: boolean | null
+}
+
+export interface ConversationSummary {
+  threadId: string
+  title: string
+  updatedAt: string
+}
+
+export interface ConversationTurn {
+  question: string
+  reply: AgentReply
+  createdAt: string
+  readOnly: boolean
+}
+
+export type ConversationEventType = "step" | "source" | "delta" | "done" | "error"
+
+export interface ConversationEvent {
+  type: ConversationEventType
+  text?: string | null
+  step?: AgentStep | null
+  citation?: Citation | null
+  reply?: AgentReply | null
+}
+
 export type AgentStatus = "ANSWER" | "CLARIFY" | "PROPOSAL" | "CONFIRMED" | "CANCELLED" | "ERROR"
 
 export type AgentAction = "CREATE_TASK" | "UPDATE_TASK"
@@ -272,6 +303,15 @@ export class BrainApi {
   }
   deleteTask(id: string, baseVersion: number, idempotencyKey: string, signal?: AbortSignal): Promise<Info> {
     return this.request(`/api/v1/tasks/${encodeURIComponent(String(id))}?baseVersion=${encodeURIComponent(String(baseVersion))}`, { method: 'DELETE', headers: { 'Accept': 'application/json', 'Idempotency-Key': idempotencyKey }, signal }, false)
+  }
+  conversations(signal?: AbortSignal): Promise<ConversationSummary[]> {
+    return this.request(`/api/v1/conversations`, { method: 'GET', headers: { 'Accept': 'application/json' }, signal }, false)
+  }
+  conversationHistory(threadId: string, signal?: AbortSignal): Promise<ConversationTurn[]> {
+    return this.request(`/api/v1/conversations/${encodeURIComponent(String(threadId))}`, { method: 'GET', headers: { 'Accept': 'application/json' }, signal }, false)
+  }
+  conversationStream(body: ConversationRequest, signal?: AbortSignal): Promise<Response> {
+    return this.request(`/api/v1/conversations/stream`, { method: 'POST', headers: { 'Accept': 'text/event-stream', 'Content-Type': 'application/json' }, signal, body: JSON.stringify(body) }, true)
   }
   agentTurn(body: AgentRequest, signal?: AbortSignal): Promise<AgentReply> {
     return this.request(`/api/v1/agent/turn`, { method: 'POST', headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' }, signal, body: JSON.stringify(body) }, false)

@@ -1,5 +1,8 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import type { AgentDecisionRequest, AgentProposal, AgentReply, AgentRequest, Change, Note, NoteWrite, UserTask, TaskWrite } from '../../contract/generated/ts/api';
+import type { AgentDecisionRequest, AgentProposal, AgentReply, Change, ConversationEvent, ConversationRequest, Note, NoteWrite, UserTask, TaskWrite } from '../../contract/generated/ts/api';
+
+const sse = (...events: ConversationEvent[]) => ({ contentType: 'text/event-stream', body: events.map(event => `event: ${event.type}\r\ndata: ${JSON.stringify(event)}\r\n\r\n`).join('') });
+const done = (reply: AgentReply) => sse({ type: 'done', reply });
 
 const stamp = '2026-01-03T11:00:00Z';
 function fixture(): Note {
@@ -37,14 +40,15 @@ async function mock(context: BrowserContext, seed = [fixture()]) {
       return json({ changes, cursor: changes.at(-1)?.cursor ?? after, hasMore: false });
     }
     if (path === '/events') return route.fulfill({ contentType: 'text/event-stream', body: ': connected\n\n' });
-    if (path === '/chat') {
-      const { filters } = request.postDataJSON();
+    if (path === '/conversations/stream') {
+      const { filters, threadId } = request.postDataJSON();
       if (!filters.tags.includes('дизайн')) return reject(400);
       const first = fixture();
-      const sse = (type: string, value: Record<string, unknown> = {}) => `event: ${type}\r\ndata: ${JSON.stringify({ type, ...value })}\r\n\r\n`;
-      return route.fulfill({ contentType: 'text/event-stream', body: sse('delta', { text: 'Нужно ' }) + sse('delta', { text: 'нарисовать макет.' }) + sse('source', { citation: { id: first.id, version: 1, title: first.title, quote: first.text } }) + sse('done') });
+      const citation = { id: first.id, version: 1, title: first.title ?? 'План проекта', quote: first.text };
+      return route.fulfill(sse({ type: 'delta', text: 'Нужно ' }, { type: 'delta', text: 'нарисовать макет.' }, { type: 'source', citation },
+        { type: 'done', reply: agentReply(threadId, 'ANSWER', 'Нужно нарисовать макет.', { citations: [citation] }) }));
     }
-    if (path.startsWith('/chat/')) return json([]);
+    if (path === '/conversations' || path.startsWith('/conversations/')) return json([]);
     if (path === '/search' || path.endsWith('/related')) return json([]);
     if (path === '/tasks') return json(owner === 'one' ? [...tasks.values()] : []);
     if (path.startsWith('/tasks/')) {
@@ -124,13 +128,13 @@ test('настольная библиотека, задачи, темы и ис�
   await nav.getByRole('button', { name: 'Задачи' }).click();
   await expect(page.getByRole('checkbox', { name: 'Нарисовать макет' })).toBeVisible();
   await nav.getByRole('button', { name: 'Чат' }).click();
-  await page.getByRole('button', { name: 'Чат по заметкам' }).click();
+  await expect(page.getByRole('button', { name: 'Чат по заметкам' })).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Навигация телефона' })).toBeHidden();
   const filters = page.getByRole('complementary', { name: 'Фильтры чата' });
   await expect(filters).toBeVisible();
   await filters.getByLabel('Теги').fill('дизайн');
-  await page.getByLabel('Вопрос к базе знаний').fill('Какой план?');
-  await page.getByRole('button', { name: 'Спросить' }).click();
+  await page.getByLabel('Сообщение в чат').fill('Какой план?');
+  await page.getByRole('button', { name: 'Отправить' }).click();
   await expect(page.getByText('Нужно нарисовать макет.', { exact: true })).toBeVisible();
   const source = page.getByRole('button', { name: /^1\. План проекта/ });
   await expect(source).toBeVisible();
@@ -139,6 +143,8 @@ test('настольная библиотека, задачи, темы и ис�
   await testInfo.attach('desktop-chat', { path: screenshot, contentType: 'image/png' });
   await source.click();
   await expect(page.getByLabel('Заголовок')).toHaveValue('План проекта');
+  await page.getByRole('button', { name: 'К диалогу', exact: true }).click();
+  await expect(source).toBeVisible();
 });
 
 for (const width of [320, 390]) {
@@ -153,14 +159,13 @@ for (const width of [320, 390]) {
     expect((await sync.boundingBox())!.height).toBeLessThanOrEqual(42);
     await expect(page.getByRole('navigation', { name: 'Основная навигация' })).toBeHidden();
     await nav.getByRole('button', { name: 'Чат' }).click();
-    await page.getByRole('button', { name: 'Чат по заметкам' }).click();
     const filters = page.getByRole('complementary', { name: 'Фильтры чата' });
     const toggle = page.getByRole('button', { name: 'Фильтры', exact: true });
     await expect(filters).toBeHidden();
     await toggle.click(); await expect(filters).toBeVisible();
     await filters.getByLabel('Теги').fill('дизайн');
     await toggle.click(); await expect(filters).toBeHidden();
-    const question = page.getByLabel('Вопрос к базе знаний');
+    const question = page.getByLabel('Сообщение в чат');
     await question.fill('Какой план?');
     await question.press('Enter');
     const source = page.getByRole('button', { name: /^1\. План проекта/ });
@@ -174,8 +179,8 @@ for (const width of [320, 390]) {
     await source.click();
     await expect(page.getByLabel('Заголовок')).toHaveValue('План проекта');
     await expect(page.getByRole('searchbox')).toBeHidden();
-    await page.getByRole('button', { name: 'К списку', exact: true }).click();
-    await expect(page.getByRole('searchbox')).toBeVisible();
+    await page.getByRole('button', { name: 'К диалогу', exact: true }).click();
+    await expect(source).toBeVisible();
   });
 }
 
@@ -248,6 +253,41 @@ test('конфликт версии сохраняет обе версии за�
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
   await expect(page.getByText('Сохранено', { exact: true }).last()).toBeVisible();
   expect(api.data('one').notes.get(fixture().id)?.version).toBe(3);
+});
+
+test('пустая правая панель: одинаковый CTA, обе темы и один плюс на телефоне', async ({ context, page }, testInfo) => {
+  await page.setViewportSize({ width: 1200, height: 844 });
+  const { state } = await mock(context, []); await page.goto('/'); await login(page);
+  const nav = page.getByRole('navigation', { name: 'Основная навигация' });
+  const panel = page.locator('.editor-empty');
+  const measure = () => panel.getByRole('button').evaluate(button => {
+    const style = getComputedStyle(button), rect = button.getBoundingClientRect();
+    const hint = button.previousElementSibling!.getBoundingClientRect();
+    return { gap: rect.top - hint.bottom, center: Math.round(rect.left + rect.width / 2), padding: style.padding,
+      height: rect.height, border: style.borderRadius, bg: style.backgroundColor, color: style.color };
+  });
+  for (const theme of ['light', 'dark']) {
+    if (await page.locator('html').getAttribute('data-theme') !== theme) {
+      await page.getByRole('button', { name: /Светлая тема|Тёмная тема/ }).click();
+    }
+    await nav.getByRole('button', { name: 'Заметки' }).click();
+    await expect(panel.getByRole('button', { name: 'Новая заметка' })).toBeVisible();
+    const reference = await measure();
+    await nav.getByRole('button', { name: 'Задачи' }).click();
+    await expect(page.getByRole('button', { name: 'Новая задача', exact: true })).toHaveCount(2);
+    await expect(panel.getByRole('button', { name: 'Новая задача' })).toBeVisible();
+    expect(await measure()).toEqual(reference);
+    await page.screenshot({ path: testInfo.outputPath(`task-empty-${theme}.png`) });
+    await panel.getByRole('button', { name: 'Новая задача' }).click();
+    await expect(page.getByLabel('Название задачи')).toHaveValue('');
+    await nav.getByRole('button', { name: 'Заметки' }).click();
+    expect(state.taskKeys).toEqual([]);
+  }
+  await nav.getByRole('button', { name: 'Задачи' }).click();
+  await page.setViewportSize({ width: 740, height: 844 });
+  await expect(panel).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Новая задача', exact: true })).toHaveCount(1);
+  expect(state.tasks.size).toBe(0);
 });
 
 test('мобильные задачи: создание без заметки, офлайн-правка, повтор, завершение и удаление', async ({ context, page }) => {
@@ -459,40 +499,142 @@ const proposalId = 'cedd151c-fae1-4059-9310-7ba09e6d5158';
 const agentReply = (threadId: string, status: AgentReply['status'], text: string, rest: Partial<AgentReply> = {}): AgentReply =>
   ({ threadId, status, text, steps: [], citations: [], ...rest });
 
+test('единая история: загружает старый диалог, восстанавливает предложение и режим чтения', async ({ context, page }) => {
+  await mock(context);
+  const legacy = '0550dd8f-7713-4958-a5d1-ae6742451560';
+  const newTurn: ConversationRequest[] = [];
+  let holdLegacy = false, release!: () => void;
+  const delayed = new Promise<void>(resolve => { release = resolve; });
+  const proposal: AgentProposal = { id: proposalId, taskId: agentId, action: 'CREATE_TASK', expiresAt: new Date(Date.now() + 120_000).toISOString(),
+    after: { title: 'Отчёт', baseVersion: 0, priority: 'NORMAL', done: false } };
+  await context.route('**/api/v1/conversations', route => route.fulfill({ json: [
+    { threadId: agentId, title: 'Создай отчёт', updatedAt: stamp }, { threadId: legacy, title: 'Запрос из старого чата', updatedAt: stamp },
+  ] }));
+  await context.route(`**/api/v1/conversations/${legacy}`, async route => {
+    if (holdLegacy) await delayed;
+    await route.fulfill({ json: [
+      { question: 'Запрос из старого чата', reply: agentReply(legacy, 'ANSWER', 'Ответ из старого чата.'), createdAt: stamp, readOnly: true },
+    ] });
+  });
+  await context.route(`**/api/v1/conversations/${agentId}`, route => route.fulfill({ json: [
+    { question: 'Создай отчёт', reply: agentReply(agentId, 'PROPOSAL', 'Предлагаю задачу.', { proposal }), createdAt: stamp, readOnly: false },
+    ...newTurn.map(({ question }) => ({ question, reply: agentReply(agentId, 'ANSWER', 'Задача не изменена.'), createdAt: stamp, readOnly: true })),
+  ] }));
+  await context.route('**/api/v1/conversations/stream', route => {
+    const body = route.request().postDataJSON() as ConversationRequest;
+    newTurn.push(body);
+    return route.fulfill(done(agentReply(body.threadId, 'ANSWER', 'Задача не изменена.')));
+  });
+  await page.goto('/'); await login(page);
+  const chat = page.getByRole('button', { name: 'Чат', exact: true });
+  await chat.click();
+  const input = page.getByLabel('Сообщение в чат');
+  await page.getByRole('button', { name: 'Сколько у меня открытых задач?' }).click();
+  await expect(input).toHaveValue('Сколько у меня открытых задач?');
+  const history = page.getByRole('button', { name: 'История', exact: true });
+  const readOnly = page.getByRole('checkbox', { name: 'Только чтение' });
+  await history.click(); await page.getByRole('button', { name: /^Запрос из старого чата/ }).click();
+  await expect(page.getByText('Ответ из старого чата.')).toBeVisible();
+  await expect(readOnly).toBeChecked();
+  await history.click(); await page.getByRole('button', { name: /^Создай отчёт/ }).click();
+  const confirm = page.getByRole('button', { name: 'Подтвердить' });
+  await expect(confirm).toBeEnabled();
+  await readOnly.check(); await expect(confirm).toBeDisabled();
+  await input.fill('Сколько задач сейчас?'); await input.press('Enter');
+  await expect(page.getByText('Задача не изменена.')).toBeVisible();
+  expect(newTurn).toMatchObject([{ threadId: agentId, readOnly: true }]);
+  await page.reload(); await chat.click();
+  await expect(page.getByText('Задача не изменена.')).toBeVisible();
+  await expect(readOnly).toBeChecked();
+  await expect(confirm).toHaveCount(0);
+  holdLegacy = true;
+  await history.click(); await page.getByRole('button', { name: /^Запрос из старого чата/ }).click();
+  await expect(page.getByText('Загрузка диалога…', { exact: true })).toBeVisible();
+  try { await page.getByRole('button', { name: 'Новый диалог' }).click(); }
+  finally { release(); }
+  await expect(page.getByRole('heading', { name: 'Чем помочь?' })).toBeVisible();
+  await expect(page.getByText('Ответ из старого чата.')).toHaveCount(0);
+});
+
+test('поток: промежуточный текст и остановка без позднего ответа', async ({ context, page }) => {
+  await mock(context);
+  await page.addInitScript(() => {
+    const upstream = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      if (!String(input).endsWith('/conversations/stream')) return upstream(input, init);
+      const body = JSON.parse(String(init?.body)) as { threadId: string; question: string };
+      const encoder = new TextEncoder();
+      const packet = (event: unknown) => encoder.encode(`data: ${JSON.stringify(event)}\r\n\r\n`);
+      const source = new ReadableStream<Uint8Array>({ start(controller) {
+        const partial = packet({ type: 'delta', text: 'Часть ответа' });
+        controller.enqueue(partial.slice(0, 27)); controller.enqueue(partial.slice(27));
+        if (body.question === 'Ответ до конца') {
+          controller.enqueue(packet({ type: 'done', reply: { threadId: body.threadId, status: 'ANSWER', text: 'Полный ответ.', steps: [], citations: [] } }));
+          return;
+        }
+        init?.signal?.addEventListener('abort', () => {
+          document.documentElement.dataset.chatAborted = 'true';
+          controller.error(new DOMException('Aborted', 'AbortError'));
+        }, { once: true });
+      } });
+      return Promise.resolve(new Response(source, { headers: { 'Content-Type': 'text/event-stream' } }));
+    };
+  });
+  await page.goto('/'); await login(page);
+  await page.getByRole('button', { name: 'Чат', exact: true }).click();
+  const input = page.getByLabel('Сообщение в чат');
+  await input.fill('Долгий запрос'); await input.press('Enter');
+  await expect(page.getByText('Часть ответа', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Остановить', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-chat-aborted', 'true');
+  await expect(page.getByText('Ответ остановлен.')).toBeVisible();
+  await expect(input).toBeEnabled();
+  await page.getByRole('button', { name: 'Новый диалог' }).click();
+  await input.fill('Ответ до конца'); await input.press('Enter');
+  await expect(page.getByText('Полный ответ.')).toBeVisible();
+  await expect(page.getByText('Часть ответа', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Остановить', exact: true })).toHaveCount(0);
+});
+
 test('агент в PWA: RAG, шаги, переход к источнику и точный подсчёт', async ({ context, page }) => {
   await page.setViewportSize({ width: 320, height: 844 });
   await mock(context);
-  const turns: AgentRequest[] = [];
-  await context.route('**/api/v1/agent/turn', route => {
-    const body = route.request().postDataJSON() as AgentRequest;
+  const turns: ConversationRequest[] = [];
+  await context.route('**/api/v1/conversations/stream', route => {
+    const body = route.request().postDataJSON() as ConversationRequest;
     turns.push(body);
     const first = fixture();
-    return route.fulfill({ json: turns.length === 1 ? agentReply(body.threadId, 'ANSWER', 'Нужно сделать макет.', {
+    return route.fulfill(done(turns.length === 1 ? agentReply(body.threadId, 'ANSWER', 'Нужно сделать макет.', {
       steps: [{ tool: 'search_notes', summary: 'Найден один фрагмент', success: true }],
       citations: [{ id: first.id, version: 1, title: first.title ?? 'План проекта', quote: first.text }],
     }) : agentReply(body.threadId, 'ANSWER', 'Найдена 1 открытая задача.', {
       steps: [{ tool: 'count_tasks', summary: 'Всего: 1', success: true }],
-    }) });
+    })));
   });
   await page.goto('/'); await login(page);
   const nav = page.getByRole('navigation', { name: 'Навигация телефона' });
   const chat = nav.getByRole('button', { name: 'Чат' });
   await chat.click();
-  await expect(page.getByRole('heading', { name: 'Агент' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Чат', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Фильтры', exact: true }).click();
   await page.getByLabel('Теги').fill('дизайн');
   await page.getByRole('button', { name: 'Фильтры', exact: true }).click();
-  const question = page.getByLabel('Сообщение агенту');
+  const question = page.getByLabel('Сообщение в чат');
   await question.fill('Что было запланировано?'); await question.press('Enter');
+  const steps = page.getByText('Шаги · 1', { exact: true });
+  await expect(page.getByText('Найден один фрагмент')).toBeHidden();
+  await steps.first().click();
   await expect(page.getByText('Найден один фрагмент')).toBeVisible();
   const source = page.getByRole('button', { name: /^1\. План проекта/ });
   await expect(source).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await source.click();
   await expect(page.getByLabel('Заголовок')).toHaveValue('План проекта');
-  await chat.click(); await expect(source).toBeVisible();
+  await page.getByRole('button', { name: 'К диалогу' }).click(); await expect(source).toBeVisible();
+  await expect(page.getByText('Найден один фрагмент')).toBeVisible();
   await question.fill('А сколько открытых задач?'); await question.press('Enter');
   await expect(page.getByText('Найдена 1 открытая задача.')).toBeVisible();
+  await steps.last().click();
   await expect(page.getByText('Готово · Подсчёт задач')).toBeVisible();
   expect(turns[0].threadId).toBe(turns[1].threadId);
   expect(turns[0].filters?.tags).toEqual(['дизайн']);
@@ -507,7 +649,7 @@ test('агент в PWA: RAG, шаги, переход к источнику и 
 test('уточнение, отмена, однократное подтверждение и обновление списка задач', async ({ context, page }) => {
   const { state } = await mock(context);
   const before = [...state.tasks.values()][0];
-  const turns: AgentRequest[] = [], decisions: AgentDecisionRequest[] = [];
+  const turns: ConversationRequest[] = [], decisions: AgentDecisionRequest[] = [];
   let release!: () => void;
   const acknowledge = new Promise<void>(resolve => { release = resolve; });
   const proposal = (create: boolean): AgentProposal => ({
@@ -516,11 +658,12 @@ test('уточнение, отмена, однократное подтверж�
     before: create ? undefined : before,
     after: { title: create ? 'Подготовить отчёт' : before.title, baseVersion: create ? 0 : before.version, done: !create, priority: 'HIGH', dueDate: '2027-01-10', noteId: before.noteId },
   });
-  await context.route('**/api/v1/agent/turn', route => {
-    const body = route.request().postDataJSON() as AgentRequest;
+  await context.route('**/api/v1/conversations/stream', route => {
+    const body = route.request().postDataJSON() as ConversationRequest;
     turns.push(body);
-    if (turns.length === 1) return route.fulfill({ json: agentReply(body.threadId, 'CLARIFY', 'Какую задачу завершить?') });
-    return route.fulfill({ json: agentReply(body.threadId, 'PROPOSAL', 'Проверьте предложение.', { proposal: proposal(turns.length === 3) }) });
+    if (turns.length === 1) return route.fulfill(done(agentReply(body.threadId, 'CLARIFY', 'Какую задачу завершить?')));
+    return route.fulfill(done(agentReply(body.threadId, 'PROPOSAL', 'Проверьте предложение.', { proposal: proposal(turns.length === 3),
+      steps: [{ tool: 'list_tasks', success: true, summary: 'Проверили задачу' }] })));
   });
   await context.route('**/api/v1/agent/decision', async route => {
     const body = route.request().postDataJSON() as AgentDecisionRequest;
@@ -534,7 +677,7 @@ test('уточнение, отмена, однократное подтверж�
   await page.goto('/'); await login(page);
   const nav = page.getByRole('navigation', { name: 'Основная навигация' });
   await nav.getByRole('button', { name: 'Чат' }).click();
-  const question = page.getByLabel('Сообщение агенту');
+  const question = page.getByLabel('Сообщение в чат');
   await question.fill('Заверши задачу'); await question.press('Enter');
   await expect(page.getByText('Нужно уточнение', { exact: true })).toBeVisible();
   await expect(question).toHaveAttribute('placeholder', 'Ответьте на уточняющий вопрос…');
@@ -563,6 +706,10 @@ test('уточнение, отмена, однократное подтверж�
     expect(state.tasks.size).toBe(1);
   } finally { release(); }
   await expect(page.getByText('Изменение сохранено')).toBeVisible();
+  const resolved = page.locator('.chat-turn').last();
+  await expect(resolved.getByRole('region', { name: 'Предложение агента' })).toHaveCount(0);
+  await resolved.getByText('Шаги · 1', { exact: true }).click();
+  await expect(resolved.getByText('Проверили задачу', { exact: true })).toBeVisible();
   await nav.getByRole('button', { name: 'Задачи' }).click();
   await expect(page.getByRole('checkbox', { name: 'Подготовить отчёт' })).toBeVisible();
   expect(decisions).toEqual([
@@ -575,14 +722,14 @@ test('агент: сбой инструмента, потеря ответа, р
   await mock(context, []);
   let turn = 0;
   const decisions: AgentDecisionRequest[] = [];
-  await context.route('**/api/v1/agent/turn', route => {
-    const { threadId } = route.request().postDataJSON() as AgentRequest;
-    if (++turn === 1) return route.fulfill({ json: agentReply(threadId, 'ERROR', 'Не удалось прочитать задачи.', { steps: [{ tool: 'list_tasks', summary: 'Список недоступен', success: false }] }) });
-    return route.fulfill({ json: agentReply(threadId, 'PROPOSAL', 'Проверьте задачу.', { proposal: {
+  await context.route('**/api/v1/conversations/stream', route => {
+    const { threadId } = route.request().postDataJSON() as ConversationRequest;
+    if (++turn === 1) return route.fulfill(sse({ type: 'step', step: { tool: 'list_tasks', summary: 'Список недоступен', success: false } }, { type: 'error', text: 'Не удалось прочитать задачи.' }));
+    return route.fulfill(done(agentReply(threadId, 'PROPOSAL', 'Проверьте задачу.', { proposal: {
       id: turn > 2 ? '07b57957-945f-47a4-87c9-26672d5a5c60' : proposalId,
       taskId: agentId, action: 'CREATE_TASK', expiresAt: new Date(Date.now() + (turn > 2 ? -60_000 : 120_000)).toISOString(),
       after: { title: 'Отправить макет', baseVersion: 0, priority: 'NORMAL', done: false },
-    } }) });
+    } })));
   });
   await context.route('**/api/v1/agent/decision', route => {
     decisions.push(route.request().postDataJSON());
@@ -590,8 +737,9 @@ test('агент: сбой инструмента, потеря ответа, р
   });
   await page.goto('/'); await login(page);
   await page.getByRole('button', { name: 'Чат', exact: true }).click();
-  const question = page.getByLabel('Сообщение агенту');
+  const question = page.getByLabel('Сообщение в чат');
   await question.fill('Покажи задачи'); await question.press('Enter');
+  await page.getByText('Шаги · 1', { exact: true }).click();
   await expect(page.getByText('Ошибка · Список задач')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Подтвердить' })).toHaveCount(0);
   await question.fill('Создай задачу отправить макет'); await question.press('Enter');

@@ -19,7 +19,7 @@ android {
         else if (!legacy) applicationIdSuffix = ".agent32"
         val apiOrigin = if (isolated) "http://10.0.2.2:8032/" else "https://"
         buildConfigField("String", "DEFAULT_API_ORIGIN", "\"$apiOrigin\"")
-        resValue("string", "app_name", if (isolated) "Second Brain · Day 32" else "Second Brain · Агент")
+        resValue("string", "app_name", if (isolated) "Second Brain · Day 32" else "Second Brain")
     }
     buildFeatures { compose = true; buildConfig = true }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.10" }

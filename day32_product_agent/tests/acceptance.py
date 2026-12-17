@@ -86,7 +86,7 @@ class Api:
             require(response.code in expected, f'{method} {path}: HTTP {response.code}, ожидался {status}')
             if sse:
                 require(response.headers.get_content_type() == 'text/event-stream', path + ': SSE Content-Type')
-                return parse_sse(response)
+                return parse_sse(response, conversation=path == '/conversations/stream')
             result = json.load(response)
             if response.code != 200:
                 require(isinstance(result, dict) and 'code' in result and 'message' in result,
@@ -94,14 +94,17 @@ class Api:
             return result if response.code == 200 or not isinstance(status, tuple) else None
 
 
-def parse_sse(stream):
+def parse_sse(stream, *, conversation=False):
+    kinds = {'delta', 'source', 'done', 'error'}
+    if conversation:
+        kinds.add('step')
     kind, data, events = None, [], []
     for line in stream:
         line = line.decode().rstrip('\r\n')
         if not line:
             if data:
                 event = json.loads('\n'.join(data))
-                require(kind == event.get('type') and kind in ('delta', 'source', 'done', 'error'), 'тип SSE')
+                require(kind == event.get('type') and kind in kinds, 'тип SSE')
                 events.append(event)
                 if kind in ('done', 'error'):
                     return events

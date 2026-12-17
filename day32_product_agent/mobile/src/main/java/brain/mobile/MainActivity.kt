@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -15,7 +16,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val app = application as BrainApplication
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF245B4D), secondary = Color(0xFF50645A), background = Color(0xFFFAFCF9))) {
+            MaterialTheme(colorScheme = brainColors(isSystemInDarkTheme())) {
                 val account by app.remote.identity.collectAsStateWithLifecycle()
                 val active = account
                 if (active == null) LoginScreen(app)
@@ -173,8 +173,15 @@ private fun AccountScreen(app: BrainApplication, account: Identity) {
     }
     var menu by remember { mutableStateOf(false) }
     var logout by remember { mutableStateOf(false) }
-    val chat = remember { ChatState() }
+    val chat = remember(account) { ChatState(ChatPreferences(app, account)) }
+    val chatList = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    // Hoisted above card navigation so returning from a source doesn't move the viewport.
+    LaunchedEffect(chat.scrollRevision) {
+        if (chat.preview != null) chatList.scrollToItem(chat.turns.size)
+        else if (chat.turns.isNotEmpty()) chatList.scrollToItem(chat.turns.lastIndex)
+        else chatList.scrollToItem(0)
+    }
     LaunchedEffect(account, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             app.schedule(account)
@@ -195,6 +202,8 @@ private fun AccountScreen(app: BrainApplication, account: Identity) {
     val wide = maxWidth > 740.dp
     val listWidth = (maxWidth * 0.39f).coerceAtMost(410.dp)
     val section = active?.tab ?: tab
+    val createNote = { open(CardRoute(Tab.Notes, newId(), creating = true)) }
+    val createTask = { open(CardRoute(Tab.Tasks, newId(), creating = true)) }
     Scaffold(
         modifier = Modifier.imePadding(),
         topBar = { TopAppBar(
@@ -221,31 +230,34 @@ private fun AccountScreen(app: BrainApplication, account: Identity) {
                 onClick = { leave { tab = destination; routes = arrayListOf() } },
                 icon = { Text(destination.symbol, style = MaterialTheme.typography.titleLarge) }, label = { Text(destination.title) }) }
         } },
-        floatingActionButton = { if (section == Tab.Notes && (active == null || wide))
-            ExtendedFloatingActionButton(onClick = { open(CardRoute(Tab.Notes, newId(), creating = true)) }, text = { Text("Новая заметка") }, icon = { Text("+") }) }
+        floatingActionButton = { if (!wide && section == Tab.Notes && active == null)
+            ExtendedFloatingActionButton(onClick = createNote, text = { Text("Новая заметка") }, icon = { Text("+") }) }
     ) { padding ->
         Row(Modifier.fillMaxSize().padding(padding)) {
             if (active == null || wide) {
                 val side = wide && (section == Tab.Notes || section == Tab.Tasks)
                 Box(if (side) Modifier.width(listWidth).fillMaxHeight() else Modifier.fillMaxSize()) {
                     when (section) {
-                        Tab.Notes -> NotesScreen(cards, notesFilter, { notesFilter = it }, notesList) { open(CardRoute(Tab.Notes, it)) }
+                        Tab.Notes -> NotesScreen(cards, notesFilter, { notesFilter = it }, notesList,
+                            create = createNote.takeIf { wide }, selected = active?.takeIf { it.tab == Tab.Notes }?.id) { open(CardRoute(Tab.Notes, it)) }
                         Tab.Tasks -> if (loadedTasks == null) LinearProgressIndicator(Modifier.fillMaxWidth()) else
                             TasksScreen(app, account, local, tasks, activeTask?.id, filter, { filter = it }, query, { query = it }, today, taskList,
                                 navigationBusy, { done ->
                                     val body = taskSession?.visible(item, activeTask?.seedNote)
                                     if (body != null) taskSession.change(body.copy(done = done), item)
                                 },
-                                { open(CardRoute(Tab.Tasks, newId(), creating = true)) }, { open(CardRoute(Tab.Tasks, it)) })
+                                 createTask, { open(CardRoute(Tab.Tasks, it)) })
                         Tab.Search -> SearchScreen(app, account, cards) { open(CardRoute(Tab.Notes, it), linked = true) }
-                        Tab.Chat -> ChatScreen(app, account, chat, scope) { open(CardRoute(Tab.Notes, it), linked = true) }
+                        Tab.Chat -> ChatScreen(app, account, chat, scope, chatList) { open(CardRoute(Tab.Notes, it), linked = true) }
                     }
                 }
             }
             if (wide && (section == Tab.Tasks || section == Tab.Notes)) VerticalDivider()
             if (active == null) {
-                if (wide && (section == Tab.Tasks || section == Tab.Notes)) Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                    Text(if (section == Tab.Tasks) "Выберите задачу или создайте новую" else "Выберите заметку или создайте новую")
+                if (wide && (section == Tab.Tasks || section == Tab.Notes)) {
+                    val tasksSection = section == Tab.Tasks
+                    EmptyCardPane(Modifier.weight(1f).fillMaxHeight(), tasksSection, !navigationBusy,
+                        if (tasksSection) createTask else createNote)
                 }
             } else key(active.id) {
                 Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -279,6 +291,21 @@ private fun AccountScreen(app: BrainApplication, account: Identity) {
             logout = false
             leave { app.stop(account); app.remote.logout(account) }
         }) { Text("Выйти") } }, dismissButton = { TextButton(onClick = { logout = false }) { Text("Отмена") } })
+}
+
+@Composable
+private fun EmptyCardPane(modifier: Modifier, tasks: Boolean, enabled: Boolean, create: () -> Unit) {
+    Box(modifier.padding(16.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(if (tasks) "Выберите задачу или создайте новую" else "Выберите заметку или создайте новую")
+            CreateCardButton(tasks, create, enabled)
+        }
+    }
+}
+
+@Composable
+internal fun CreateCardButton(tasks: Boolean, create: () -> Unit, enabled: Boolean = true) {
+    Button(enabled = enabled, onClick = create) { Text(if (tasks) "+ Новая задача" else "+ Новая заметка") }
 }
 
 @Composable

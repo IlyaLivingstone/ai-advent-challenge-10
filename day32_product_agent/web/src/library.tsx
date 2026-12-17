@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { Hit, Note, NoteWrite } from '../../contract/generated/ts/api';
 import { type Draft, type Operation, Store, valid, writeOf } from './data';
-import { Icon } from './icons';
+import { Icon, type IconName } from './icons';
 
 export const statuses = { PENDING:'В очереди ИИ', PROCESSING:'ИИ обрабатывает', READY:'Обработано ИИ', FAILED:'Ошибка ИИ', PRIVATE:'Приватная — без ИИ' };
 export const tagsOf = (value: string) => [...new Set(value.split(',').map(x => x.trim()).filter(Boolean))];
@@ -11,6 +11,11 @@ export type Entry = { id: string; note?: Note; draft?: Draft; op?: Operation };
 export const bodyOf = (item: Entry) => item.draft?.body ?? writeOf(item.note);
 export function Library({ editing, children }: { editing: boolean; children: ReactNode }) {
   return <main className={`library ${editing ? 'editing' : ''}`}>{children}</main>;
+}
+export function EmptyEditor({ icon, title, hint, action, onAction, back = false }: {
+  icon: IconName; title: string; hint: string; action: string; onAction(): void; back?: boolean;
+}) {
+  return <div className="empty editor-empty"><div className="emblem"><Icon name={icon}/></div><h2>{title}</h2><p>{hint}</p><button className="primary" onClick={onAction}><Icon name={back ? 'back' : 'plus'}/>{action}</button></div>;
 }
 export function SearchBox({ id, label, value, onChange }: { id?: string; label: string; value: string; onChange(value: string): void }) {
   return <div className="search-box"><Icon name="search"/><input id={id} type="search" aria-label={label} value={value} onChange={event => onChange(event.target.value)} placeholder={label}/></div>;
@@ -39,7 +44,7 @@ export function NoteList({ items, selected, open, onNew, sending }: {
   })}</div>;
 }
 export function Editor({ children, item, store, sending, open, onBack, onError, network, linked }: {
-  children: ReactNode; item: Entry; store: Store; sending: string | null; open(id: string): void; onBack(): void; onError(error: string): void; network: string; linked: boolean;
+  children: ReactNode; item: Entry; store: Store; sending: string | null; open(id: string): void; onBack(): void; onError(error: string): void; network: string; linked?: 'tasks' | 'chat';
 }) {
   const [local, setLocal] = useState<Draft>();
   const [tagText, setTagText] = useState<string>();
@@ -87,7 +92,7 @@ export function Editor({ children, item, store, sending, open, onBack, onError, 
     catch { onError('Не удалось обработать конфликт.'); }
   };
   return <article className="editor">
-    <EditorTop onBack={onBack} alwaysBack={linked} backLabel={linked ? 'К задаче' : undefined}>{unsaved ? <span className="status bad">Текст ещё не записан</span> : pendingWrite ? <span className="status" role="status">{pendingWrite}</span> : <Label item={item} sending={sending}/>}<button type="button" className={`icon-button ${body.favorite ? 'toggled' : ''}`} aria-label="Избранное" title="Избранное" aria-pressed={body.favorite} disabled={disabled} onClick={() => patch({ favorite: !body.favorite })}><Icon name="star"/></button></EditorTop>
+    <EditorTop onBack={onBack} alwaysBack={!!linked} backLabel={linked === 'chat' ? 'К диалогу' : linked === 'tasks' ? 'К задаче' : undefined}>{unsaved ? <span className="status bad">Текст ещё не записан</span> : pendingWrite ? <span className="status" role="status">{pendingWrite}</span> : <Label item={item} sending={sending}/>}<button type="button" className={`icon-button ${body.favorite ? 'toggled' : ''}`} aria-label="Избранное" title="Избранное" aria-pressed={body.favorite} disabled={disabled} onClick={() => patch({ favorite: !body.favorite })}><Icon name="star"/></button></EditorTop>
     <div className="editor-scroll"><form id="note-form" className="note-form" onSubmit={save}>
       <input className="note-title" aria-label="Заголовок" placeholder="Без названия" value={body.title ?? ''} disabled={disabled} onChange={event => patch({ title: event.target.value })}/>
       <div className="note-flags">

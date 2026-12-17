@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Second Brain",
-    "version": "1.2.0"
+    "version": "1.3.0"
   },
   "security": [
     {
@@ -826,6 +826,77 @@
         ]
       }
     },
+    "/api/v1/conversations": {
+      "get": {
+        "operationId": "conversations",
+        "responses": {
+          "200": {
+            "description": "Visible conversations of the authenticated owner, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/ConversationSummary" }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          }
+        }
+      }
+    },
+    "/api/v1/conversations/{threadId}": {
+      "get": {
+        "operationId": "conversationHistory",
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Visible completed turns, oldest first; empty for an unknown thread",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/ConversationTurn" }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          }
+        }
+      }
+    },
+    "/api/v1/conversations/stream": {
+      "post": {
+        "operationId": "conversationStream",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConversationRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "SSE: step, source and delta events followed by one done or error",
+            "content": { "text/event-stream": { "schema": { "$ref": "#/components/schemas/ConversationEvent" } } }
+          },
+          "default": {
+            "description": "Request rejected",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          }
+        }
+      }
+    },
     "/api/v1/agent/turn": {
       "post": {
         "operationId": "agentTurn",
@@ -1489,6 +1560,51 @@
             "type": "string",
             "format": "date-time"
           }
+        }
+      },
+      "ConversationRequest": {
+        "type": "object",
+        "required": ["threadId", "question"],
+        "properties": {
+          "threadId": { "type": "string", "format": "uuid" },
+          "question": { "type": "string", "minLength": 1, "maxLength": 4000 },
+          "filters": { "$ref": "#/components/schemas/Filters" },
+          "timeZone": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "readOnly": { "type": "boolean", "default": false }
+        }
+      },
+      "ConversationSummary": {
+        "type": "object",
+        "required": ["threadId", "title", "updatedAt"],
+        "properties": {
+          "threadId": { "type": "string", "format": "uuid" },
+          "title": { "type": "string" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "ConversationTurn": {
+        "type": "object",
+        "required": ["question", "reply", "createdAt", "readOnly"],
+        "properties": {
+          "question": { "type": "string" },
+          "reply": { "$ref": "#/components/schemas/AgentReply" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "readOnly": { "type": "boolean" }
+        }
+      },
+      "ConversationEventType": {
+        "type": "string",
+        "enum": ["step", "source", "delta", "done", "error"]
+      },
+      "ConversationEvent": {
+        "type": "object",
+        "required": ["type"],
+        "properties": {
+          "type": { "$ref": "#/components/schemas/ConversationEventType" },
+          "text": { "type": "string" },
+          "step": { "$ref": "#/components/schemas/AgentStep" },
+          "citation": { "$ref": "#/components/schemas/Citation" },
+          "reply": { "$ref": "#/components/schemas/AgentReply" }
         }
       },
       "AgentStatus": {

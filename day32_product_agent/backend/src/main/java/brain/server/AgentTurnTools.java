@@ -17,6 +17,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /** One synchronous callback bound to a single authenticated turn. Callbacks never write. */
@@ -38,11 +41,21 @@ final class AgentTurnTools implements Agent.Tools {
     private final Map<UUID, Citation> citations = new LinkedHashMap<>();
     private final Map<UUID, Candidate> candidates = new LinkedHashMap<>();
     private final List<AgentStep> steps = new ArrayList<>();
+    private final boolean readOnly;
+    private final BooleanSupplier disconnected;
+    private final Consumer<ConversationEvent> emit;
     private AgentProposal proposal;
     private boolean failed;
+    private int streamed;
 
     AgentTurnTools(UUID owner, Filters filters, String userInput, TaskStore tasks, AgentSources sources,
                    Supplier<Knowledge> knowledge, ObjectMapper json, AgentSources.Versions previous) {
+        this(owner, filters, userInput, tasks, sources, knowledge, json, previous, false, () -> false, null);
+    }
+
+    AgentTurnTools(UUID owner, Filters filters, String userInput, TaskStore tasks, AgentSources sources,
+                   Supplier<Knowledge> knowledge, ObjectMapper json, AgentSources.Versions previous,
+                   boolean readOnly, BooleanSupplier disconnected, Consumer<ConversationEvent> emit) {
         this.owner = owner;
         this.filters = filters;
         this.userInput = userInput.toLowerCase(Locale.ROOT);
@@ -50,13 +63,35 @@ final class AgentTurnTools implements Agent.Tools {
         this.sources = sources;
         this.knowledge = knowledge;
         this.json = json;
+        this.readOnly = readOnly;
+        this.disconnected = disconnected;
+        this.emit = emit;
         noteVersions = new LinkedHashMap<>(previous.notes());
         taskVersions = new LinkedHashMap<>(previous.tasks());
     }
 
+    @Override public boolean readOnly() { return readOnly; }
+    @Override public boolean cancelled() { return disconnected.getAsBoolean() || Thread.currentThread().isInterrupted(); }
+
+    @Override public void delta(String text) {
+        checkCancelled();
+        if (emit == null || failed || proposal != null || text == null || text.isEmpty()) return;
+        if (!NoteValidation.storable(text, 4000 - streamed) || !sources.current(owner, versions())) {
+            failed = true;
+            throw ApiFailure.invalid();
+        }
+        streamed += text.length();
+        emit.accept(new ConversationEvent(ConversationEventType.delta, text, null, null, null));
+    }
+
+    private void checkCancelled() { if (cancelled()) throw new CancellationException(); }
+
     @Override public String call(String name, String raw) {
+        checkCancelled();
+        var oldCitations = emit == null ? Set.<UUID>of() : Set.copyOf(citations.keySet());
         try {
             if (failed || steps.size() >= MAX_CALLS || proposal != null || name == null || !TOOLS.contains(name)
+                    || (readOnly && (name.equals("create_task") || name.equals("update_task")))
                     || raw == null || raw.length() > 16_000 || !sources.current(owner, versions())) throw ApiFailure.invalid();
             JsonNode args = json.readerFor(JsonNode.class).with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                     .with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION).readValue(raw);
@@ -71,12 +106,25 @@ final class AgentTurnTools implements Agent.Tools {
                 steps.removeLast();
                 throw ApiFailure.invalid();
             }
+            checkCancelled();
+            if (emit != null) {
+                emit.accept(new ConversationEvent(ConversationEventType.step, null, steps.getLast(), null, null));
+                for (var entry : citations.entrySet()) if (!oldCitations.contains(entry.getKey())) {
+                    checkCancelled();
+                    if (!sources.current(owner, versions())) throw ApiFailure.conflict(null);
+                    emit.accept(new ConversationEvent(ConversationEventType.source, null, null, entry.getValue(), null));
+                }
+            }
             return result;
+        } catch (CancellationException closed) {
+            throw closed;
         } catch (RuntimeException | JsonProcessingException invalid) {
             failed = true;
             if (steps.size() < MAX_CALLS) {
                 var safeName = name != null && TOOLS.contains(name) ? name : "unknown";
-                steps.add(new AgentStep(safeName, FAILED_TOOL, false));
+                var step = new AgentStep(safeName, FAILED_TOOL, false);
+                steps.add(step);
+                if (emit != null) emit.accept(new ConversationEvent(ConversationEventType.step, null, step, null, null));
             }
             return encode(Map.of("ok", false, "error", FAILED_TOOL));
         }

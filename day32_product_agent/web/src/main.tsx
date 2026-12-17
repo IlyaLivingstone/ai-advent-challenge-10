@@ -3,11 +3,10 @@ import { createRoot } from 'react-dom/client';
 import { liveQuery } from 'dexie';
 import type { Hit } from '../../contract/generated/ts/api';
 import { message, restore, signIn, signOut, watchAuth, type Identity } from './api';
-import { AgentChat } from './agent-chat';
 import { Chat } from './chat';
 import { Store, localIdle, type TaskEntry, writeOf } from './data';
 import { Icon, type IconName } from './icons';
-import { Editor, Library, NoteList, SearchBox, bodyOf, titleOf, type Entry } from './library';
+import { Editor, EmptyEditor, Library, NoteList, SearchBox, bodyOf, titleOf, type Entry } from './library';
 import { usePwa } from './pwa';
 import './styles.css';
 import { TaskBrowse, TaskEditor, LinkedTasks, newTask, taskTitle, type TaskFilter, type TaskGuard } from './tasks';
@@ -47,8 +46,6 @@ function Workspace({ identity, onLogout, theme, toggleTheme }: { identity: Ident
   const guard = useRef<TaskGuard>(null);
   const changing = useRef(false);
   const historyOwner = useMemo(() => crypto.randomUUID(), [store]);
-  const [classicChat, setClassicChat] = useState(false);
-  const [classicOpened, setClassicOpened] = useState(false);
   const [view, setView] = useState<View>('all');
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<Hit[] | null>(null);
@@ -108,7 +105,9 @@ function Workspace({ identity, onLogout, theme, toggleTheme }: { identity: Ident
     return () => window.removeEventListener('popstate', pop);
   });
   const go = (next: Section) => { if (next !== section || route.id) void move({ section: next }); };
-  const open = (id: string) => { if (selected !== id) void move({ section: 'notes', id }); };
+  const open = (id: string) => {
+    if (selected !== id) void move({ section: 'notes', id, origin: section === 'chat' ? route : route.origin });
+  };
   const linkedRoute = (target: Location) => route.origin?.section === target.section && route.origin?.id === target.id ? route.origin : { ...target, origin: route };
   const openLinkedNote = (id: string) => {
     if (items.some(item => item.id === id && item.note && item.op?.kind !== 'delete')) void move(linkedRoute({ section: 'notes', id }));
@@ -172,20 +171,16 @@ function Workspace({ identity, onLogout, theme, toggleTheme }: { identity: Ident
       {section === 'notes' ? <Library editing={Boolean(selected)}>
         <section className="browse"><div className="heading"><div className="eyebrow">БИБЛИОТЕКА</div><div className="browse-title"><h1>Заметки</h1><button className="primary icon-button mobile-only" onClick={() => void create()} aria-label="Новая заметка"><Icon name="plus"/></button></div><p>Ваши мысли в одном месте</p></div><div className="browse-tools"><SearchBox id="search-notes" label="Поиск по заметкам" value={query} onChange={setQuery}/><nav className="views" aria-label="Категории заметок">{views.map(([key,label,icon]) => <button key={key} aria-pressed={view === key} onClick={() => switchView(key)}><Icon name={icon}/>{label}</button>)}</nav></div>
         <div className="browse-scroll">{!loaded ? <div className="empty">Загрузка…</div> : <NoteList items={visible} selected={selected} open={open} onNew={() => void create()} sending={sending}/>}{query.trim() && view !== 'private' && <div className="semantic"><button onClick={() => void serverSearch()} disabled={searching || network === 'offline'}><Icon name="spark"/>{searching ? 'Ищем…' : 'Смысловой поиск'}</button>{hits && (hits.length ? hits.map(hit => <button className="hit" key={hit.id} onClick={() => open(hit.id)}><strong>{hit.title}</strong><span>{hit.excerpt}</span></button>) : <p className="muted">Нет результатов</p>)}</div>}</div></section>
-        {item ? <Editor key={item.id} item={item} store={store} sending={sending} open={open} onBack={back} onError={setError} network={network} linked={route.origin?.section === 'tasks'}><LinkedTasks item={item} actions={taskActions}/></Editor> : <div className="empty editor-empty"><div className="emblem"><Icon name="notes"/></div><h2>{selected ? 'Заметка недоступна на устройстве' : 'Выберите заметку'}</h2><p>{selected ? 'Подключитесь к сети или вернитесь к списку.' : 'Или создайте новую, чтобы записать мысль.'}</p><button className="primary" onClick={() => selected ? back() : void create()}><Icon name={selected ? 'back' : 'plus'}/>{selected ? 'К списку' : 'Новая заметка'}</button></div>}
+        {item ? <Editor key={item.id} item={item} store={store} sending={sending} open={open} onBack={back} onError={setError} network={network} linked={route.origin?.section === 'notes' ? undefined : route.origin?.section}><LinkedTasks item={item} actions={taskActions}/></Editor> : <EmptyEditor icon="notes" title={selected ? 'Заметка недоступна на устройстве' : 'Выберите заметку'} hint={selected ? 'Подключитесь к сети или вернитесь назад.' : 'Или создайте новую, чтобы записать мысль.'} action={selected ? route.origin?.section === 'chat' ? 'К диалогу' : 'К списку' : 'Новая заметка'} back={!!selected} onAction={() => selected ? back() : void create()}/>}
       </Library> : section === 'tasks' ? <Library editing={Boolean(taskId)}>
         <TaskBrowse actions={taskActions} loaded={tasksLoaded} filter={taskFilter} setFilter={setTaskFilter} query={taskQuery} setQuery={setTaskQuery}/>
         {activeTask ? <TaskEditor key={taskId} entry={activeTask} store={store} items={items} guard={guard} initiallyNew={Boolean(route.seed)} linked={route.origin?.section === 'notes'} onBack={back} openNote={openLinkedNote}
-          onResolved={id => commitRoute(id ? { ...route, id, seed: undefined } : route.origin ?? { section: 'tasks' }, 'replace')}/> : <div className="empty editor-empty"><div className="emblem"><Icon name="tasks"/></div><h2>Выберите задачу</h2><p>Или создайте новую, чтобы запланировать дело.</p></div>}
+          onResolved={id => commitRoute(id ? { ...route, id, seed: undefined } : route.origin ?? { section: 'tasks' }, 'replace')}/> : <EmptyEditor icon="tasks" title="Выберите задачу" hint="Или создайте новую, чтобы запланировать дело." action="Новая задача" onAction={() => taskActions.create()}/>}
       </Library> : null}
-      <main className="workspace-screen" hidden={section !== 'chat' || classicChat}>
-        <AgentChat store={store} open={open} network={network} visible={section === 'chat' && !classicChat}
-          showClassic={() => { setClassicOpened(true); setClassicChat(true); }}
+      <main className="workspace-screen" hidden={section !== 'chat'}>
+        <Chat store={store} open={open} network={network} visible={section === 'chat'}
           labelNote={id => { const entry = items.find(note => note.id === id); return entry ? titleOf(bodyOf(entry)) : id; }}/>
       </main>
-      {classicOpened && <main className="workspace-screen" hidden={section !== 'chat' || !classicChat}>
-        <Chat store={store} open={open} network={network} showAgent={() => setClassicChat(false)}/>
-      </main>}
     </div>
     <nav className={`bottom-nav${section === 'tasks' ? ' without-create' : ''}`} aria-label="Навигация телефона">{sections.map(([key, label]) => <button key={key} aria-current={section === key ? 'page' : undefined} onClick={() => go(key)}><Icon name={key}/>{label}</button>)}{section !== 'tasks' && <button onClick={createHere}><Icon name="plus"/>Создать</button>}</nav>
     <div className="sr-only" aria-live="polite">{item ? titleOf(bodyOf(item)) : activeTask && taskTitle(activeTask)}</div>
