@@ -1,0 +1,25 @@
+server:
+  port: 8033
+  address: 127.0.0.1
+  forward-headers-strategy: none
+spring:
+  jackson:
+    default-property-inclusion: non_null
+  mvc:
+    problemdetails:
+      enabled: false
+management:
+  endpoints:
+    access:
+      default: none
+    web:
+      exposure:
+        include: prometheus
+  endpoint:
+    prometheus:
+      access: read-only
+brain:
+  invite: ${BRAIN_INVITE:}
+  version: ${BRAIN_VERSION:dev}
+  worker:
+    enabled: true

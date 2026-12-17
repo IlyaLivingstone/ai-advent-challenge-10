@@ -1,0 +1,207 @@
+name: day33-monitoring
+
+x-service: &service
+  restart: unless-stopped
+  logging:
+    driver: local
+    options:
+      max-size: '10m'
+      max-file: '3'
+
+services:
+  db:
+    <<: *service
+    image: ${DB_IMAGE:-pgvector/pgvector:0.8.1-pg16}
+    networks: [data]
+    environment:
+      POSTGRES_DB: ${BRAIN_DB_NAME:-day33_monitoring}
+      POSTGRES_USER: brain
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -h, '127.0.0.1', -U, brain, -d, '${BRAIN_DB_NAME:-day33_monitoring}']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    <<: *service
+    image: ${API_IMAGE:-day33-monitoring-api:local}
+    build:
+      context: .
+      dockerfile: infra/api.Dockerfile
+      args:
+        BRAIN_VERSION: ${BRAIN_VERSION:-local}
+    networks: [edge, data, monitoring]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      BRAIN_INVITE: ${BRAIN_INVITE:?Set BRAIN_INVITE in .env}
+      BRAIN_VERSION: ${BRAIN_VERSION:-local}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${BRAIN_DB_NAME:-day33_monitoring}
+      SPRING_DATASOURCE_USERNAME: brain
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      SPRING_FLYWAY_ENABLED: 'true'
+      SERVER_PORT: 8080
+      SERVER_ADDRESS: 0.0.0.0
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      BRAIN_MODEL_DIR: /models
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      BRAIN_DEEPSEEK_BASE_URL: ${BRAIN_DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+      BRAIN_DEEPSEEK_MODEL: ${BRAIN_DEEPSEEK_MODEL:-deepseek-chat}
+      BRAIN_MONITOR_TOKEN: ${BRAIN_MONITOR_TOKEN:?Set BRAIN_MONITOR_TOKEN in .env}
+      BRAIN_MONITOR_RETENTION_DAYS: ${BRAIN_MONITOR_RETENTION_DAYS:-30}
+      BRAIN_LLM_TARIFF_VERSION: ${BRAIN_LLM_TARIFF_VERSION:-}
+      BRAIN_LLM_INPUT_HIT_USD_PER_MTOK: ${BRAIN_LLM_INPUT_HIT_USD_PER_MTOK:-}
+      BRAIN_LLM_INPUT_MISS_USD_PER_MTOK: ${BRAIN_LLM_INPUT_MISS_USD_PER_MTOK:-}
+      BRAIN_LLM_OUTPUT_USD_PER_MTOK: ${BRAIN_LLM_OUTPUT_USD_PER_MTOK:-}
+    volumes:
+      - model_data:/models:ro
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --show-error, --max-time, '3', 'http://127.0.0.1:8080/api/v1/health']
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 15
+
+  web:
+    <<: *service
+    image: ${WEB_IMAGE:-day33-monitoring-web:local}
+    build:
+      context: .
+      dockerfile: infra/web.Dockerfile
+      args:
+        BRAIN_VERSION: ${BRAIN_VERSION:-local}
+    networks: [edge]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8081/release.txt']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  caddy:
+    <<: *service
+    image: ${CADDY_IMAGE:-day33-monitoring-caddy:local}
+    build:
+      context: .
+      dockerfile: infra/caddy.Dockerfile
+    networks: [edge]
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    environment:
+      BRAIN_SITE: ${BRAIN_SITE:-:80}
+    ports:
+      - '127.0.0.1:${BRAIN_HTTP_PORT:-8033}:80/tcp'
+      - '127.0.0.1:${BRAIN_HTTPS_PORT:-8433}:443/tcp'
+      - '127.0.0.1:${BRAIN_HTTPS_PORT:-8433}:443/udp'
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:2019/config/']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  prometheus:
+    <<: *service
+    image: ${PROMETHEUS_IMAGE:-day33-monitoring-prometheus:local}
+    build:
+      context: .
+      dockerfile: infra/prometheus.Dockerfile
+    networks: [monitoring]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION_TIME:-15d}
+      - --storage.tsdb.retention.size=${PROMETHEUS_RETENTION_SIZE:-512MB}
+    volumes:
+      - prometheus_data:/prometheus
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:9090/-/ready']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  grafana:
+    <<: *service
+    image: ${GRAFANA_IMAGE:-day33-monitoring-grafana:local}
+    build:
+      context: .
+      dockerfile: infra/grafana.Dockerfile
+    # Keep metrics access separate from loopback publishing; an internal bridge
+    # alone cannot publish a port reliably across Docker runtimes.
+    networks: [monitoring, grafana_access]
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false'
+      GF_PLUGINS_PREINSTALL_DISABLED: 'true'
+    ports:
+      - '127.0.0.1:${GRAFANA_PORT:-3033}:3000'
+    volumes:
+      - grafana_data:/var/lib/grafana
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:3000/api/health']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  observer:
+    <<: *service
+    image: ${OBSERVER_IMAGE:-day33-monitoring-observer:local}
+    build:
+      context: ./observer
+    networks: [monitoring, observer_egress]
+    # No dependency on api health: observer must keep running through API/LLM outages.
+    read_only: true
+    tmpfs: [/tmp]
+    environment:
+      OBSERVER_API_BASE_URL: http://api:8080
+      OBSERVER_PROMETHEUS_URL: http://prometheus:9090
+      BRAIN_MONITOR_TOKEN: ${BRAIN_MONITOR_TOKEN:?Set BRAIN_MONITOR_TOKEN in .env}
+      OBSERVER_STATE_DIR: /state
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_OWNER_ID: ${TELEGRAM_OWNER_ID:-}
+      TELEGRAM_API_BASE_URL: ${TELEGRAM_API_BASE_URL:-https://api.telegram.org}
+      OBSERVER_REPORT_TZ: ${OBSERVER_REPORT_TZ:-Europe/Moscow}
+      OBSERVER_REPORT_TIME: ${OBSERVER_REPORT_TIME:-09:00}
+      OBSERVER_INTERVAL_SECONDS: ${OBSERVER_INTERVAL_SECONDS:-15}
+      OBSERVER_ALERT_WINDOW_SECONDS: ${OBSERVER_ALERT_WINDOW_SECONDS:-300}
+      OBSERVER_ALERT_MIN_ATTEMPTS: ${OBSERVER_ALERT_MIN_ATTEMPTS:-5}
+      OBSERVER_ERROR_WARN_RATE: ${OBSERVER_ERROR_WARN_RATE:-0.05}
+      OBSERVER_ERROR_CRIT_RATE: ${OBSERVER_ERROR_CRIT_RATE:-0.15}
+      OBSERVER_SLOW_P95_MS: ${OBSERVER_SLOW_P95_MS:-15000}
+      OBSERVER_OUTAGE_SECONDS: ${OBSERVER_OUTAGE_SECONDS:-60}
+      OBSERVER_DAILY_BUDGET_USD: ${OBSERVER_DAILY_BUDGET_USD:-}
+    volumes:
+      - observer_data:/state
+
+networks:
+  edge:
+  data:
+    internal: true
+  monitoring:
+    internal: true
+  grafana_access:
+  observer_egress:
+
+volumes:
+  db_data:
+  model_data:
+  caddy_data:
+  caddy_config:
+  prometheus_data:
+  grafana_data:
+  observer_data:

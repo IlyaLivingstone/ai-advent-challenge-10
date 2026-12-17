@@ -1,0 +1,33 @@
+.workspace-screen[hidden] { display: none; }
+.agent-layout .chat-heading { position: relative; }
+.chat-turn { display: flex; flex-direction: column; gap: .75rem; min-width: 0; }
+.chat-read-only { align-self: flex-start; }
+.chat-examples { display: flex; flex-wrap: wrap; justify-content: center; gap: .45rem; margin-top: .8rem; }
+.chat-examples button { font-size: .9rem; }
+.chat-history { position: absolute; z-index: 4; top: calc(100% + 4px); right: 8px; width: min(365px, calc(100% - 16px)); max-height: 50dvh; overflow: auto; padding: .65rem; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shade); }
+.history-heading { display: flex; align-items: center; justify-content: space-between; }
+.history-row { display: grid; width: 100%; justify-content: stretch; text-align: left; overflow-wrap: anywhere; margin: .25rem 0; }
+.history-row[aria-current] { border-color: var(--accent); background: var(--soft); }
+.history-row time { font-size: .8rem; color: var(--muted); }
+.agent-layout .bubble { overflow-wrap: anywhere; }
+.agent-steps, .agent-proposal { margin-top: .75rem; padding: .65rem .75rem; border: 1px solid var(--line); border-radius: 8px; }
+.agent-steps summary { cursor: pointer; font-weight: 700; }
+.agent-steps ol { margin: .25rem 0 0; padding-left: 1.25rem; }
+.agent-steps li + li { margin-top: .35rem; }
+.agent-steps li > span { font-size: .83em; }
+.agent-proposal { background: var(--panel); }
+.agent-proposal h2 { margin-bottom: .2rem; }
+.agent-fields { margin: .5rem 0; }
+.agent-fields > div { display: grid; gap: .15rem .5rem; padding: .3rem .4rem; border-top: 1px solid var(--line); }
+.agent-fields > .changed { background: var(--soft); }
+.agent-fields.comparing > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.agent-fields dt { grid-column: 1 / -1; color: var(--muted); font-size: .82em; font-weight: 700; }
+.agent-fields dd { margin: 0; white-space: pre-wrap; }
+.agent-fields small { display: block; }
+.agent-buttons { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .55rem; }
+@media (max-width: 740px) {
+  .agent-layout .chat-heading { display: block; }
+  .agent-layout .chat-heading .actions { justify-content: flex-start; margin: 0 0 .35rem; padding-left: 13px; }
+  .agent-layout .chat-filters { top: 150px; max-height: calc(100% - 158px); }
+  .agent-layout textarea:disabled { opacity: .8; }
+}

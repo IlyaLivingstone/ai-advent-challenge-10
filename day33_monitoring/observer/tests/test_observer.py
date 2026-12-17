@@ -1,0 +1,394 @@
+from contextlib import contextmanager
+from dataclasses import replace
+from datetime import datetime, time, timedelta, timezone
+from decimal import Decimal
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import tempfile
+from threading import Thread
+import unittest
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
+from zoneinfo import ZoneInfo
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from clients import SourceError, Telegram
+from config import Config
+from main import Observer, State
+from report import answer, window
+
+
+NOW = datetime(2026, 12, 17, 7, tzinfo=timezone.utc)
+MOCK_TOKEN = "123456:SYNTHETIC-token"
+OWNER = 42
+
+
+def metrics(total=8, errors=0, spend=0.005, known=None, p95=890, cancelled=0):
+    known = (total if spend is not None else 0) if known is None else known
+    return {"attempts": total, "turns": min(2, total), "successes": total - errors - cancelled,
+            "errors": errors, "cancelled": cancelled, "retries": min(1, total),
+            "input_tokens": 240 if total else None, "output_tokens": 60 if total else None,
+            "cache_hit_tokens": 0 if total else None, "cache_miss_tokens": 240 if total else None,
+            "usage_known_attempts": min(5, total), "cost_known_attempts": known, "cost_usd": spend,
+            "duration_ms": {"p95": p95}, "errors_by_type": {"http_429": errors} if errors else {},
+            "tools": {"search_notes": {"success": 4, "error": 1}} if total else {}}
+
+
+def update(i, text, *, sender=OWNER, chat=OWNER, chat_type="private", **message_props):
+    return {"update_id": i, "message": {"from": {"id": sender, "is_bot": False},
+                                        "chat": {"id": chat, "type": chat_type}, "text": text, **message_props}}
+
+
+class Fixture:
+    def __init__(self):
+        self.payload = metrics()
+        self.health = True
+        self.scrape = "1"
+        self.summary_failure = False
+        self.send_failure = False
+        self.updates = []
+        self.messages = []
+        self.requests = []
+        self.redirect = False
+        self.by_window = None
+
+    def alter(self, method, uri, headers, body):
+        url = urlsplit(uri)
+        query = parse_qs(url.query)
+        self.requests.append((method, url.path, query, headers.get("Authorization")))
+        if method == "POST" and url.path == f"/bot{MOCK_TOKEN}/getUpdates":
+            return 200, {"ok": True, "result": self.updates}
+        if method == "POST" and url.path == f"/bot{MOCK_TOKEN}/sendMessage":
+            assert body["chat_id"] == OWNER
+            if self.send_failure:
+                return 200, {"ok": False}
+            self.messages.append(body["text"])
+            return 200, {"ok": True, "result": {"message_id": 1}}
+        if method == "GET" and url.path == "/internal/monitoring/v1/summary":
+            assert headers["Authorization"] == "Bearer synthetic-monitor"
+            if self.redirect:
+                return 302, {}
+            if self.summary_failure:
+                return 503, {}
+            return 200, self.by_window(query) if self.by_window else self.payload
+        if method == "GET" and url.path == "/internal/monitoring/v1/top":
+            assert headers["Authorization"] == "Bearer synthetic-monitor"
+            item = {"request_id": "00000000-0000-0000-0000-000000000001", "cost_usd": 0.000002,
+                    "duration_ms": 800, "operation": "agent_chat", "status": "success"}
+            if query["group"] == ["turn"]:
+                item.update(turn_id="00000000-0000-0000-0000-000000000002", attempts=3, cost_known_attempts=2)
+            return 200, {"items": [item]}
+        if method == "GET" and url.path == "/api/v1/health":
+            return (200, {"status": "UP"}) if self.health else (503, {})
+        if method == "GET" and url.path == "/api/v1/query":
+            assert query == {"query": ['up{job="second-brain"}']}
+            result = [] if self.scrape is None else [{"value": [0, self.scrape]}]
+            return 200, {"status": "success", "data": {"resultType": "vector", "result": result}}
+        raise AssertionError((method, url.path))
+
+
+@contextmanager
+def serve(fixture):
+    class Handler(BaseHTTPRequestHandler):
+        def handle_request(self):
+            length = int(self.headers.get("Content-Length", 0))
+            body = json.loads(self.rfile.read(length)) if length else None
+            status, payload = fixture.alter(self.command, self.path, self.headers, body)
+            raw = json.dumps(payload).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            if status == 302:
+                self.send_header("Location", "/api/v1/health")
+            self.end_headers()
+            self.wfile.write(raw)
+
+        do_GET = do_POST = handle_request
+
+        def log_message(self, *_):
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}"
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+class ObserverIntegrationTest(unittest.TestCase):
+    def setUp(self):
+        self.mock = Fixture()
+        root = self.enterContext(tempfile.TemporaryDirectory())
+        url = self.enterContext(serve(self.mock))
+        self.cfg = Config(api=url, prometheus=url, monitor_token="synthetic-monitor", telegram_token=MOCK_TOKEN,
+                          telegram_origin=url, owner=OWNER, state_dir=root)
+        self.start_observer()
+
+    def start_observer(self):
+        self.state = State(self.cfg.state_dir)
+        self.addCleanup(self.state.close)
+        self.observer = Observer(self.cfg, self.state)
+
+    def restart(self):
+        self.state.close()
+        self.start_observer()
+
+    def question(self, text):
+        return answer(text, NOW, self.cfg.zone, self.observer.monitor, alert_window=self.cfg.window)
+
+    def test_owner_private_only_and_persisted_offset(self):
+        self.mock.payload = metrics(errors=2, cancelled=1, known=3)
+        self.mock.updates = [
+            update(1, "/summary", sender=99, chat=99), update(2, "/summary", chat=-4, chat_type="group"),
+            update(3, "/summary", sender=23), update(4, "/summary", chat=23),
+            update(5, "/summary", forward_origin={}), update(6, "Расход за последние 2 часа"),
+        ]
+        self.observer.poll(NOW)
+        self.assertEqual(len(self.mock.messages), 1)
+        text = self.mock.messages[0]
+        for expected in ("2026-12-17 08:00:00+03:00", "2/7", "28.57%", "повторы: 1", "0.005 USD",
+                         "3/8 попыток", "неполная сумма", "вход 240", "cache hit 0", "p95: 890 мс",
+                         "search_notes: 4 OK / 1 ошибок"):
+            self.assertIn(expected, text)
+        auth_queries = [request for request in self.mock.requests if request[3] is not None]
+        self.assertEqual(len(auth_queries), 1)
+        self.assertEqual(auth_queries[0][2], {"from": ["2026-12-17T05:00:00Z"], "to": ["2026-12-17T07:00:00Z"]})
+        self.restart()
+        self.observer.poll(NOW)
+        self.assertEqual(len(self.mock.messages), 1)
+        self.assertEqual(self.state.data["offset"], 7)
+
+    def test_top_and_comparison_use_fixed_gets(self):
+        top = self.question("Топ дорогих и медленных по ходам с 2026-12-01 по 2026-12-02")
+        self.assertIn("Топ дорогих ходов", top)
+        self.assertIn("Топ медленных ходов", top)
+        self.assertIn("2/3 попыток · неполная сумма", top)
+        self.assertIn("2026-12-03 00:00:00+03:00", top)
+        self.assertEqual(len(self.mock.requests), 2)
+        self.assertTrue(all(method == "GET" and path.endswith("/top") and q["group"] == ["turn"]
+                            for method, path, q, _ in self.mock.requests))
+        self.mock.by_window = lambda query: metrics(total=0, spend=None, p95=None) if query["to"] == ["2026-12-15T21:00:00Z"] else metrics()
+        self.assertIn("попытки: 0 → 8", self.question("Сравни расход вчера"))
+
+    def test_diagnostic_via_telegram_uses_configured_window(self):
+        self.cfg = replace(self.cfg, window=185)
+        self.restart()
+        self.mock.payload = metrics(errors=2, cancelled=1, p95=15250)
+        self.mock.payload["errors_by_type"] = {"http_429": 1, "timeout": 1}
+        self.mock.scrape = "0"
+        self.mock.updates = [update(1, "Что происходит?"), update(2, "«ЧТО  происходит, С СЕРВИСОМ?!»")]
+        self.observer.poll(NOW)
+        self.assertEqual(len(self.mock.messages), 2)
+        self.assertEqual(self.mock.messages[0], self.mock.messages[1])
+        for expected in ("2026-12-17 09:56:55+03:00; 2026-12-17 10:00:00+03:00",
+                         "http_429: 1, timeout: 1", "28.57% (2/7)", "p95: 15250 мс",
+                         "API health — UP", "Prometheus scrape — не подтверждён UP"):
+            self.assertIn(expected, self.mock.messages[0])
+        queries = [q for method, path, q, _ in self.mock.requests if method == "GET" and path.endswith("/summary")]
+        self.assertEqual(queries, [{"from": ["2026-12-17T06:56:55Z"], "to": ["2026-12-17T07:00:00Z"]}] * 2)
+
+    def test_diagnostic_explicit_period_and_no_guessed_period(self):
+        cases = (
+            ("Что происходит с сервисом, за последние 2 часа?!", "2026-12-17T05:00:00Z", "2026-12-17T07:00:00Z"),
+            ("Что происходит? Вчера.", "2026-12-15T21:00:00Z", "2026-12-16T21:00:00Z"),
+            ("Что происходит с сервисом сегодня?", "2026-12-16T21:00:00Z", "2026-12-17T07:00:00Z"),
+            ("Что происходит с сервисом с 2026-12-01 по 2026-12-02?", "2026-11-30T21:00:00Z", "2026-12-02T21:00:00Z"),
+        )
+        for text, start, end in cases:
+            with self.subTest(text=text):
+                self.mock.requests.clear()
+                result = self.question(text)
+                self.assertIn("На 2026-12-17 10:00:00+03:00", result)
+                self.assertEqual(self.mock.requests[0][2], {"from": [start], "to": [end]})
+        self.mock.requests.clear()
+        for text in ("Что происходит за прошлый год?", "Что происходит понедельник?", "Что происходит за 32 дня?"):
+            self.assertIn("Не удалось определить период", self.question(text))
+        self.assertEqual(self.mock.requests, [])
+
+    def test_diagnostic_source_failure_and_empty_sample_are_distinct(self):
+        self.mock.summary_failure = True
+        self.mock.health = False
+        self.mock.scrape = None
+        result = self.question("Что происходит с сервисом")
+        self.assertIn("Источник данных мониторинга недоступен", result)
+        self.assertIn("API health — не подтверждён UP", result)
+        self.assertIn("Prometheus scrape — нет данных", result)
+        self.assertNotIn("Попытки LLM: 0", result)
+        self.mock.summary_failure = False
+        self.mock.payload = metrics(total=0, spend=None, p95=None)
+        result = self.question("Что происходит?")
+        self.assertIn("Попытки LLM: 0", result)
+        self.assertIn("Типы ошибок: ошибок не зарегистрировано", result)
+        self.assertIn("Доля ошибок без отмен: нет данных", result)
+        self.assertIn("p95: нет данных", result)
+        self.mock.payload = metrics(errors=2, p95=None)
+        self.mock.payload["errors_by_type"] = {"http_429": 1}
+        self.assertIn("http_429: 1, нет данных о типе: 1", self.question("Что происходит?"))
+
+    def test_regular_commands_keep_their_own_sources_and_period(self):
+        self.assertIn("Я отвечаю только", self.question("/help"))
+        self.assertEqual(self.mock.requests, [])
+        self.assertIn("API health — UP; Prometheus scrape — UP", self.question("/status"))
+        self.assertEqual([path for _, path, _, _ in self.mock.requests], ["/api/v1/health", "/api/v1/query"])
+        self.mock.requests.clear()
+        self.assertIn("Расход:", self.question("/summary"))
+        self.assertEqual(len(self.mock.requests), 1)
+        self.assertEqual(self.mock.requests[0][2], {"from": ["2026-12-16T21:00:00Z"], "to": ["2026-12-17T07:00:00Z"]})
+
+    def test_no_data_errors_and_redirect(self):
+        self.mock.payload = metrics(total=0, spend=None, p95=None)
+        text = self.question("/summary вчера")
+        self.assertIn("Попытки: 0", text)
+        self.assertIn("p95 и доля ошибок: нет данных", text)
+        self.mock.summary_failure = True
+        self.assertIn("недоступен; чисел нет", self.question("/summary вчера"))
+        self.mock.summary_failure = False
+        self.mock.redirect = True
+        self.assertIn("недоступен; чисел нет", self.question("/summary вчера"))
+        self.assertFalse(any(path.endswith("/health") for _, path, _, _ in self.mock.requests))
+
+    def test_zero_and_malformed_usage(self):
+        self.mock.payload = metrics(spend=0)
+        self.assertIn("Расход: 0 USD", self.question("расход"))
+        self.mock.payload["cost_known_attempts"] = 0
+        self.assertIn("недоступен; чисел нет", self.question("расход"))
+
+    def test_period_rejected_without_fetch(self):
+        for text in ("расход за прошлый год", "расход за 32 дня", "расход 2026-13-01", "расход за 0 часов"):
+            self.assertIn("Не удалось определить период", self.question(text))
+        self.assertEqual(self.mock.requests, [])
+
+    def test_daily_schedule_failure_and_restart(self):
+        self.observer.daily_tick(NOW - timedelta(hours=2))
+        self.assertEqual(self.mock.requests, [])
+        self.mock.summary_failure = True
+        self.observer.daily_tick(NOW)
+        self.assertEqual(self.mock.messages, [])
+        self.mock.summary_failure = False
+        self.observer.daily_tick(NOW)
+        self.restart()
+        self.observer.daily_tick(NOW + timedelta(minutes=3))
+        self.assertEqual(len(self.mock.messages), 1)
+        self.assertIn("Ежедневная сводка", self.mock.messages[0])
+        self.assertIn("2026-12-16 00:00:00+03:00; 2026-12-17 00:00:00+03:00", self.mock.messages[0])
+
+    def test_operational_escalation_deescalation_and_recovery(self):
+        self.mock.payload = metrics(total=22, errors=2, p95=18000)
+        self.observer.alert_tick(NOW)
+        self.assertIn("ПРЕДУПРЕЖДЕНИЕ: доля ошибок LLM", self.mock.messages[0])
+        self.assertIn("ПРЕДУПРЕЖДЕНИЕ: задержка LLM p95", self.mock.messages[1])
+        self.restart()
+        self.observer.alert_tick(NOW + timedelta(seconds=15))
+        self.assertEqual(len(self.mock.messages), 2)
+        self.mock.payload = metrics(total=22, errors=4, p95=18000)
+        self.observer.alert_tick(NOW + timedelta(seconds=30))
+        self.assertIn("КРИТИЧНО: доля ошибок LLM", self.mock.messages[2])
+        self.mock.payload = metrics(total=22, errors=2, p95=18000)
+        self.observer.alert_tick(NOW + timedelta(seconds=45))
+        self.assertIn("СНИЖЕНИЕ ДО ПРЕДУПРЕЖДЕНИЯ", self.mock.messages[3])
+        self.mock.payload = metrics(total=0, spend=None, p95=None)
+        self.observer.alert_tick(NOW + timedelta(seconds=60))
+        self.assertEqual(len(self.mock.messages), 4)
+        self.mock.payload = metrics()
+        self.observer.alert_tick(NOW + timedelta(seconds=75))
+        self.assertIn("ВОССТАНОВЛЕНИЕ: доля ошибок LLM", self.mock.messages[4])
+        self.assertIn("ВОССТАНОВЛЕНИЕ: задержка LLM p95", self.mock.messages[5])
+
+    def test_outage_and_missing_scrape_independent_of_model_data(self):
+        self.mock.summary_failure = True
+        self.mock.health = False
+        self.mock.scrape = None
+        self.observer.alert_tick(NOW)
+        self.assertEqual(len(self.mock.messages), 0)
+        self.restart()
+        self.observer.alert_tick(NOW + timedelta(seconds=60))
+        self.assertEqual(len(self.mock.messages), 2)
+        self.assertIn("доступность API", self.mock.messages[0])
+        self.assertIn("Нет подтверждённых данных Prometheus up", self.mock.messages[1])
+        self.assertIn("нет данных", self.question("/status"))
+        self.mock.health = True
+        self.observer.alert_tick(NOW + timedelta(seconds=70))
+        self.assertEqual(len(self.mock.messages), 3)
+        self.mock.scrape = "1"
+        self.observer.alert_tick(NOW + timedelta(seconds=80))
+        self.assertIn("ВОССТАНОВЛЕНИЕ: доступность скрейпа", self.mock.messages[3])
+
+    def test_budget_partial_lower_bound_and_recovery(self):
+        self.cfg = replace(self.cfg, budget=Decimal("0.10"))
+        self.restart()
+        self.mock.payload = metrics(spend=0.08, known=3)
+        self.observer.budget_tick(NOW)
+        self.assertIn("ПРЕДУПРЕЖДЕНИЕ", self.mock.messages[0])
+        self.assertIn("неполная сумма", self.mock.messages[0])
+        self.mock.payload = metrics(spend=0.10, known=4)
+        self.observer.budget_tick(NOW + timedelta(minutes=1))
+        self.assertIn("КРИТИЧНО", self.mock.messages[1])
+        self.restart()
+        tomorrow = NOW + timedelta(days=1)
+        self.mock.payload = metrics(spend=None)
+        self.observer.budget_tick(tomorrow)
+        self.mock.payload = metrics(spend=0.01, known=1)
+        self.observer.budget_tick(tomorrow)
+        self.assertEqual(len(self.mock.messages), 2)
+        self.mock.payload = metrics(spend=0.01)
+        self.observer.budget_tick(tomorrow)
+        self.assertIn("ВОССТАНОВЛЕНИЕ", self.mock.messages[2])
+        self.assertIn("2026-12-18 00:00:00+03:00", self.mock.messages[2])
+
+    def test_telegram_failure_not_checkpointed(self):
+        self.mock.send_failure = True
+        self.mock.updates = [update(1, "Расход")]
+        with self.assertLogs("observer", level="WARNING"):
+            self.observer.poll(NOW)
+        self.assertEqual(self.state.data["offset"], 0)
+        self.mock.send_failure = False
+        self.observer.poll(NOW)
+        self.assertEqual(self.state.data["offset"], 2)
+        self.assertEqual(len(self.mock.messages), 1)
+
+    def test_alert_delivery_retry_and_single_state_writer(self):
+        with self.assertRaises(BlockingIOError):
+            State(self.cfg.state_dir)
+        self.mock.send_failure = True
+        self.mock.payload = metrics(errors=3)
+        with self.assertLogs("observer", level="WARNING"):
+            self.observer.alert_tick(NOW)
+        self.assertNotIn("error-rate", self.state.data["alerts"])
+        self.mock.send_failure = False
+        self.observer.alert_tick(NOW)
+        self.assertIn("КРИТИЧНО", self.mock.messages[0])
+
+    def test_disabled_telegram_does_not_send_request(self):
+        telegram = Telegram(replace(self.cfg, owner=0))
+        self.assertFalse(telegram.enabled)
+        with self.assertRaises(SourceError):
+            telegram.poll(0)
+        self.assertEqual(self.mock.requests, [])
+
+
+class ConfigAndWindowTest(unittest.TestCase):
+    def test_mock_requires_synthetic_credential(self):
+        with patch.dict("os.environ", {"TELEGRAM_API_BASE_URL": "http://telegram-mock:8080",
+                                       "TELEGRAM_BOT_TOKEN": "123456:example-token", "TELEGRAM_OWNER_ID": "42"}, clear=True):
+            with self.assertRaisesRegex(ValueError, "synthetic token"):
+                Config.env()
+
+    def test_daily_config_and_dst_elapsed_window(self):
+        with patch.dict("os.environ", {"OBSERVER_REPORT_TZ": "Europe/Berlin", "OBSERVER_REPORT_TIME": "13:45"}, clear=True):
+            cfg = Config.env()
+        self.assertEqual(cfg.report_time, time(13, 45))
+        self.assertEqual(cfg.zone, ZoneInfo("Europe/Berlin"))
+        spring = datetime(2026, 3, 29, 13, tzinfo=timezone.utc)
+        start, end = window("summary за сутки", spring, cfg.zone)
+        self.assertEqual(end - start, timedelta(days=1))
+        start, end = window("summary 2026-03-29", spring + timedelta(days=1), cfg.zone)
+        self.assertEqual(end - start, timedelta(hours=23))
+
+
+if __name__ == "__main__":
+    unittest.main()
