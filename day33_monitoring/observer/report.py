@@ -7,14 +7,12 @@ from clients import SourceError, number
 
 
 HELP = (
-    "Я отвечаю только по мониторингу Second Brain. Примеры:\n"
-    "/summary вчера · Расход за последние 2 часа · p95 за 7 дней\n"
-    "Инструменты сегодня · Ошибки и повторы вчера\n"
-    "/top cost 5 вчера · Топ медленных по ходам за неделю\n"
-    "Сравни расход вчера · /summary с 2026-12-01 по 2026-12-07\n"
-    "Что происходит? — диагностика за окно алертов или указанный период.\n"
-    "/status — доступность API и скрейпа.\n"
-    "Для сводки без периода — сегодня до текущего момента; максимум 31 день."
+    "🧠 Second Brain · Помощь\nЯ отвечаю только на вопросы о мониторинге.\n\n"
+    "📊 Состояние — доступность сейчас\n🔍 Что происходит? — последние минуты\n"
+    "💰 Расходы и ⚠️ Ошибки — за сегодня\n📈 Статистика — последние 7 дней\n\n"
+    "Можно написать вручную:\n/status\n/summary вчера\n/cost за 2 часа\n"
+    "/errors вчера\n/top cost 5 вчера\nСравни расход вчера\n\n"
+    "Без периода сводка покажет сегодняшний день. Максимум — 31 день."
 )
 PERIOD_HELP = "Не удалось определить период. Пример: «вчера», «за 2 часа», «с 2026-12-01 по 2026-12-07» (даты включительно). Максимум — 31 день."
 PERIOD = re.compile(r"(?<!\d)([0-9]{4}-[0-9]{2}-[0-9]{2})(?:\s+(?:по|до|\.\.)\s+([0-9]{4}-[0-9]{2}-[0-9]{2}))?(?!\d)")
@@ -117,15 +115,15 @@ def tokens(data):
         partial |= value is None or (known is not None and known < total)
         coverage = f" ({known}/{total})" if known is not None and known < total else ""
         parts.append(f"{label} {fmt(value)}{coverage}")
-    return ("Токены: " + ", ".join(parts) + f". Usage известен для {data['usage_known_attempts']}/{total} попыток"
+    return ("Токены: " + " · ".join(parts[:2]) + "\n" + " · ".join(parts[2:])
+            + f"\nДанные по токенам: {data['usage_known_attempts']}/{total} попыток"
             + (" · суммы по известным значениям." if partial else "."))
 
 
 def summary(data):
     total = data["attempts"]
     if not total and not data.get("tools"):
-        return ("Попытки: 0 · наблюдавшиеся ходы: 0 · повторы: 0. Инструменты не зарегистрированы.\n"
-                "Расход, токены, p95 и доля ошибок: нет данных.")
+        return "💤 Обращений к AI не было.\nПопытки: 0 · Инструменты не запускались.\nРасход, токены, p95 и доля ошибок: нет данных."
     complete = data["successes"] + data["errors"]
     duration = data.get("duration_ms", {})
     durations = [f"{key} {fmt(duration[key])} мс" for key in ("p50", "p99", "max") if duration.get(key) is not None]
@@ -135,15 +133,15 @@ def summary(data):
     tool_parts = [f"{key}: {tools[key].get('success', 0)} OK / {tools[key].get('error', 0)} ошибок"
                   for key in TOOL_NAMES if key in tools]
     return "\n".join([
-        f"Попытки: {total} · наблюдавшиеся ходы: {data['turns']} · повторы: {data['retries']}.",
+        f"🤖 Попытки: {total} · ходы: {data['turns']} · повторы: {data['retries']}.",
         f"Успехи: {data['successes']} · ошибки: {data['errors']} · отмены: {data['cancelled']}.",
         f"Доля ошибок без отмен: {percent(error_rate(data))} ({data['errors']}/{complete}).",
         *(["Типы ошибок: " + ", ".join(error_parts) + "."] if error_parts else []),
-        cost_line(data),
+        "\n💰 " + cost_line(data),
         tokens(data),
-        (f"p95: {fmt(duration['p95'])} мс" if duration.get("p95") is not None else "p95: нет данных")
+        "\n⏱ " + (f"p95: {fmt(duration['p95'])} мс" if duration.get("p95") is not None else "p95: нет данных")
         + (" · " + " · ".join(durations) if durations else "") + ".",
-        "Инструменты: " + ("; ".join(tool_parts) if tool_parts else "нет зарегистрированных исполнений") + ".",
+        "\n🛠 Инструменты: " + ("\n" + "\n".join(tool_parts) if tool_parts else "не запускались") + ".",
     ])
 
 
@@ -185,12 +183,28 @@ def top_text(items, by, group):
     return "\n".join(lines)
 
 
+def zone_name(zone):
+    return 'МСК' if zone.key == 'Europe/Moscow' else zone.key
+
+
+def compact_window(start, end, zone):
+    a, b = start.astimezone(zone), end.astimezone(zone)
+    if a.time() == b.time() == time() and b.date() == a.date() + timedelta(days=1):
+        return f'🗓 {a:%d.%m.%Y} · {zone_name(zone)}'
+    if a.utcoffset() != b.utcoffset():
+        return local_window(start, end, zone)
+    fmt_end = '%H:%M:%S' if a.date() == b.date() else '%d.%m.%Y %H:%M:%S'
+    return f'🕐 {a:%d.%m.%Y %H:%M:%S}–{b:{fmt_end}} {zone_name(zone)}'
+
+
 def status_line(now, zone, monitor):
     health, scrape = monitor.healthy(), monitor.scrape()
-    up = {True: "UP", False: "не подтверждён UP", None: "нет данных"}
-    timestamp = now.astimezone(zone).isoformat(sep=" ", timespec="seconds")
-    return (f"На {timestamp}: API health — {up[health]}; Prometheus scrape — {up[scrape]}. "
-            "Причина по этим сигналам не определяется.")
+    def signal(name, value):
+        if value is None:
+            return f'⚪ {name} — нет данных'
+        return f'🟢 {name} — работает' if value else f'🔴 {name} — проверка не пройдена'
+    return '\n'.join([f'Доступность · {now.astimezone(zone):%H:%M:%S} {zone_name(zone)}',
+                      signal('API', health), signal('Сбор метрик Prometheus', scrape)])
 
 
 def diagnostic(period, now, zone, monitor, alert_window):
@@ -200,27 +214,35 @@ def diagnostic(period, now, zone, monitor, alert_window):
                       else (now - timedelta(seconds=alert_window), now))
     except (ValueError, OverflowError):
         return PERIOD_HELP
-    lines = [local_window(start, end, zone)]
+    lines = ['🤖 Активность AI', compact_window(start, end, zone)]
     try:
         data = monitor.summary(start, end)
     except SourceError:
-        lines.append("Источник данных мониторинга недоступен. Типы ошибок, доля ошибок и p95: нет данных.")
+        lines.append("⚠️ Источник данных мониторинга недоступен. Типы ошибок, доля ошибок и p95: нет данных.")
     else:
-        completed = data["successes"] + data["errors"]
-        lines.append(f"Попытки LLM: {data['attempts']} · ошибки: {data['errors']} · отмены: {data['cancelled']}.")
-        errors = data.get("errors_by_type", {})
-        known = [label for label in ERROR_TYPES if label in errors]
-        parts = [f"{label}: {errors[label]}" for label in known]
-        missing = data["errors"] - sum(errors[label] for label in known)
-        if missing > 0:
-            parts.append(f"нет данных о типе: {missing}")
-        lines.append("Типы ошибок: " + (", ".join(parts) if parts else "ошибок не зарегистрировано") + ".")
-        denominator = f" ({data['errors']}/{completed})" if completed else ""
-        lines.append(f"Доля ошибок без отмен: {percent(error_rate(data))}{denominator}.")
+        lines.append(error_details(data))
         p95 = data.get("duration_ms", {}).get("p95")
-        lines.append(f"p95: {fmt(p95)} мс." if p95 is not None else "p95: нет данных.")
-    lines.append(status_line(now, zone, monitor))
-    return "\n".join(lines)
+        if data['attempts']:
+            lines.append(f"⏱ p95: {fmt(p95)} мс" if p95 is not None else "⏱ p95: нет данных")
+    return '\n'.join(['🔍 Second Brain', status_line(now, zone, monitor), '', *lines])
+
+
+def error_details(data):
+    if not data['attempts']:
+        return '💤 Обращений к AI не было.'
+    completed = data['successes'] + data['errors']
+    lines = [f"Попытки LLM: {data['attempts']} · ошибки: {data['errors']} · отмены: {data['cancelled']}"]
+    errors = data.get('errors_by_type', {})
+    known = [label for label in ERROR_TYPES if errors.get(label)]
+    parts = [f'{label}: {errors[label]}' for label in known]
+    missing = data['errors'] - sum(errors[label] for label in known)
+    if missing > 0:
+        parts.append(f'нет данных о типе: {missing}')
+    if parts:
+        lines.append('⚠️ ' + ', '.join(parts))
+    denominator = f" ({data['errors']}/{completed})" if completed else ''
+    lines.append(f'Доля ошибок без отмен: {percent(error_rate(data))}{denominator}')
+    return '\n'.join(lines)
 
 
 def answer(text, now, zone, monitor, *, alert_window):
@@ -234,15 +256,15 @@ def answer(text, now, zone, monitor, *, alert_window):
         period = re.sub(r"^[\W_]+|[\W_]+$", "", text[match.end():])
         return diagnostic(period, now, zone, monitor, alert_window)
     if re.match(r"^/status(?: |$)", text) or re.search(r"(?:доступност|здоровье api|скрейп)", text):
-        return status_line(now, zone, monitor)
+        return '📊 Second Brain\n' + status_line(now, zone, monitor)
     top = bool(re.search(r"^/top\b|\bтоп\b|сам\w+ (?:дорог|медлен)|дорог\w+ обращ|медлен\w+ обращ", text))
-    if not top and not re.search(r"^/summary\b|расход|стоимост|потрач|токен|p95|ошиб|повтор|инструмент|задерж|сводк|сравни|попыт|запрос", text):
+    if not top and not re.search(r"^/(summary|cost|errors)\b|расход|стоимост|потрач|токен|p95|ошиб|повтор|инструмент|задерж|сводк|сравни|попыт|запрос", text):
         return HELP
     try:
         start, end = window(text, now, zone)
     except (ValueError, OverflowError):
         return PERIOD_HELP
-    header = local_window(start, end, zone)
+    header = local_window(start, end, zone) if top else compact_window(start, end, zone)
     try:
         if top:
             group = "turn" if re.search(r"\bturn\b|по ходам|\bходов\b", text) else "attempt"
@@ -256,13 +278,18 @@ def answer(text, now, zone, monitor, *, alert_window):
         current = monitor.summary(start, end)
     except SourceError:
         return f"{header}\nИсточник данных мониторинга недоступен; чисел нет."
+    if text.split()[0] == '/cost':
+        details = cost_line(current) + '\n\n' + tokens(current) if current['attempts'] else '💤 Обращений к AI не было.'
+        return f'💰 Расходы AI\n{header}\n\n{details}'
+    if text.split()[0] == '/errors':
+        return f'⚠️ Ошибки AI\n{header}\n\n{error_details(current)}\nПовторы: {current["retries"]}'
     if re.search(r"сравн", text):
         previous = start - (end - start)
-        previous_header = local_window(previous, start, zone)
+        previous_header = compact_window(previous, start, zone)
         try:
             before = monitor.summary(previous, start)
         except SourceError:
             return f"{header}\n{summary(current)}\n\nПредыдущий: {previous_header}\nИсточник данных недоступен."
         return (f"{header}\n{summary(current)}\n\nПредыдущий: {previous_header}\n"
                 f"{summary(before)}\n{compare(current, before)}")
-    return f"{header}\n{summary(current)}"
+    return f"📈 Сводка Second Brain\n{header}\n\n{summary(current)}"

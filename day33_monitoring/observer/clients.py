@@ -149,6 +149,16 @@ class Monitoring:
             return None
 
 
+MENU = {
+    '📊 Состояние': '/status', '🔍 Что происходит?': 'Что происходит?',
+    '💰 Расходы': '/cost сегодня', '📈 Статистика': '/summary за 7 дней',
+    '📅 За сегодня': '/summary сегодня', '📅 За вчера': '/summary вчера',
+    '⚠️ Ошибки': '/errors сегодня', '❓ Помощь': '/help',
+}
+KEYBOARD = {'keyboard': [list(MENU)[i:i+2] for i in range(0, len(MENU), 2)],
+            'resize_keyboard': True, 'is_persistent': True}
+
+
 class Telegram:
     def __init__(self, config):
         self.config = config
@@ -186,13 +196,18 @@ class Telegram:
         if any(key in message for key in ("forward_origin", "forward_date", "via_bot")):
             return None
         text = message.get("text")
-        return text.strip() if isinstance(text, str) else None
+        if not isinstance(text, str):
+            return None
+        text = text.strip()
+        return MENU.get(text, text)
 
     def send(self, text):
-        # Formatted output uses only BMP characters. Prefer not to split metric rows.
+        # Leave room for emoji and prefer not to split metric rows.
         while text:
-            cut = len(text) if len(text) <= 3900 else text.rfind("\n", 0, 3900)
-            cut = cut if cut > 0 else 3900
+            size = len(text[:3900].encode('utf-16-le')[:7800].decode('utf-16-le', errors='ignore'))
+            cut = text.rfind("\n", 0, size) if size < len(text) else size
+            cut = cut if cut > 0 else size
             self._post("sendMessage", {"chat_id": self.config.owner, "text": text[:cut],
+                                       "reply_markup": KEYBOARD,
                                        "link_preview_options": {"is_disabled": True}})
             text = text[cut:].lstrip("\n")

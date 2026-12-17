@@ -50,6 +50,7 @@ class Fixture:
         self.send_failure = False
         self.updates = []
         self.messages = []
+        self.keyboards = []
         self.requests = []
         self.redirect = False
         self.by_window = None
@@ -65,6 +66,7 @@ class Fixture:
             if self.send_failure:
                 return 200, {"ok": False}
             self.messages.append(body["text"])
+            self.keyboards.append(body['reply_markup'])
             return 200, {"ok": True, "result": {"message_id": 1}}
         if method == "GET" and url.path == "/internal/monitoring/v1/summary":
             assert headers["Authorization"] == "Bearer synthetic-monitor"
@@ -151,7 +153,7 @@ class ObserverIntegrationTest(unittest.TestCase):
         self.observer.poll(NOW)
         self.assertEqual(len(self.mock.messages), 1)
         text = self.mock.messages[0]
-        for expected in ("2026-12-17 08:00:00+03:00", "2/7", "28.57%", "повторы: 1", "0.005 USD",
+        for expected in ("17.12.2026 08:00:00–10:00:00 МСК", "2/7", "28.57%", "повторы: 1", "0.005 USD",
                          "3/8 попыток", "неполная сумма", "вход 240", "cache hit 0", "p95: 890 мс",
                          "search_notes: 4 OK / 1 ошибок"):
             self.assertIn(expected, text)
@@ -162,6 +164,24 @@ class ObserverIntegrationTest(unittest.TestCase):
         self.observer.poll(NOW)
         self.assertEqual(len(self.mock.messages), 1)
         self.assertEqual(self.state.data["offset"], 7)
+
+    def test_mobile_menu_round_trip(self):
+        self.mock.updates = [update(1, '/start')]
+        self.observer.poll(NOW)
+        markup, = self.mock.keyboards
+        self.assertTrue(markup['is_persistent'] and markup['resize_keyboard'])
+        self.assertEqual(markup['keyboard'], [['📊 Состояние', '🔍 Что происходит?'],
+                         ['💰 Расходы', '📈 Статистика'], ['📅 За сегодня', '📅 За вчера'],
+                         ['⚠️ Ошибки', '❓ Помощь']])
+        labels = sum(markup['keyboard'], [])
+        self.mock.updates = [update(i, label) for i, label in enumerate(labels, 2)]
+        self.observer.poll(NOW)
+        self.assertEqual(len(self.mock.messages), 9)
+        for reply, expected in zip(self.mock.messages[1:], ['Доступность', 'Активность AI', 'Расход:',
+                '10.12.2026 10:00:00–17.12.2026 10:00:00', '17.12.2026 00:00:00', '16.12.2026 · МСК',
+                'Доля ошибок без отмен', 'Помощь']):
+            self.assertIn(expected, reply)
+        self.assertEqual(self.mock.keyboards, [markup] * 9)
 
     def test_top_and_comparison_use_fixed_gets(self):
         top = self.question("Топ дорогих и медленных по ходам с 2026-12-01 по 2026-12-02")
@@ -185,9 +205,9 @@ class ObserverIntegrationTest(unittest.TestCase):
         self.observer.poll(NOW)
         self.assertEqual(len(self.mock.messages), 2)
         self.assertEqual(self.mock.messages[0], self.mock.messages[1])
-        for expected in ("2026-12-17 09:56:55+03:00; 2026-12-17 10:00:00+03:00",
+        for expected in ("17.12.2026 09:56:55–10:00:00 МСК",
                          "http_429: 1, timeout: 1", "28.57% (2/7)", "p95: 15250 мс",
-                         "API health — UP", "Prometheus scrape — не подтверждён UP"):
+                         "🟢 API — работает", "🔴 Сбор метрик Prometheus — проверка не пройдена"):
             self.assertIn(expected, self.mock.messages[0])
         queries = [q for method, path, q, _ in self.mock.requests if method == "GET" and path.endswith("/summary")]
         self.assertEqual(queries, [{"from": ["2026-12-17T06:56:55Z"], "to": ["2026-12-17T07:00:00Z"]}] * 2)
@@ -203,7 +223,7 @@ class ObserverIntegrationTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.mock.requests.clear()
                 result = self.question(text)
-                self.assertIn("На 2026-12-17 10:00:00+03:00", result)
+                self.assertIn("Доступность · 10:00:00 МСК", result)
                 self.assertEqual(self.mock.requests[0][2], {"from": [start], "to": [end]})
         self.mock.requests.clear()
         for text in ("Что происходит за прошлый год?", "Что происходит понедельник?", "Что происходит за 32 дня?"):
@@ -216,16 +236,16 @@ class ObserverIntegrationTest(unittest.TestCase):
         self.mock.scrape = None
         result = self.question("Что происходит с сервисом")
         self.assertIn("Источник данных мониторинга недоступен", result)
-        self.assertIn("API health — не подтверждён UP", result)
-        self.assertIn("Prometheus scrape — нет данных", result)
+        self.assertIn("🔴 API — проверка не пройдена", result)
+        self.assertIn("⚪ Сбор метрик Prometheus — нет данных", result)
+        self.assertNotIn("Обращений к AI не было", result)
         self.assertNotIn("Попытки LLM: 0", result)
         self.mock.summary_failure = False
         self.mock.payload = metrics(total=0, spend=None, p95=None)
         result = self.question("Что происходит?")
-        self.assertIn("Попытки LLM: 0", result)
-        self.assertIn("Типы ошибок: ошибок не зарегистрировано", result)
-        self.assertIn("Доля ошибок без отмен: нет данных", result)
-        self.assertIn("p95: нет данных", result)
+        self.assertIn("💤 Обращений к AI не было", result)
+        self.assertNotIn("p95", result)
+        self.assertNotIn("всё в порядке", result)
         self.mock.payload = metrics(errors=2, p95=None)
         self.mock.payload["errors_by_type"] = {"http_429": 1}
         self.assertIn("http_429: 1, нет данных о типе: 1", self.question("Что происходит?"))
@@ -233,7 +253,7 @@ class ObserverIntegrationTest(unittest.TestCase):
     def test_regular_commands_keep_their_own_sources_and_period(self):
         self.assertIn("Я отвечаю только", self.question("/help"))
         self.assertEqual(self.mock.requests, [])
-        self.assertIn("API health — UP; Prometheus scrape — UP", self.question("/status"))
+        self.assertIn("🟢 API — работает\n🟢 Сбор метрик Prometheus — работает", self.question("/status"))
         self.assertEqual([path for _, path, _, _ in self.mock.requests], ["/api/v1/health", "/api/v1/query"])
         self.mock.requests.clear()
         self.assertIn("Расход:", self.question("/summary"))
