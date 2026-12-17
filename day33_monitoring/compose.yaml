@@ -30,7 +30,7 @@ services:
     image: ${API_IMAGE:-day33-monitoring-api:local}
     build:
       context: .
-      dockerfile: infra/api.Dockerfile
+      dockerfile: ${API_DOCKERFILE:-infra/api.Dockerfile}
       args:
         BRAIN_VERSION: ${BRAIN_VERSION:-local}
     networks: [edge, data, monitoring]
