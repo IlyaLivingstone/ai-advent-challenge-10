@@ -31,6 +31,8 @@ runtime_env="$inplace/runtime.env"
 expected_repo=ilyalivingstone/ai-advent-challenge-10
 expected_legacy_compose=7916eb4cfaaeeea53b11bc61539efff75ff6854f4e5cc616bc681c689571c2d3
 expected_legacy_caddy=509fb641ac366942febcc68dee4eca6889b57163811b458b4b9b692040d11293
+expected_model_source=/opt/second-brain/models
+expected_legacy_caddy_source=/opt/second-brain/bootstrap/infra/Caddyfile
 roles=(API WEB CADDY PROMETHEUS GRAFANA OBSERVER)
 declare -A role_repo=(
   [API]=day33-api
@@ -367,13 +369,72 @@ service_id() {
   [[ $cid =~ ^[0-9a-f]{12}$ || $cid =~ ^[0-9a-f]{64}$ ]] || return 1
   printf '%s\n' "$cid"
 }
+# BEGIN verify_mounts
+verify_mounts() {
+  local cid=$1 required=${2:-} forbidden=${3:-} mounts
+  mounts=$(docker inspect --format '{{json .Mounts}}' -- "$cid" 2>/dev/null) || return 1
+  printf '%s' "$mounts" | python3 -c '
+import json, sys
+try:
+    mounts = json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+if not isinstance(mounts, list):
+    sys.exit(1)
+required = [value for value in sys.argv[1].split(";") if value]
+forbidden = [value for value in sys.argv[2].split(";") if value]
+def spec(value):
+    parts = value.split("|")
+    if len(parts) != 3:
+        raise ValueError("bad mount spec")
+    typ, key, dest = parts
+    if typ not in ("bind", "volume") or not key or not dest:
+        raise ValueError("bad mount spec")
+    return typ, key, dest
+def matches(mount, typ, key, dest):
+    if not isinstance(mount, dict):
+        return False
+    if mount.get("Type") != typ or mount.get("Destination") != dest:
+        return False
+    if typ == "bind":
+        if mount.get("Name") not in (None, ""):
+            return False
+        return mount.get("Source") == key
+    name = mount.get("Name")
+    source = mount.get("Source")
+    if name != key or not isinstance(source, str):
+        return False
+    return source.startswith("/") and source.endswith("/volumes/" + name + "/_data")
+try:
+    for item in required:
+        typ, key, dest = spec(item)
+        if not any(matches(mount, typ, key, dest) for mount in mounts):
+            sys.exit(1)
+    for item in forbidden:
+        typ, key, dest = spec(item)
+        for mount in mounts:
+            if not isinstance(mount, dict):
+                sys.exit(1)
+            if mount.get("Type") != typ or mount.get("Destination") != dest:
+                continue
+            if key == "*":
+                sys.exit(1)
+            if typ == "bind" and mount.get("Source") == key:
+                sys.exit(1)
+            if typ == "volume" and mount.get("Name") == key:
+                sys.exit(1)
+except ValueError:
+    sys.exit(1)
+' "$required" "$forbidden"
+}
+# END verify_mounts
 verify_service() {
   local mode=$1 dir=$2 file=$3 release_env=$4 service=$5 expected_image=$6
-  local need_health=$7 mount_key=${8:-} mount_dest=${9:-} forbid=${10:-}
-  local cid info real_id image status health project svc workdir configs mounts
+  local need_health=$7 required_mounts=${8:-} forbidden_mounts=${9:-}
+  local cid info real_id image status health project svc workdir configs
   cid=$(service_id "$mode" "$dir" "$file" "$release_env" "$service") || return 1
-  info=$(docker inspect --format '{{.Id}}|{{.Image}}|{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}|{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "com.docker.compose.service"}}|{{index .Config.Labels "com.docker.compose.project.working_dir"}}|{{index .Config.Labels "com.docker.compose.project.config_files"}}|{{range .Mounts}}{{.Type}}:{{.Name}}:{{.Destination}} {{end}}' -- "$cid" 2>/dev/null) || return 1
-  IFS='|' read -r real_id image status health project svc workdir configs mounts <<<"$info"
+  info=$(docker inspect --format '{{.Id}}|{{.Image}}|{{.State.Status}}|{{with index .State "Health"}}{{.Status}}{{end}}|{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "com.docker.compose.service"}}|{{index .Config.Labels "com.docker.compose.project.working_dir"}}|{{index .Config.Labels "com.docker.compose.project.config_files"}}' -- "$cid" 2>/dev/null) || return 1
+  IFS='|' read -r real_id image status health project svc workdir configs <<<"$info"
   [[ $real_id == "$cid"* ]] || return 1
   [[ $image == "$expected_image" && $status == running ]] || return 1
   if [[ $need_health == 1 ]]; then
@@ -381,11 +442,8 @@ verify_service() {
   fi
   [[ $project == second-brain && $svc == "$service" ]] || return 1
   [[ $workdir == "$dir" && $configs == "$file" ]] || return 1
-  if [[ -n $mount_key ]]; then
-    [[ $mounts == *"$mount_key:$mount_dest"* ]] || return 1
-  fi
-  if [[ -n $forbid ]]; then
-    [[ $mounts != *"$forbid"* ]] || return 1
+  if [[ -n $required_mounts || -n $forbidden_mounts ]]; then
+    verify_mounts "$cid" "$required_mounts" "$forbidden_mounts" || return 1
   fi
 }
 snapshot_db() {
@@ -402,13 +460,13 @@ snapshot_db() {
   [[ $DB_IMAGE_ID == sha256:* && ${#DB_IMAGE_ID} == 71 ]] || return 1
 }
 verify_db_unchanged() {
-  local info real_id image status health project svc mounts
-  info=$(docker inspect --format '{{.Id}}|{{.Image}}|{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}|{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "com.docker.compose.service"}}|{{range .Mounts}}{{.Type}}:{{.Name}}:{{.Destination}} {{end}}' -- "$DB_ID" 2>/dev/null) || return 1
-  IFS='|' read -r real_id image status health project svc mounts <<<"$info"
+  local info real_id image status health project svc
+  info=$(docker inspect --format '{{.Id}}|{{.Image}}|{{.State.Status}}|{{with index .State "Health"}}{{.Status}}{{end}}|{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "com.docker.compose.service"}}' -- "$DB_ID" 2>/dev/null) || return 1
+  IFS='|' read -r real_id image status health project svc <<<"$info"
   [[ $real_id == "$DB_ID" && $image == "$DB_IMAGE_ID" ]] || return 1
   [[ $status == running && $health == healthy ]] || return 1
   [[ $project == second-brain && $svc == db ]] || return 1
-  [[ $mounts == *"volume:second-brain_db_data:/var/lib/postgresql/data"* ]] || return 1
+  verify_mounts "$DB_ID" 'volume|second-brain_db_data|/var/lib/postgresql/data' ''
 }
 fetch_url() {
   local url=$1
@@ -496,10 +554,10 @@ if not any(isinstance(t, dict) and t.get("labels", {}).get("job") == "second-bra
 verify_legacy_stack() {
   local release_env=$1 expected_sha=$2 api_id=$3 web_id=$4 caddy_id=$5
   verify_service legacy "$bootstrap" "$legacy_compose" "$release_env" api "$api_id" 1 \
-    'bind:' '/models' || return 1
+    "bind|$expected_model_source|/models" '' || return 1
   verify_service legacy "$bootstrap" "$legacy_compose" "$release_env" web "$web_id" 1 || return 1
   verify_service legacy "$bootstrap" "$legacy_compose" "$release_env" caddy "$caddy_id" 1 \
-    'bind:' '/etc/caddy/Caddyfile' || return 1
+    "bind|$expected_legacy_caddy_source|/etc/caddy/Caddyfile;volume|second-brain_caddy_data|/data;volume|second-brain_caddy_config|/config" '' || return 1
   verify_db_unchanged || return 1
   verify_endpoints_retry "$expected_sha"
 }
@@ -507,16 +565,18 @@ verify_new_stack() {
   local dir=$1 file=$2 release_env=$3 expected_sha=$4 check_hardened=${5:-1}
   load_new_release_env "$release_env" "$expected_sha" || return 1
   resolve_new_images || return 1
-  verify_service new "$dir" "$file" "$release_env" api "$IMG_API" 1 'bind:' '/models' || return 1
+  verify_service new "$dir" "$file" "$release_env" api "$IMG_API" 1 \
+    "bind|$expected_model_source|/models" '' || return 1
   verify_service new "$dir" "$file" "$release_env" web "$IMG_WEB" 1 || return 1
   verify_service new "$dir" "$file" "$release_env" caddy "$IMG_CADDY" 1 \
-    'volume:second-brain_caddy_data' '/data' 'bind::/etc/caddy/Caddyfile' || return 1
+    'volume|second-brain_caddy_data|/data;volume|second-brain_caddy_config|/config' \
+    'bind|*|/etc/caddy/Caddyfile' || return 1
   verify_service new "$dir" "$file" "$release_env" prometheus "$IMG_PROMETHEUS" 1 \
-    'volume:second-brain_prometheus_data' '/prometheus' || return 1
+    'volume|second-brain_prometheus_data|/prometheus' '' || return 1
   verify_service new "$dir" "$file" "$release_env" grafana "$IMG_GRAFANA" 1 \
-    'volume:second-brain_grafana_data' '/var/lib/grafana' || return 1
+    'volume|second-brain_grafana_data|/var/lib/grafana' '' || return 1
   verify_service new "$dir" "$file" "$release_env" observer "$IMG_OBSERVER" 0 \
-    'volume:second-brain_observer_data' '/state' || return 1
+    'volume|second-brain_observer_data|/state' '' || return 1
   verify_db_unchanged || return 1
   verify_endpoints_retry "$expected_sha" || return 1
   if [[ $check_hardened == 1 ]]; then

@@ -28,7 +28,7 @@ mapfile -t db_ids < <(docker ps -q \
 db_id=${db_ids[0]}
 [[ $db_id =~ ^[0-9a-f]{12}$ || $db_id =~ ^[0-9a-f]{64}$ ]] || fail 'Unexpected db container id.'
 
-info=$(docker inspect --format '{{.Id}}|{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}|{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "com.docker.compose.service"}}|{{range .Mounts}}{{.Name}}:{{.Destination}} {{end}}' -- "$db_id") ||
+info=$(docker inspect --format '{{.Id}}|{{.State.Status}}|{{with index .State "Health"}}{{.Status}}{{end}}|{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "com.docker.compose.service"}}|{{range .Mounts}}{{.Type}}:{{if eq .Type "volume"}}{{.Name}}{{else}}{{.Source}}{{end}}:{{.Destination}} {{end}}' -- "$db_id") ||
   fail 'Could not inspect the second-brain db container.'
 IFS='|' read -r real_id status health project service mounts <<<"$info"
 [[ $real_id == "$db_id"* && $status == running && $health == healthy ]] ||

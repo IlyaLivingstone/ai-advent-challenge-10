@@ -455,6 +455,67 @@ class InplaceDeployTest(unittest.TestCase):
             (self.legacy_compose.read_bytes(), self.legacy_caddy.read_bytes()), legacy_before
         )
 
+    def test_code_update_preserves_runtime_approval_current_and_legacy(self):
+        self.prepare()
+        tracked = [
+            self.runtime_env,
+            self.root / "inplace" / "transition.approved",
+            self.root / "current",
+            self.legacy_env,
+            self.legacy_compose,
+            self.legacy_caddy,
+        ]
+        before = {path: path.read_bytes() for path in tracked}
+        env = os.environ.copy()
+        env["PATH"] = f"{self.mock_bin}:{env['PATH']}"
+        env["MOCK_STATE"] = str(self.state_path)
+        proc = subprocess.run(
+            [
+                "bash",
+                str(INFRA / "inplace" / "update-bootstrap.sh"),
+                "--target",
+                str(self.root),
+                "--no-system",
+            ],
+            capture_output=True,
+            env=env,
+            timeout=60,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr.decode())
+        for path, content in before.items():
+            self.assertEqual(path.read_bytes(), content, str(path))
+        self.assertFalse((self.root / "inplace" / "previous").exists())
+        for name in ("compose.yaml", "backup.sh", "deploy.sh", "gate.sh", "telegram_env.sh"):
+            self.assertEqual(
+                (self.root / "inplace" / name).read_bytes(),
+                (INFRA / "inplace" / name).read_bytes(),
+                name,
+            )
+
+        # A tampered installed manifest file must stop the update before bootstrap.
+        compose = self.root / "inplace" / "compose.yaml"
+        compose.write_bytes(compose.read_bytes() + b"\n# tampered\n")
+        tampered = compose.read_bytes()
+        runtime_before = self.runtime_env.read_bytes()
+        proc = subprocess.run(
+            [
+                "bash",
+                str(INFRA / "inplace" / "update-bootstrap.sh"),
+                "--target",
+                str(self.root),
+                "--no-system",
+            ],
+            capture_output=True,
+            env=env,
+            timeout=60,
+            check=False,
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("Installed compose/backup files do not match bootstrap.sha256", proc.stderr.decode())
+        self.assertEqual(compose.read_bytes(), tampered)
+        self.assertEqual(self.runtime_env.read_bytes(), runtime_before)
+
     def test_server_side_main_tip_check_rejects_unknown_sha(self):
         self.prepare(main_sha="e" * 40)
         current_before = (self.root / "current").read_text()

@@ -89,6 +89,41 @@ Legacy `.env` читается как файл compose-переменных, н�
 release. `docker compose config` запускается только с `--quiet` и подавленным
 выводом; `docker inspect` никогда не печатает env.
 
+## Штатное обновление bootstrap при новом SHA
+
+Первый `bootstrap.sh` устанавливает доступ; для последующей замены только
+кода из нового одобренного SHA используйте [update-bootstrap.sh](inplace/update-bootstrap.sh),
+запуская его root-сессией из распакованного архива этого SHA **без**
+`--ci-pubkey`:
+
+```sh
+sudo bash day33_monitoring/infra/inplace/update-bootstrap.sh
+```
+
+Он берёт общий `/opt/second-brain/deploy.lock`, проверяет старый
+`inplace/bootstrap.sha256` и неизменность установленных compose/backup,
+вызывает `bootstrap.sh` без замены ключа (authorized_keys и пользователь
+`day33-ci` не трогаются), затем сверяет новые установленные файлы с
+исходниками принятого SHA и проверяет gate/sudoers/visudo. До и после
+сравниваются SHA-256 `runtime.env`, `transition.approved` (если есть),
+`previous` (если есть), `current`, legacy `.env`, `bootstrap/compose.yaml`,
+`bootstrap/infra/Caddyfile` и `authorized_keys`; любое расхождение — отказ
+обновления. `runtime.env` должен оставаться `root:root 0600`, а
+`transition.approved` не перезаписывается: если новому SHA нужно отдельное
+одобрение до первого перехода, его оформляют отдельно после согласования,
+а не в ходе обновления кода. Это обновление не запускает deploy:
+`current`/release/БД/образы не меняются. Для локального теста допустимы
+`--target DIR --no-system`; на VPS они не используются.
+
+Исправленный `deploy.sh` проверяет mounts через `docker inspect --format
+'{{json .Mounts}}'`: Type, Source и Destination bind-монтирования, а также
+Type, имя, Destination и канонический путь тома для volume; шаблон с `.Name`
+для bind-монтирования больше не используется (Docker 29 возвращает для bind
+map без ключа Name). Шаблон состояния использует `index .State "Health"`,
+поэтому отсутствие healthcheck у observer не ломает проверку остальных полей.
+Регрессия проверяется на реальном Docker 29 изолированным
+контейнером с bind и named volume: [test-docker29-mounts.sh](tests/test-docker29-mounts.sh).
+
 ## SSH и GitHub
 
 Отдельный GitHub Environment `day33-vps`: vars `DAY33_VPS_HOST=194.87.1.189`,
@@ -332,6 +367,13 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest infra.tests.test_inplace -v
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest infra.tests.test_telegram_env -v
 sh infra/tests/test-gate.sh
 sh infra/tests/test-compose-config.sh
+```
+
+Docker 29 regression (запускать на Docker 29 host/NAS, только изолированные
+контейнер, volume и временный bind-каталог; без production):
+
+```sh
+DOCKER_TEST_IMAGE=nginx:alpine bash infra/tests/test-docker29-mounts.sh infra/inplace/deploy.sh
 ```
 
 Тесты используют только локальные stub'ы docker/curl/git/flock (без VPS,
