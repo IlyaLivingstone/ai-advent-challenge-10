@@ -54,6 +54,8 @@
 
 `day33-db` не публикуется: существующий PostgreSQL не заменяется. Для `api` и `web` задаётся `BRAIN_VERSION=SHA`; у всех шести образов есть `org.opencontainers.image.source` и `org.opencontainers.image.revision=SHA`. Digest каждого образа возвращает `docker/build-push-action` и передаётся в `deploy`. Права job: `contents: read`, `packages: write`; VPS-секреты здесь не используются.
 
+Чтобы не скачивать Maven Central заново внутри Docker, job `java` один раз собирает и тестирует `:backend:bootJar`, загружает его как artifact `day33-backend-<SHA>` вместе с `SHA256SUMS`, а `containers` и `publish` скачивают artifact и проверяют контрольную сумму. CI-образ `api` и compose-smoke собираются из этого jar через `infra/api-runtime.Dockerfile` (`API_DOCKERFILE`); штатный локальный `docker compose up --build` по-прежнему использует `infra/api.Dockerfile` и собирает bootJar внутри Docker. Каталог `infra/prebuilt/` с загруженным artifact в git не входит.
+
 ### Деплой (`deploy`)
 
 `deploy` выполняется только для push в `main` исходного репозитория, после `publish`, в environment `day33-vps`, с `permissions: packages: read` и `concurrency: day33-vps` (`cancel-in-progress: false`). Дополнительно требуется repository variable `DAY33_CD_ENABLED == 'true'`; без неё job пропускается.
