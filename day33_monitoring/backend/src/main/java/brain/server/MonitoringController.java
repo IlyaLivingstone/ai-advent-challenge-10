@@ -1,5 +1,7 @@
 package brain.server;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import java.time.Duration;
 import java.time.DateTimeException;
 import java.time.OffsetDateTime;
@@ -95,6 +97,7 @@ class MonitoringQueries {
         result.put("errors_by_type", breakdown("""
                 SELECT error_type, count(*) n FROM llm_attempt WHERE status='error' AND
                 """ + WINDOW + " GROUP BY error_type ORDER BY error_type", w, "error_type"));
+        result.put("latest_invalid_response", latestInvalidResponse(w));
         result.put("tools", breakdown("""
                 SELECT t.tool, count(*) FILTER(WHERE t.status='success') success,
                        count(*) FILTER(WHERE t.status='error') error
@@ -105,6 +108,34 @@ class MonitoringQueries {
                   FROM llm_attempt WHERE
                 """ + WINDOW + " GROUP BY model ORDER BY model", w, "model"));
         return result;
+    }
+
+    // The failed attempt belongs to [from,to); its tool and retry may straddle either boundary.
+    private JsonNode latestInvalidResponse(MonitoringController.Window w) {
+        return db.query("""
+                SELECT a.started_at, a.model, a.operation, a.duration_ms, a.http_status, a.error_detail, a.retry_count,
+                       (SELECT t.tool FROM llm_tool_execution t
+                         WHERE t.turn_id = a.turn_id AND t.status = 'success' AND t.finished_at <= a.started_at
+                         ORDER BY t.finished_at DESC, t.execution_id DESC LIMIT 1) previous_tool,
+                       (SELECT r.status FROM llm_attempt r
+                         WHERE r.call_id = a.call_id AND r.retry_count > a.retry_count
+                         ORDER BY r.retry_count LIMIT 1) retry_status
+                  FROM llm_attempt a WHERE a.error_type = 'invalid_response' AND
+                """ + WINDOW + " ORDER BY a.started_at DESC, a.request_id DESC LIMIT 1", rs -> {
+            // Explicit nulls are part of this contract despite the application's NON_NULL default.
+            var json = JsonNodeFactory.instance;
+            if (!rs.next()) return json.nullNode();
+            return json.objectNode()
+                    .put("started_at", rs.getObject("started_at", OffsetDateTime.class).toInstant().toString())
+                    .put("model", rs.getString("model"))
+                    .put("operation", rs.getString("operation"))
+                    .put("duration_ms", rs.getLong("duration_ms"))
+                    .put("http_status", rs.getObject("http_status", Integer.class))
+                    .put("detail", rs.getString("error_detail"))
+                    .put("previous_tool", rs.getString("previous_tool"))
+                    .put("retry_count", rs.getInt("retry_count"))
+                    .put("retry_status", rs.getString("retry_status"));
+        }, w.from(), w.to());
     }
 
     private Map<String, Object> breakdown(String sql, MonitoringController.Window w, String key) {

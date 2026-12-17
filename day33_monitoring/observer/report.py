@@ -23,6 +23,20 @@ ERROR_TYPES = ("http_429", "http_5xx", "http_4xx", "http_other", "timeout", "tra
                "invalid_response", "refused", "other")
 OPERATIONS = ("agent_intent", "agent_chat", "rag_answer", "note_enrich")
 KNOWN_STATUS = ("success", "error", "cancelled")
+RESPONSE_REASONS = {
+    'invalid_json': 'Не удалось прочитать JSON в ответе',
+    'invalid_utf8': 'Неверная кодировка ответа',
+    'invalid_response_structure': 'Неожиданная структура ответа',
+    'invalid_finish_reason': 'Неожиданный способ завершения ответа',
+    'invalid_tool_call': 'Неверный формат вызова инструмента',
+    'incomplete_stream': 'Поток ответа завершился не полностью',
+    'response_too_large': 'Ответ превысил допустимый размер',
+    'invalid_answer': 'Ответ не прошёл проверку приложения',
+}
+TOOL_LABELS = {'list_tasks': 'Список задач', 'count_tasks': 'Подсчёт задач', 'search_notes': 'Поиск заметок',
+               'create_task': 'Подготовка создания задачи', 'update_task': 'Подготовка изменения задачи'}
+OP_LABELS = {'agent_chat': 'Чат', 'agent_intent': 'Определение намерения',
+             'rag_answer': 'Ответ по базе знаний', 'note_enrich': 'Обработка заметки'}
 UUID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 
 
@@ -224,7 +238,47 @@ def diagnostic(period, now, zone, monitor, alert_window):
         p95 = data.get("duration_ms", {}).get("p95")
         if data['attempts']:
             lines.append(f"⏱ p95: {fmt(p95)} мс" if p95 is not None else "⏱ p95: нет данных")
+        lines.extend(response_incident(data, start, end, zone))
     return '\n'.join(['🔍 Second Brain', status_line(now, zone, monitor), '', *lines])
+
+
+def response_incident(data, start, end, zone):
+    # Optional on older servers. Never echo arbitrary provider or tool strings.
+    event = data.get('latest_invalid_response')
+    if not data.get('errors_by_type', {}).get('invalid_response') or not isinstance(event, dict):
+        return []
+    try:
+        at = datetime.fromisoformat(event['started_at'].replace('Z', '+00:00'))
+        if at.tzinfo is None or not start <= at < end:
+            return []
+        local = at.astimezone(zone)
+    except (AttributeError, KeyError, ValueError, OverflowError):
+        return []
+    def label(key, names, fallback=None):
+        value = event.get(key)
+        return names.get(value, fallback) if isinstance(value, str) else fallback
+
+    context = [label('operation', OP_LABELS, 'AI')]
+    if event.get('model') in ('deepseek-chat', 'deepseek-reasoner'):
+        context.append(event['model'])
+    http, ms = event.get('http_status'), event.get('duration_ms')
+    if type(http) is int and 100 <= http <= 599:
+        context.append(f'HTTP {http}')
+    if type(ms) is int and 0 <= ms < 86400000:
+        context.append(f'{ms} мс')
+    lines = ['', 'Последняя ошибка обработки ответа', f'🕐 {local:%d.%m %H:%M:%S} {zone_name(zone)}',
+             ' · '.join(context)]
+    if tool := label('previous_tool', TOOL_LABELS):
+        lines.append(f'✅ До ошибки: {tool}')
+    lines.append('❌ ' + label('detail', RESPONSE_REASONS, 'Точная причина не записана'))
+    retry = label('retry_status', {'success': 'успешен', 'error': 'ошибка', 'cancelled': 'отменён'})
+    if retry:
+        lines.append(f'🔄 Повтор вызова модели: {retry}')
+    elif type(event.get('retry_count')) is int and event['retry_count'] > 0:
+        lines.append('🔄 Ошибка на повторной попытке')
+    else:
+        lines.append('Повтор не зарегистрирован')
+    return lines
 
 
 def error_details(data):
@@ -234,7 +288,7 @@ def error_details(data):
     lines = [f"Попытки LLM: {data['attempts']} · ошибки: {data['errors']} · отмены: {data['cancelled']}"]
     errors = data.get('errors_by_type', {})
     known = [label for label in ERROR_TYPES if errors.get(label)]
-    parts = [f'{label}: {errors[label]}' for label in known]
+    parts = [f'{"Обработка ответа" if label == "invalid_response" else label}: {errors[label]}' for label in known]
     missing = data['errors'] - sum(errors[label] for label in known)
     if missing > 0:
         parts.append(f'нет данных о типе: {missing}')
@@ -281,8 +335,9 @@ def answer(text, now, zone, monitor, *, alert_window):
     if text.split()[0] == '/cost':
         details = cost_line(current) + '\n\n' + tokens(current) if current['attempts'] else '💤 Обращений к AI не было.'
         return f'💰 Расходы AI\n{header}\n\n{details}'
-    if text.split()[0] == '/errors':
-        return f'⚠️ Ошибки AI\n{header}\n\n{error_details(current)}\nПовторы: {current["retries"]}'
+    if text.split()[0] == '/errors' or re.match(r'^ошибки(?: |$)', text) and not re.search(r'сравн|повтор', text):
+        return '\n'.join(['⚠️ Ошибки AI', header, '', error_details(current),
+                          f'Повторы за период: {current["retries"]}', *response_incident(current, start, end, zone)])
     if re.search(r"сравн", text):
         previous = start - (end - start)
         previous_header = compact_window(previous, start, zone)

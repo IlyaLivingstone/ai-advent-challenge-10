@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static V5 (Day 32 at eaad6c88) -> V6 (Day 33) compatibility check.
+"""Static V5 (Day 32 at eaad6c88) -> V7 (Day 33) compatibility check.
 
 This is the cheap control set for the in-place update. It reads sources and the
 published eaad6c88 APK only; it never edits Day 32, starts Docker, calls Telegram
@@ -10,10 +10,10 @@ or touches the VPS. Run it from anywhere:
 Default exit status is 0 only when the final compatibility contract is met:
   * V1-V5 migrations and the API contract are unchanged;
   * the Web refresh cookie name and attributes are unchanged, so an existing Web
-    session survives V5 -> V6 and V6 -> V5 (t12 must keep this true);
+    session survives V5 -> V7 and V7 -> V5 (t12 must keep this true);
   * Web local storage / PWA schema is unchanged;
   * the installed Day 32 Android client (brain.mobile.agent32) can keep using the
-    V6 server because the generated API client is unchanged.
+    V7 server because the generated API client is unchanged.
 Day 33's own APK has a separate package name; that is reported as INFO because the
 priority is that the installed Day 32 client keeps working without reinstall.
 """
@@ -126,7 +126,7 @@ def main():
         blockers.append(label)
         print("INCOMPATIBLE:", label + (f" — {detail}" if detail else ""), flush=True)
 
-    # Flyway migrations: V1-V5 must be byte-identical, only additive V6 may be added.
+    # V1–V5 must be byte-identical. Allow only the reviewed nullable V7 column and indexes.
     before, after = sql_migrations(old), sql_migrations(new)
     missing = sorted(set(before) - set(after))
     changed = sorted(v for v in set(before) & set(after) if before[v][1] != after[v][1])
@@ -140,12 +140,13 @@ def main():
         sql = source.read_text(encoding="utf-8")
         # Destructive statements at line start are forbidden for an additive migration.
         destructive = re.search(r"(?im)^\s*(DROP|ALTER|TRUNCATE|UPDATE|DELETE|INSERT)\b", sql)
-        if destructive:
+        reviewed_v7 = version == 'V7' and digest(source) == 'e84494d277ebdfd65611cb27ca754c1c40e694c4272fb7008597322f40f3c457'
+        if destructive and not reviewed_v7:
             incompatible(f"migration {version} contains {destructive.group(1)}", after[version][0])
         else:
             pass_(f"{version} только добавляет объекты ({after[version][0]})")
 
-    # The public API contract must not change: clients installed on Day 32 keep using V6.
+    # The public API contract must not change: clients installed on Day 32 keep using V7.
     old_openapi = old / "contract/openapi.json"
     new_openapi = new / "contract/openapi.json"
     if old_openapi.is_file() and new_openapi.is_file() and digest(old_openapi) == digest(new_openapi):
@@ -179,10 +180,10 @@ def main():
     old_cookie, _ = cookie_name(old)
     new_cookie, _ = cookie_name(new)
     if old_cookie == new_cookie:
-        pass_(f"cookie Web сохраняет имя {old_cookie!r} (сессия переживает V5→V6 и V6→V5)")
+        pass_(f"cookie Web сохраняет имя {old_cookie!r} (сессия переживает V5→V7 и V7→V5)")
     else:
         incompatible("имя Web refresh cookie изменилось", f"{old_cookie!r} → {new_cookie!r}; "
-                    "старая сессия получит 401 после V6 и после отката, пока t12 не вернёт общее имя")
+                    "старая сессия получит 401 после V7 и после отката, пока t12 не вернёт общее имя")
 
     # Web local storage / IndexedDB / PWA shell must keep the same schema.
     storage_files = ["web/sw.js", "web/public/manifest.webmanifest"]
@@ -220,7 +221,7 @@ def main():
                     incompatible("APK eaad6c88 package не совпадает с Day32 build.gradle", f"{meta['package']} vs {expected_package}")
                 else:
                     pass_(f"APK eaad6c88 package {meta['package']} (versionCode {meta.get('versionCode')}) "
-                          "— установленный клиент Day 32 продолжает работать с V6 по неизменному API")
+                          "— установленный клиент Day 32 продолжает работать с V7 по неизменному API")
         else:
             print("INFO: aapt2/apksigner недоступны — метаданные APK не проверены", flush=True)
     else:
@@ -236,7 +237,7 @@ def main():
     if blockers:
         print("FAIL:", len(blockers), "несовместимостей:", "; ".join(blockers), flush=True)
         return 1
-    print("PASS: статическая совместимость V5 → V6 → V5 выполнена", flush=True)
+    print("PASS: статическая совместимость V5 → V7 → V5 выполнена", flush=True)
     return 0
 
 

@@ -92,8 +92,9 @@ final class VerifiedAnswer implements AutoCloseable {
         part = verified(part);
         var fragment = published.isEmpty() ? part : "\n\n" + part;
         if (++count > MAX_PARTS || published.length() + fragment.length() > MAX_TEXT) throw failure();
-        delta.accept(fragment);
+        // Delivery may throw after publishing; never allow a replay once delivery starts.
         published.append(fragment);
+        delta.accept(fragment);
     }
 
     private String verified(String text) {
