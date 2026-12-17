@@ -96,10 +96,12 @@ def question(text, prefix):
 def capture(stage):
     # Observer windows end on a whole second; avoid racing the exclusive upper bound.
     time.sleep(1.05)
-    got = question('Что происходит?', 'Период [')
-    match = re.match(r'Период \[([^;]+); ([^)]+)\) · UTC', got)
+    got = question('Что происходит?', '🔍 Second Brain')
+    match = re.search(r'🕐 ([\d.]+) ([\d:]+)–(?:([\d.]+) )?([\d:]+) UTC', got)
     require(match, 'у оперативного ответа нет точного окна UTC')
-    begin, end = [datetime.fromisoformat(x) for x in match.groups()]
+    day, first, last_day, last = match.groups()
+    begin, end = [datetime.strptime(f'{d} {t} +0000', '%d.%m.%Y %H:%M:%S %z')
+                  for d, t in [(day, first), (last_day or day, last)]]
     require(end - begin == timedelta(seconds=35), 'окно ответа не совпадает с окном алерта')
     db = get(begin, end)
     require(f"Попытки LLM: {db['attempts']} · ошибки: {db['errors']} · отмены: {db['cancelled']}" in got and
@@ -232,7 +234,7 @@ def outage_check():
     message('КРИТИЧНО: доступность API', initial, timeout=55)
     message('КРИТИЧНО: доступность скрейпа', initial, timeout=60)
     require('Источник данных мониторинга недоступен. Типы ошибок, доля ошибок и p95: нет данных.' in
-            question('Что происходит?', 'Период ['),
+            question('Что происходит?', '🔍 Second Brain'),
             'при падении API вопрос вернул числа или неверную причину')
 
 
