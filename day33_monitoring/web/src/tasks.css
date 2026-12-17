@@ -1,0 +1,26 @@
+.task-row-layout {
+  display:grid; grid-template-columns:44px minmax(0,1fr); align-items:start;
+  border:1px solid var(--line); border-radius:8px; background:var(--surface);
+}
+.task-row-layout.selected {border-color:var(--accent); background:var(--soft)}
+.task-row-layout .task-row-check {display:grid; place-items:center; min-height:44px; margin:4px 0; cursor:pointer}
+.task-row-check:has(input:disabled) {cursor:default}
+.task-row-layout .task-row-open {border:0; border-radius:6px; min-width:0; width:100%; overflow-wrap:anywhere; background:transparent; text-align:left}
+.task-row-open .completed {text-decoration:line-through}
+.task-row-open .row-meta {display:flex; flex-wrap:wrap; gap:.3rem .6rem}
+.task-row-open .status {justify-self:start; max-width:100%; white-space:normal}
+.task-errors {margin-top:12px; padding:0 12px}
+.task-errors h2 {margin-bottom:8px}
+.task-editor select {font:inherit; min-width:0; width:100%; border:1px solid var(--line); border-radius:8px; color:var(--text); background:var(--surface); padding:.65rem .75rem}
+.task-editor select:focus-visible {outline:2px solid var(--accent); outline-offset:3px}
+.task-editor .editor-card .text-button {text-align:left; overflow-wrap:anywhere; max-width:100%}
+.task-editor .conflict {overflow-wrap:anywhere}
+.task-editor .editor-top .status {white-space:normal}
+.task-editor .editor-top .text-button {flex:none}
+.task-editor .editor-badges {min-width:0}
+.task-editor .editor-footer {justify-content:flex-start}
+@media (max-width:740px) {
+  .bottom-nav.without-create {grid-template-columns:repeat(3,1fr)}
+  .task-editor :is(select,input,textarea):not([type=checkbox]) {font-size:16px}
+  .task-editor input.note-title {font-size:clamp(1.45rem,6vw,2rem)}
+}

@@ -1,0 +1,49 @@
+# Use only with a fresh project named day33-monitoring-qa and --env-file /dev/null.
+services:
+  api:
+    environment:
+      DEEPSEEK_API_KEY: synthetic-no-external-access
+      BRAIN_DEEPSEEK_BASE_URL: http://deepseek-mock:8080
+      BRAIN_DEEPSEEK_MODEL: deepseek-chat
+      BRAIN_LLM_TARIFF_VERSION: synthetic-qa-v1
+      BRAIN_LLM_INPUT_HIT_USD_PER_MTOK: '1'
+      BRAIN_LLM_INPUT_MISS_USD_PER_MTOK: '3'
+      BRAIN_LLM_OUTPUT_USD_PER_MTOK: '4'
+    depends_on:
+      monitoring-mocks:
+        condition: service_healthy
+  observer:
+    environment:
+      TELEGRAM_BOT_TOKEN: 123456:SYNTHETIC-day33-test
+      TELEGRAM_OWNER_ID: '33001'
+      TELEGRAM_API_BASE_URL: http://telegram-mock:8080
+      OBSERVER_REPORT_TZ: UTC
+      OBSERVER_REPORT_TIME: '00:00'
+      OBSERVER_INTERVAL_SECONDS: '1'
+      OBSERVER_ALERT_WINDOW_SECONDS: '35'
+      OBSERVER_ALERT_MIN_ATTEMPTS: '2'
+      OBSERVER_SLOW_P95_MS: '700'
+      OBSERVER_OUTAGE_SECONDS: '25'
+      OBSERVER_DAILY_BUDGET_USD: '0.000100'
+    depends_on:
+      monitoring-mocks:
+        condition: service_healthy
+  monitoring-mocks:
+    image: day33-monitoring-qa-mocks:local
+    environment:
+      BRAIN_QA_INVITE: ${BRAIN_INVITE:?}
+      BRAIN_QA_MONITOR_TOKEN: ${BRAIN_MONITOR_TOKEN:?}
+      BRAIN_QA_GRAFANA_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?}
+    build:
+      context: ./tests
+      dockerfile: monitoring.Dockerfile
+    networks:
+      edge:
+        aliases: [deepseek-mock]
+      monitoring:
+        aliases: [telegram-mock]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/_status', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 10

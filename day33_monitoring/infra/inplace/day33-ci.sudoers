@@ -1,0 +1,2 @@
+Defaults:day33-ci env_reset, !setenv, secure_path="/usr/sbin:/usr/bin:/sbin:/bin"
+day33-ci ALL=(root) NOPASSWD: NOSETENV: /opt/second-brain/inplace/deploy.sh ""

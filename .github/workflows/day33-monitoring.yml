@@ -1,0 +1,384 @@
+name: Day 33 Monitoring
+
+on:
+  pull_request:
+    paths: ['day33_monitoring/**', '.github/workflows/day33-monitoring.yml']
+  push:
+    branches: [main]
+    paths: ['day33_monitoring/**', '.github/workflows/day33-monitoring.yml']
+  workflow_dispatch:
+    inputs:
+      release_bundle:
+        description: 'Package a tested linux/amd64 candidate on main (does not deploy)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: day33_monitoring
+
+jobs:
+  java:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      DAY33_REQUIRE_POSTGRES_TESTS: 'true'
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s observer/tests -v
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5.0.2
+      - run: |
+          python3 contract/generate.py --check
+          ./gradlew --no-daemon :contract:checkApi :shared:client:compileKotlin test :backend:bootJar
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: day33_monitoring/web/package-lock.json
+      - working-directory: day33_monitoring/web
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+          npm test
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5.0.2
+      - run: |
+          if ! command -v sdkmanager >/dev/null; then
+            export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          fi
+          sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
+          ./gradlew --no-daemon -p mobile testDebugUnitTest assembleDebug
+
+  containers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    needs: [java, web, android]
+    env:
+      POSTGRES_PASSWORD: synthetic-ci-db-password
+      BRAIN_INVITE: synthetic-ci-invite
+      BRAIN_MONITOR_TOKEN: synthetic-ci-monitor-token
+      GRAFANA_ADMIN_PASSWORD: synthetic-ci-grafana-password
+      BRAIN_VERSION: ${{ github.sha }}
+      API_IMAGE: day33-monitoring-api:${{ github.sha }}
+      WEB_IMAGE: day33-monitoring-web:${{ github.sha }}
+      CADDY_IMAGE: day33-monitoring-caddy:${{ github.sha }}
+      GRAFANA_IMAGE: day33-monitoring-grafana:${{ github.sha }}
+      PROMETHEUS_IMAGE: day33-monitoring-prometheus:${{ github.sha }}
+      OBSERVER_IMAGE: day33-monitoring-observer:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Smoke-test isolated stack, Grafana and private endpoints
+        run: |
+          set -euo pipefail
+          docker compose config --quiet
+          docker compose up -d --build --wait --wait-timeout 240
+          docker compose exec -T prometheus /bin/promtool check config /etc/prometheus/prometheus.yml
+          curl -fsS http://127.0.0.1:8033/api/v1/health |
+            jq -e --arg sha "$BRAIN_VERSION" '.status == "UP" and .version == $sha'
+          test "$(curl -fsS http://127.0.0.1:8033/release.txt)" = "$BRAIN_VERSION"
+          for path in /internal/monitoring/v1/summary /actuator/prometheus /metrics "/%69nternal/monitoring/v1/summary"; do
+            test "$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:8033$path")" = 404
+          done
+          docker compose exec -T prometheus wget -qO- 'http://api:8080/actuator/prometheus' >/dev/null
+          for i in {1..20}; do
+            if docker compose exec -T prometheus wget -qO- 'http://127.0.0.1:9090/api/v1/targets' |
+                jq -e '.data.activeTargets[] | select(.labels.job == "second-brain" and .health == "up")' >/dev/null; then
+              break
+            fi
+            test "$i" != 20
+            sleep 2
+          done
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3033/api/dashboards/uid/day33-second-brain)" = 401
+          curl -fsS -u "admin:$GRAFANA_ADMIN_PASSWORD" http://127.0.0.1:3033/api/datasources/uid/day33-prometheus |
+            jq -e '.url == "http://prometheus:9090"'
+          curl -fsS -u "admin:$GRAFANA_ADMIN_PASSWORD" http://127.0.0.1:3033/api/dashboards/uid/day33-second-brain |
+            jq -e '.dashboard.panels | length >= 10'
+          test -n "$(docker compose ps --status running -q observer)"
+      - name: Restore a fresh backup into a disposable database
+        run: |
+          set -euo pipefail
+          docker compose exec -T db psql -v ON_ERROR_STOP=1 -U brain -d day33_monitoring \
+            -c 'CREATE TABLE ci_backup_probe (id int PRIMARY KEY); INSERT INTO ci_backup_probe VALUES (33);'
+          bash infra/backup.sh "$RUNNER_TEMP/day33-ci.dump"
+          docker compose exec -T db createdb -U brain day33_restorecheck
+          docker compose exec -T db pg_restore --exit-on-error --single-transaction --no-owner --no-acl \
+            -U brain -d day33_restorecheck < "$RUNNER_TEMP/day33-ci.dump"
+          test "$(docker compose exec -T db psql -v ON_ERROR_STOP=1 -At -U brain -d day33_restorecheck -c 'SELECT id FROM ci_backup_probe')" = 33
+      - name: Package exact images and runtime inputs (manual dispatch only)
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_bundle
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/day33-release"
+          mkdir -p "$work/infra"
+          cp compose.yaml "$work/"
+          cp infra/backup.sh "$work/infra/"
+          db_image="day33-monitoring-db:$BRAIN_VERSION"
+          docker tag "$(docker inspect --format '{{.Image}}' "$(docker compose ps -q db)")" "$db_image"
+          printf 'BRAIN_VERSION=%s\nDB_IMAGE=%s\nAPI_IMAGE=%s\nWEB_IMAGE=%s\nCADDY_IMAGE=%s\nGRAFANA_IMAGE=%s\nPROMETHEUS_IMAGE=%s\nOBSERVER_IMAGE=%s\n' \
+            "$BRAIN_VERSION" "$db_image" "$API_IMAGE" "$WEB_IMAGE" "$CADDY_IMAGE" "$GRAFANA_IMAGE" "$PROMETHEUS_IMAGE" "$OBSERVER_IMAGE" > "$work/release.env"
+          images=("$db_image" "$API_IMAGE" "$WEB_IMAGE" "$CADDY_IMAGE" "$GRAFANA_IMAGE" "$PROMETHEUS_IMAGE" "$OBSERVER_IMAGE")
+          for image in "${images[@]}"; do
+            test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" = linux/amd64
+            printf '%s %s\n' "$image" "$(docker image inspect --format '{{.Id}}' "$image")"
+          done > "$work/image-ids.txt"
+          docker save "${images[@]}" | gzip -1 > "$work/images.tar.gz"
+          (cd "$work" && sha256sum compose.yaml infra/backup.sh release.env image-ids.txt images.tar.gz > SHA256SUMS)
+      - uses: actions/upload-artifact@v7.0.2
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_bundle
+        with:
+          name: day33-linux-amd64-${{ github.sha }}
+          path: ${{ runner.temp }}/day33-release
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+      - if: always()
+        run: docker compose down --volumes
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'IlyaLivingstone/ai-advent-challenge-10'
+    needs: [java, web, android, containers]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    defaults:
+      run:
+        working-directory: .
+    outputs:
+      api_digest: ${{ steps.api.outputs.digest }}
+      web_digest: ${{ steps.web.outputs.digest }}
+      caddy_digest: ${{ steps.caddy.outputs.digest }}
+      prometheus_digest: ${{ steps.prometheus.outputs.digest }}
+      grafana_digest: ${{ steps.grafana.outputs.digest }}
+      observer_digest: ${{ steps.observer.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/setup-buildx-action@v4.4.1
+      - id: api
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: ./day33_monitoring
+          file: ./day33_monitoring/infra/api.Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/ilyalivingstone/ai-advent-challenge-10/day33-api:${{ github.sha }}
+          build-args: |
+            BRAIN_VERSION=${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/IlyaLivingstone/ai-advent-challenge-10
+            org.opencontainers.image.revision=${{ github.sha }}
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=day33-api
+          cache-to: type=gha,mode=max,scope=day33-api
+      - id: web
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: ./day33_monitoring
+          file: ./day33_monitoring/infra/web.Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/ilyalivingstone/ai-advent-challenge-10/day33-web:${{ github.sha }}
+          build-args: |
+            BRAIN_VERSION=${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/IlyaLivingstone/ai-advent-challenge-10
+            org.opencontainers.image.revision=${{ github.sha }}
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=day33-web
+          cache-to: type=gha,mode=max,scope=day33-web
+      - id: caddy
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: ./day33_monitoring
+          file: ./day33_monitoring/infra/caddy.Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/ilyalivingstone/ai-advent-challenge-10/day33-caddy:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/IlyaLivingstone/ai-advent-challenge-10
+            org.opencontainers.image.revision=${{ github.sha }}
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=day33-caddy
+          cache-to: type=gha,mode=max,scope=day33-caddy
+      - id: prometheus
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: ./day33_monitoring
+          file: ./day33_monitoring/infra/prometheus.Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/ilyalivingstone/ai-advent-challenge-10/day33-prometheus:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/IlyaLivingstone/ai-advent-challenge-10
+            org.opencontainers.image.revision=${{ github.sha }}
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=day33-prometheus
+          cache-to: type=gha,mode=max,scope=day33-prometheus
+      - id: grafana
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: ./day33_monitoring
+          file: ./day33_monitoring/infra/grafana.Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/ilyalivingstone/ai-advent-challenge-10/day33-grafana:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/IlyaLivingstone/ai-advent-challenge-10
+            org.opencontainers.image.revision=${{ github.sha }}
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=day33-grafana
+          cache-to: type=gha,mode=max,scope=day33-grafana
+      - id: observer
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: ./day33_monitoring/observer
+          file: ./day33_monitoring/observer/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/ilyalivingstone/ai-advent-challenge-10/day33-observer:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/IlyaLivingstone/ai-advent-challenge-10
+            org.opencontainers.image.revision=${{ github.sha }}
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=day33-observer
+          cache-to: type=gha,mode=max,scope=day33-observer
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'IlyaLivingstone/ai-advent-challenge-10' && vars.DAY33_CD_ENABLED == 'true'
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      packages: read
+    environment: day33-vps
+    concurrency:
+      group: day33-vps
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Refuse to deploy stale or unknown Day 33 code
+        env:
+          RUN_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C GIT_TERMINAL_PROMPT=0
+          [[ $RUN_SHA =~ ^[0-9a-f]{40}$ ]] || { echo 'Day33: invalid run SHA' >&2; exit 1; }
+          main=$(git ls-remote --exit-code https://github.com/IlyaLivingstone/ai-advent-challenge-10.git refs/heads/main) || {
+            echo 'Day33: cannot read main from the source repository' >&2
+            exit 1
+          }
+          [[ $main =~ ^([0-9a-f]{40})[[:space:]]+refs/heads/main$ ]] || {
+            echo 'Day33: unexpected main reference response' >&2
+            exit 1
+          }
+          current=${BASH_REMATCH[1]}
+          if [[ $current != "$RUN_SHA" ]]; then
+            echo "Day33: refusing stale deploy: run $RUN_SHA, main $current" >&2
+            exit 1
+          fi
+      - name: Send verified release digests over the restricted SSH gate
+        env:
+          VPS_HOST: ${{ vars.DAY33_VPS_HOST }}
+          VPS_USER: ${{ vars.DAY33_VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.DAY33_VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.DAY33_VPS_KNOWN_HOSTS }}
+          DEPLOY_TOKEN: ${{ github.token }}
+          API_DIGEST: ${{ needs.publish.outputs.api_digest }}
+          WEB_DIGEST: ${{ needs.publish.outputs.web_digest }}
+          CADDY_DIGEST: ${{ needs.publish.outputs.caddy_digest }}
+          PROMETHEUS_DIGEST: ${{ needs.publish.outputs.prometheus_digest }}
+          GRAFANA_DIGEST: ${{ needs.publish.outputs.grafana_digest }}
+          OBSERVER_DIGEST: ${{ needs.publish.outputs.observer_digest }}
+        run: |
+          set +x
+          set -euo pipefail
+          export LC_ALL=C
+          invalid() { echo 'Day33: invalid deploy configuration or release metadata' >&2; exit 1; }
+          for field in "$VPS_HOST" "$GITHUB_SHA" "$GITHUB_RUN_ID" \
+            "$API_DIGEST" "$WEB_DIGEST" "$CADDY_DIGEST" "$PROMETHEUS_DIGEST" \
+            "$GRAFANA_DIGEST" "$OBSERVER_DIGEST" "$GITHUB_ACTOR" "$DEPLOY_TOKEN"; do
+            [[ $field != *[[:space:]]* ]] || invalid
+          done
+          unset field
+          [[ $VPS_HOST =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]] || invalid
+          [[ $VPS_USER == day33-ci ]] || invalid
+          [[ -n $VPS_SSH_KEY && -n $VPS_KNOWN_HOSTS ]] || invalid
+          [[ $GITHUB_SHA =~ ^[0-9a-f]{40}$ ]] || invalid
+          [[ $GITHUB_RUN_ID =~ ^[1-9][0-9]{0,19}$ ]] || invalid
+          for digest in "$API_DIGEST" "$WEB_DIGEST" "$CADDY_DIGEST" \
+            "$PROMETHEUS_DIGEST" "$GRAFANA_DIGEST" "$OBSERVER_DIGEST"; do
+            [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || invalid
+          done
+          unset digest
+          [[ $GITHUB_ACTOR =~ ^[a-zA-Z0-9][a-zA-Z0-9-]{0,99}(\[bot\])?$ ]] || invalid
+          [[ $DEPLOY_TOKEN =~ ^[a-zA-Z0-9_.-]+$ && ${#DEPLOY_TOKEN} -le 2048 ]] || invalid
+          umask 077
+          ssh_dir=$(mktemp -d)
+          cleanup() { rm -rf -- "$ssh_dir"; }
+          trap cleanup EXIT
+          printf '%s\n' "$VPS_SSH_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          unset VPS_SSH_KEY VPS_KNOWN_HOSTS
+          payload="$ssh_dir/payload"
+          printf 'SECOND_BRAIN_DEPLOY_V1\nSHA=%s\nRUN=%s\nDIGEST_API=%s\nDIGEST_WEB=%s\nDIGEST_CADDY=%s\nDIGEST_PROMETHEUS=%s\nDIGEST_GRAFANA=%s\nDIGEST_OBSERVER=%s\nACTOR=%s\nTOKEN=%s\n' \
+            "$GITHUB_SHA" "$GITHUB_RUN_ID" "$API_DIGEST" "$WEB_DIGEST" "$CADDY_DIGEST" \
+            "$PROMETHEUS_DIGEST" "$GRAFANA_DIGEST" "$OBSERVER_DIGEST" "$GITHUB_ACTOR" "$DEPLOY_TOKEN" > "$payload"
+          unset DEPLOY_TOKEN
+          [[ $(wc -c < "$payload") -lt 4096 ]] || invalid
+          env -u GITHUB_TOKEN ssh -F /dev/null -T -p 22 -i "$ssh_dir/key" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o IdentityAgent=none \
+            -o PreferredAuthentications=publickey -o PasswordAuthentication=no \
+            -o KbdInteractiveAuthentication=no \
+            -o ClearAllForwardings=yes -o ForwardAgent=no -o ForwardX11=no \
+            -o ConnectTimeout=15 -o ServerAliveInterval=20 -o ServerAliveCountMax=9 \
+            -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null \
+            -o UserKnownHostsFile="$ssh_dir/known_hosts" -o UpdateHostKeys=no \
+            -o ControlMaster=no -o ControlPath=none \
+            -- "$VPS_USER@$VPS_HOST" day33-deploy-v1 < "$payload"
