@@ -1096,6 +1096,9 @@ test('iPhone PWA: кнопки целиком доступны при перех
   await page.getByRole('button', { name: 'Закрыть диагностику' }).click();
   await expect(probe).toHaveCount(0);
   const field = page.getByLabel('Сообщение в чат');
+  // Chromium ties dvh and lvh together. Simulate a stale dynamic height in the
+  // base rule while the drawable window has returned to its original size.
+  await page.addStyleTag({ content: '.app-shell { height: 797px }' });
   for (let i = 0; i < 2; i++) {
     for (const name of ['Задачи', 'Заметки', 'Чат']) {
       await nav.getByRole('button', { name }).click();
@@ -1109,6 +1112,7 @@ test('iPhone PWA: кнопки целиком доступны при перех
       vp.dispatchEvent(new Event('resize'));
     });
     await expect(nav).toBeHidden();
+    await expect(page.locator('.app-shell')).toHaveCSS('height', '448px');
     await field.blur();
     await page.setViewportSize({ width: 390, height: 797 });
     await page.evaluate(() => {

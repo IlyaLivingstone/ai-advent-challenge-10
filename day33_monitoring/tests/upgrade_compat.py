@@ -246,11 +246,11 @@ def main():
     old_src, new_src = old / "web/src", new / "web/src"
     reviewed_ui = {
         'chat.tsx': '1e99cce09a78acdbb856fd3c7b1bf3d1074043646b284f1c3776e639fe3c0cb9',
-        'main.tsx': 'e0379b2f342e2235d78b8420b43190a3c7514d77d18831586e0fa8984b9b03c0',
+        'main.tsx': '4ea63b5b0cf356e5340029a4d438f1b87d459af6c7a713303a1ba3192ff86cc9',
         'data.ts': '26c505ba3276a15a69a8854d216cd141225102b0ffadfce8a2a8995b25bcae44',
         'library.tsx': '6fdaeee194b1283522e11ffbf34e3e3ed4c57016937c1330d055d9a0f261b5d4',
         'icons.tsx': 'de3eccef5143cc40bb46b86349a49504e2df994268af7e050e808f705d9e03cd',
-        'agent.css': '2ecb72560b67e18352fca0dc48592a1ba2c1ac1aeb2c2cdeb39180f7acaabfdb',
+        'agent.css': '7bc8ad9375bf3e5aff1fbcf922b51f77ab26baee05245a250fa1f9a4c6f1c9d9',
         'tasks.css': '1560da067105d8dea3d4936993d042388b5f10e776f7bb365261fcf78169006d',
     }
     if old_src.is_dir() and new_src.is_dir():
