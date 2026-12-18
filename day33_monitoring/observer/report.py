@@ -10,6 +10,8 @@ HELP = (
     "🧠 Second Brain · Помощь\nЯ отвечаю только на вопросы о мониторинге.\n\n"
     "📊 Состояние — доступность сейчас\n🔍 Что происходит? — последние минуты\n"
     "💰 Расходы и ⚠️ Ошибки — за сегодня\n📈 Статистика — последние 7 дней\n\n"
+    "/balance — баланс аккаунта DeepSeek и изменение за вчера\n"
+    "/cost — расчёт за сегодня, вчера и текущий месяц\n\n"
     "Можно написать вручную:\n/status\n/summary вчера\n/cost за 2 часа\n"
     "/errors вчера\n/top cost 5 вчера\nСравни расход вчера\n\n"
     "Без периода сводка покажет сегодняшний день. Максимум — 31 день."
@@ -117,7 +119,64 @@ def percent(value):
 def cost_line(data):
     total, known = data["attempts"], data["cost_known_attempts"]
     coverage = " · неполная сумма" if known and known < total else ""
-    return f"Расход: {fmt(data.get('cost_usd'))} USD · стоимость известна для {known}/{total} попыток{coverage}."
+    return f"Расход: {fmt(data.get('cost_usd'))} USD · стоимость известна для {known}/{total} попыток{coverage} (расчёт по тарифу)."
+
+
+def yesterday(now, zone):
+    today = now.astimezone(zone).date()
+    return midnight(today - timedelta(days=1), zone), midnight(today, zone)
+
+
+def balance_report(now, zone, monitor):
+    start, end = yesterday(now, zone)
+    try:
+        balances = monitor.balance(start, end, now)
+    except SourceError:
+        return '🏦 Баланс аккаунта DeepSeek: данные недоступны.'
+    lines = [f'🏦 Баланс аккаунта DeepSeek · {zone.key}']
+    for currency, item in balances.items():
+        stamp = item['observed'].astimezone(zone)
+        lines.append(f"{fmt(item['total'])} {currency} на {stamp:%d.%m.%Y %H:%M:%S}")
+        change = 'нет данных'
+        if 'delta' in item:
+            a, b = (item[key].astimezone(zone) for key in ('first', 'last'))
+            change = f"{item['delta']:+f} {currency} ({a:%d.%m %H:%M:%S} → {b:%d.%m %H:%M:%S})"
+        lines.append(f'Изменение за {start:%d.%m.%Y}: {change}')
+    lines.append('Изменение баланса — не расход Second Brain: возможны пополнения, бонусы и другие приложения.')
+    return '\n'.join(lines)
+
+
+def cost_report(now, zone, monitor, previous=None):
+    start, today = yesterday(now, zone)
+    month = midnight(today.date().replace(day=1), zone)
+    lines = ['💰 Second Brain · расчёт по токенам и тарифам, не выписка DeepSeek',
+             f'На {now.astimezone(zone):%d.%m.%Y %H:%M:%S} · {zone.key}',
+             'Покрытие среди сохранённых попыток:']
+    periods = [('Сегодня', today, now), ('Вчера', start, today), ('С начала месяца', month, now)]
+    if now - month > timedelta(days=30):
+        lines.append('При хранении 30 дней начало месяца может не войти в расчёт.')
+    cache = {(start, today): previous} if previous is not None else {}
+    for label, left, right in periods:
+        if left >= right:
+            lines.append(f'{label}: период только начался, нет данных.')
+            continue
+        if (left, right) not in cache:
+            try:
+                cache[left, right] = monitor.summary(left, right)
+            except SourceError:
+                cache[left, right] = None
+        data = cache[left, right]
+        if data is None:
+            lines.append(f'{label}: данные недоступны.')
+        elif not data['attempts']:
+            lines.append(f'{label}: нет записанных попыток, расход неизвестен.')
+        else:
+            n = data['attempts']
+            known = data['cost_known_attempts']
+            amount = fmt(data['cost_usd']) + ' USD' if known else 'нет данных'
+            partial = ' · неполная сумма' if 0 < known < n else ''
+            lines.append(f"{label}: {amount}{partial} · цена {known}/{n}, токены {data['usage_known_attempts']}/{n}")
+    return '\n'.join(lines)
 
 
 def tokens(data):
@@ -316,6 +375,10 @@ def answer(text, now, zone, monitor, *, alert_window):
     text = re.sub(r"^(/[a-z_]+)@[a-z0-9_]+(?=\s|$)", r"\1", text)
     if re.match(r"^/(?:help|start)(?: |$)", text) or not text:
         return HELP
+    if text in ('/balance', 'баланс', 'баланс deepseek'):
+        return balance_report(now, zone, monitor)
+    if text == '/cost':
+        return cost_report(now, zone, monitor)
     if match := DIAGNOSTIC.match(text):
         period = re.sub(r"^[\W_]+|[\W_]+$", "", text[match.end():])
         return diagnostic(period, now, zone, monitor, alert_window)

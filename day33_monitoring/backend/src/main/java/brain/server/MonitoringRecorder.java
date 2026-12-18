@@ -7,6 +7,7 @@ import jakarta.annotation.PreDestroy;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -29,11 +30,13 @@ final class MonitoringRecorder implements LlmTelemetry.Sink {
     private final JdbcTemplate writer;
     private final ThreadPoolExecutor queue = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(512), Thread.ofPlatform().daemon().name("monitoring-writer").factory());
-    private final Tariff tariff;
+    private final Tariff override;
+    private final boolean automatic;
     private final int retentionDays;
 
     MonitoringRecorder(JdbcTemplate jdbc, MeterRegistry meters,
                        @Value("${BRAIN_MONITOR_RETENTION_DAYS:30}") int retentionDays,
+                       @Value("${BRAIN_DEEPSEEK_BASE_URL:https://api.deepseek.com}") String base,
                        @Value("${BRAIN_DEEPSEEK_MODEL:deepseek-chat}") String pricedModel,
                        @Value("${BRAIN_LLM_TARIFF_VERSION:}") String version,
                        @Value("${BRAIN_LLM_INPUT_HIT_USD_PER_MTOK:}") String hit,
@@ -43,13 +46,21 @@ final class MonitoringRecorder implements LlmTelemetry.Sink {
         writer.setQueryTimeout(3);
         this.meters = meters;
         this.retentionDays = retentionDays > 0 ? retentionDays : 30;
-        this.tariff = Tariff.parse(pricedModel, version, hit, miss, output);
+        this.override = Tariff.parse(pricedModel, version, hit, miss, output);
+        this.automatic = DeepSeekBalance.OFFICIAL.contains(base) && version.isEmpty()
+                && hit.isEmpty() && miss.isEmpty() && output.isEmpty();
         meters.counter(PREFIX + "monitoring_persistence_failures");
     }
 
     @Override public void attempt(LlmTelemetry.Attempt event) {
+        attempt(event, null);
+    }
+
+    @Override public void attempt(LlmTelemetry.Attempt event, String reportedModel) {
         var usage = event.usage();
-        var cost = tariff == null || !tariff.model().equals(event.model()) ? null : usage.cost(tariff.hit(), tariff.miss(), tariff.output());
+        String billedModel = automatic ? (reportedModel != null ? reportedModel : event.model()).toLowerCase(java.util.Locale.ROOT) : event.model();
+        var tariff = automatic ? Tariff.provider(billedModel, event.startedAt(), event.finishedAt()) : override;
+        var cost = tariff == null || !tariff.model().equals(billedModel) ? null : usage.cost(tariff.hit(), tariff.miss(), tariff.output());
         submit(() -> writer.update("""
                 INSERT INTO llm_attempt (request_id,call_id,turn_id,retry_count,started_at,finished_at,duration_ms,
                     model,operation,status,http_status,error_type,input_tokens,output_tokens,cache_hit_tokens,
@@ -119,7 +130,47 @@ final class MonitoringRecorder implements LlmTelemetry.Sink {
 
     private void dropped(int count) { meters.counter(PREFIX + "monitoring_persistence_failures").increment(count); }
 
-    private record Tariff(String model, String version, BigDecimal hit, BigDecimal miss, BigDecimal output) {
+    record Tariff(String model, String version, BigDecimal hit, BigDecimal miss, BigDecimal output) {
+        // https://api-docs.deepseek.com/quick_start/pricing (2026-12-18). Never reprice past rows.
+        private static final Instant FROM = Instant.parse("2026-12-18T00:00:00Z");
+        private static final Instant UNTIL = Instant.parse("2028-01-01T00:00:00Z");
+        static Tariff provider(String model, Instant start, Instant end) {
+            boolean peak = peak(start);
+            if (start.isBefore(FROM) || end.isBefore(start) || !end.isBefore(UNTIL)
+                    || Duration.between(start,end).toHours() >= 2 || peak != peak(end)) return null;
+            var version = "ds-20261218-" + model + (peak ? "-peak" : "-offpeak");
+            return switch (model) {
+                case "deepseek-flash", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp", "deepseek-v4.1-flash-1214" -> peak
+                        ? parse(model, version, "0.006", "0.30", "1.20") : parse(model, version, "0.003", "0.15", "0.60");
+                case "deepseek-v4-pro", "deepseek-v4-pro-0813" -> peak
+                        ? parse(model, version, "0.044", "1.32", "3.96") : parse(model, version, "0.022", "0.66", "1.98");
+                default -> null;
+            };
+        }
+
+        private static boolean peak(Instant time) {
+            var utc = time.atOffset(ZoneOffset.UTC);
+            int h = utc.getHour();
+            return ((h >= 1 && h < 4) || (h >= 6 && h < 10)) && utc.getDayOfWeek().getValue() <= 5
+                    && !holiday(utc.toLocalDate());
+        }
+
+        // State Council schedule: https://www.gov.cn/zhengce/content/202611/content_7085101.htm
+        private static boolean holiday(LocalDate date) {
+            if (date.getYear() != 2027) return false;
+            int d = date.getDayOfMonth();
+            return switch (date.getMonthValue()) {
+                case 1 -> d <= 3;
+                case 2 -> d >= 5 && d <= 13;
+                case 4 -> d >= 3 && d <= 5;
+                case 5 -> d <= 5;
+                case 6 -> d == 9;
+                case 9 -> d == 15;
+                case 10 -> d <= 7;
+                default -> false;
+            };
+        }
+
         static Tariff parse(String model, String version, String hit, String miss, String output) {
             if (!version.matches("[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}") || model.isBlank()) return null;
             try { return new Tariff(LlmTelemetry.safeModel(model), version, price(hit), price(miss), price(output)); }

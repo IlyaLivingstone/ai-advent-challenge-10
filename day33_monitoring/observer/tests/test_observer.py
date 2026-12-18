@@ -54,6 +54,8 @@ class Fixture:
         self.requests = []
         self.redirect = False
         self.by_window = None
+        self.balances = [{'currency': 'USD', 'total_balance': '4.1035000', 'observed_at': NOW.isoformat(),
+                          'from_at': '2026-12-15T21:02:10Z', 'to_at': '2026-12-16T20:59:49Z', 'delta': '-0.09013'}]
 
     def alter(self, method, uri, headers, body):
         url = urlsplit(uri)
@@ -68,6 +70,11 @@ class Fixture:
             self.messages.append(body["text"])
             self.keyboards.append(body['reply_markup'])
             return 200, {"ok": True, "result": {"message_id": 1}}
+        if method == 'GET' and url.path == '/internal/monitoring/v1/balance':
+            assert headers['Authorization'] == 'Bearer synthetic-monitor'
+            if self.balances is None:
+                return 503, {}
+            return 200, {'from': query['from'][0], 'to': query['to'][0], 'balances': self.balances}
         if method == "GET" and url.path == "/internal/monitoring/v1/summary":
             assert headers["Authorization"] == "Bearer synthetic-monitor"
             if self.redirect:
@@ -330,6 +337,66 @@ class ObserverIntegrationTest(unittest.TestCase):
             self.assertIn("Не удалось определить период", self.question(text))
         self.assertEqual(self.mock.requests, [])
 
+    def test_balance_authorization_and_snapshot_window(self):
+        self.mock.updates = [update(1, '/balance', chat_type='group'), update(2, '/balance', sender=25),
+                             update(3, '/balance', forward_origin={}), update(4, '/balance@my_bot')]
+        self.observer.poll(NOW)
+        requests = [r for r in self.mock.requests if r[1].endswith('/balance')]
+        self.assertEqual(len(requests), 1)
+        self.assertEqual(requests[0][2], {'from': ['2026-12-15T21:00:00Z'], 'to': ['2026-12-16T21:00:00Z']})
+        reply, = self.mock.messages
+        for expected in ('4.1035 USD', '-0.09013 USD', '16.12 00:02:10', '16.12 23:59:49', 'не расход'):
+            self.assertIn(expected, reply)
+        self.mock.balances[0].update(delta=None, from_at=None)
+        self.assertIn('Изменение за 16.12.2026: нет данных', self.question('/balance'))
+        self.mock.balances[0].update(currency='CNY', total_balance='0')
+        self.assertIn('0 CNY', self.question('/balance'))
+
+    def test_unavailable_or_invalid_balance_never_becomes_zero(self):
+        original, = self.mock.balances
+        for bad in [None, [], [original, original], [dict(original, total_balance='NaN')],
+                    [dict(original, observed_at='2026-12-17T05:10:00Z')], [dict(original, from_at=None)],
+                    [dict(original, to_at='2026-12-16T20:39:13Z')], [dict(original, currency='SECRET')]]:
+            self.mock.balances = bad
+            self.assertEqual(self.question('/balance'), '🏦 Баланс аккаунта DeepSeek: данные недоступны.')
+        self.mock.balances = None
+        self.observer.daily_tick(NOW)
+        reply, = self.mock.messages
+        self.assertIn('Сегодня: 0.005 USD', reply)
+        self.assertIn('DeepSeek: данные недоступны', reply)
+
+    def test_balance_alert_scheduler_threshold_restart_failure_and_recovery(self):
+        self.cfg = replace(self.cfg, low_balance=Decimal('4.1035'))
+        self.restart()
+        self.observer.balance_tick(NOW)
+        self.observer.balance_tick(NOW + timedelta(seconds=299))
+        self.assertEqual(len([r for r in self.mock.requests if r[1].endswith('/balance')]), 1)
+        self.restart()
+        self.observer.balance_tick(NOW)
+        saved = self.mock.balances
+        self.mock.balances = None
+        self.observer.balance_tick(NOW + timedelta(minutes=5))
+        self.assertEqual(len(self.mock.messages), 1)
+        self.assertIn('ПРЕДУПРЕЖДЕНИЕ: низкий баланс', self.mock.messages[0])
+        self.mock.balances = saved
+        saved[0].update(total_balance='12', observed_at=(NOW + timedelta(minutes=10)).isoformat())
+        self.observer.balance_tick(NOW + timedelta(minutes=10))
+        self.assertIn('ВОССТАНОВЛЕНИЕ: баланс', self.mock.messages[1])
+
+    def test_monthly_cost_and_unknowns(self):
+        self.mock.by_window = lambda q: {
+            '2026-12-16T21:00:00Z': metrics(spend=0),
+            '2026-12-15T21:00:00Z': metrics(spend=None),
+            '2026-11-30T21:00:00Z': metrics(known=3),
+        }[q['from'][0]]
+        reply = self.question('/cost')
+        for expected in ('Сегодня: 0 USD', 'Вчера: нет данных', 'С начала месяца: 0.005 USD · неполная сумма',
+                         'цена 3/8, токены 5/8', 'не выписка'):
+            self.assertIn(expected, reply)
+        self.assertIn('Токены:', self.question('/cost вчера'))
+        self.mock.summary_failure = True
+        self.assertEqual(self.question('/cost').count('данные недоступны'), 3)
+
     def test_daily_schedule_failure_and_restart(self):
         self.observer.daily_tick(NOW - timedelta(hours=2))
         self.assertEqual(self.mock.requests, [])
@@ -342,6 +409,8 @@ class ObserverIntegrationTest(unittest.TestCase):
         self.observer.daily_tick(NOW + timedelta(minutes=3))
         self.assertEqual(len(self.mock.messages), 1)
         self.assertIn("Ежедневная сводка", self.mock.messages[0])
+        for expected in ('-0.09013 USD', 'Сегодня:', 'Вчера:', 'С начала месяца:', 'не расход'):
+            self.assertIn(expected, self.mock.messages[0])
         self.assertIn("2026-12-16 00:00:00+03:00; 2026-12-17 00:00:00+03:00", self.mock.messages[0])
 
     def test_operational_escalation_deescalation_and_recovery(self):

@@ -49,6 +49,8 @@ class Config:
     slow_ms: int = 15000
     outage: int = 60
     budget: Decimal | None = None
+    low_balance: Decimal | None = None
+    balance_interval: int = 300
 
     @classmethod
     def env(cls):
@@ -68,6 +70,8 @@ class Config:
         warn, crit = decimal("OBSERVER_ERROR_WARN_RATE", "0.05"), decimal("OBSERVER_ERROR_CRIT_RATE", "0.15")
         budget_set = bool(os.getenv("OBSERVER_DAILY_BUDGET_USD", "").strip())
         budget = decimal("OBSERVER_DAILY_BUDGET_USD", "0") if budget_set else None
+        low_balance = (decimal("OBSERVER_LOW_BALANCE_USD", "0")
+                       if os.getenv("OBSERVER_LOW_BALANCE_USD", "").strip() else None)
         if not (0 < warn < crit <= 1) or budget == 0:
             raise ValueError("bad alert thresholds")
         return cls(
@@ -81,6 +85,8 @@ class Config:
             min_attempts=integer("OBSERVER_ALERT_MIN_ATTEMPTS", 5), warn=warn, crit=crit,
             slow_ms=integer("OBSERVER_SLOW_P95_MS", 15000), outage=integer("OBSERVER_OUTAGE_SECONDS", 60),
             budget=budget,
+            low_balance=low_balance,
+            balance_interval=integer("OBSERVER_BALANCE_INTERVAL_SECONDS", 300, minimum=60, maximum=86400),
         )
 
 

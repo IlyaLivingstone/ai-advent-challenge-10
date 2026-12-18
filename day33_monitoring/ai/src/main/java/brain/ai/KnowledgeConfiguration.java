@@ -1,6 +1,7 @@
 package brain.ai;
 
 import brain.Agent;
+import brain.HybridSearch;
 import brain.Knowledge;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -15,6 +16,11 @@ public class KnowledgeConfiguration {
     @Bean(destroyMethod = "close")
     Embeddings brainEmbeddings(@Value("${BRAIN_MODEL_DIR:}") String directory) {
         return LocalE5.load(directory);
+    }
+
+    @Bean
+    HybridSearch hybridSearch(JdbcTemplate jdbc, Embeddings embeddings) {
+        return new LibrarySearch(jdbc, embeddings);
     }
 
     @Bean
