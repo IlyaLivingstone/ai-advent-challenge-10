@@ -182,7 +182,10 @@ function Workspace({ identity, onLogout, theme, toggleTheme }: { identity: Ident
           labelNote={id => { const entry = items.find(note => note.id === id); return entry ? titleOf(bodyOf(entry)) : id; }}/>
       </main>
     </div>
-    <nav className={`bottom-nav${section === 'tasks' ? ' without-create' : ''}`} aria-label="Навигация телефона">{sections.map(([key, label]) => <button key={key} aria-current={section === key ? 'page' : undefined} onClick={() => go(key)}><Icon name={key}/>{label}</button>)}{section !== 'tasks' && <button onClick={createHere}><Icon name="plus"/>Создать</button>}</nav>
+    <nav className="bottom-nav" aria-label="Навигация телефона">
+      {sections.map(([key, label]) => <button key={key} aria-current={section === key ? 'page' : undefined} onClick={() => go(key)}><Icon name={key}/>{label}</button>)}
+      <button onClick={createHere}><Icon name="plus"/>Создать</button>
+    </nav>
     <div className="sr-only" aria-live="polite">{item ? titleOf(bodyOf(item)) : activeTask && taskTitle(activeTask)}</div>
   </div>;
 }

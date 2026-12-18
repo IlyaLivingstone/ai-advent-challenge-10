@@ -255,7 +255,7 @@ test('конфликт версии сохраняет обе версии за�
   expect(api.data('one').notes.get(fixture().id)?.version).toBe(3);
 });
 
-test('пустая правая панель: одинаковый CTA, обе темы и один плюс на телефоне', async ({ context, page }, testInfo) => {
+test('пустая правая панель: одинаковый CTA, обе темы и мобильный заголовок', async ({ context, page }, testInfo) => {
   await page.setViewportSize({ width: 1200, height: 844 });
   const { state } = await mock(context, []); await page.goto('/'); await login(page);
   const nav = page.getByRole('navigation', { name: 'Основная навигация' });
@@ -297,8 +297,9 @@ test('мобильные задачи: создание без заметки, �
   const button = (name:string) => page.getByRole('button',{name,exact:true});
   await button('Задачи').click();
   await expect(button('Новая задача')).toHaveCount(1);
-  await expect(button('Создать')).toHaveCount(0);
-  await button('Новая задача').click(); await button('К списку').click();
+  await button('Создать').click();
+  await expect(page.getByLabel('Название задачи')).toHaveValue('');
+  await button('К списку').click();
   await expect(page.getByText('Здесь пока нет задач')).toBeVisible();
   expect(state.taskKeys).toEqual([]);
   state.offline = true; await context.setOffline(true);
@@ -834,6 +835,25 @@ for (const mode of ['all', 'subset', 'cancel'] as const) {
   });
 }
 
+test('навигация одинакова во всех разделах и доходит до края экрана', async ({ context, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mock(context); await page.goto('/'); await login(page);
+  const nav = page.getByRole('navigation', { name: 'Навигация телефона' });
+  const buttons = nav.getByRole('button');
+  const labels = ['Заметки', 'Задачи', 'Чат', 'Создать'];
+  const boxes = () => buttons.evaluateAll(list => list.map(el => el.getBoundingClientRect().toJSON()));
+  await expect(buttons).toHaveText(labels);
+  const initial = await boxes();
+  for (const section of labels.slice(0, 3)) {
+    await nav.getByRole('button', { name: section }).click();
+    await expect(buttons).toHaveText(labels);
+    expect(await boxes()).toEqual(initial);
+    expect(await nav.evaluate(el => el.getBoundingClientRect().bottom)).toBe(844);
+    expect(initial[0].height).toBeGreaterThanOrEqual(44);
+    expect(initial[0].bottom).toBe(844);
+  }
+});
+
 test('экранная клавиатура: поле ввода следует за visualViewport, закрытие возвращает навигацию', async ({ context, page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mock(context); await page.goto('/'); await login(page);
@@ -847,7 +867,7 @@ test('экранная клавиатура: поле ввода следует 
     Object.defineProperty(vp, 'height', { configurable: true, value: 797 });
     vp.dispatchEvent(new Event('resize'));
   });
-  const shellBottom = () => page.locator('.app-shell').evaluate(el => el.getBoundingClientRect().bottom);
+  const shellBottom = () => nav.evaluate(el => el.getBoundingClientRect().bottom);
   expect(await shellBottom()).toBe(844);
   await expect(nav).toBeVisible();
   await page.evaluate(() => {

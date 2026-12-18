@@ -228,9 +228,10 @@ def main():
     old_src, new_src = old / "web/src", new / "web/src"
     reviewed_ui = {
         'chat.tsx': '2c28a2353e7203f6aeb21e6f599cae2642dda12e2e430b21144e62db089ff88e',
-        'main.tsx': '90f8bea4d3474a8a276795162b5e3003dce9a1d99773efbb16c93c9f2e1baedc',
+        'main.tsx': 'b710e8984951132075efb1c4c7eec1fa2329519dc4b4345d885476096be5db9f',
         'icons.tsx': 'de3eccef5143cc40bb46b86349a49504e2df994268af7e050e808f705d9e03cd',
-        'agent.css': '0fd4b37c801e7cd3529582ffafcce22f90d4514ecc675c0bd44e80829e5aacc8',
+        'agent.css': '8f0fe82711abc1ee201d647dbb3da253dce88b78ae53b4ed700ef12177c58686',
+        'tasks.css': '6597de96b77e65ff387837d82a6034cbc2f74f3bf233a0d297f8faef704f56e1',
     }
     if old_src.is_dir() and new_src.is_dir():
         names = sorted({p.relative_to(old_src).as_posix() for p in old_src.rglob("*") if p.is_file()})
