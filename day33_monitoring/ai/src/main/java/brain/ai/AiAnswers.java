@@ -61,8 +61,12 @@ final class AiAnswers {
         var terms = new LinkedHashSet<String>();
         addSearchTerms(terms, root.path("associations"), 8);
         addSearchTerms(terms, root.path("alternativeQueries"), 4);
+        var context = new LinkedHashSet<String>();
+        addSearchTerms(context, root.path("contextTerms"), 4);
+        var hints = context.stream().map(SearchQuery::normalize).map(t -> t.toLowerCase(Locale.ROOT))
+                .filter(t -> !t.isBlank() && t.length() <= 120 && !terms.contains(t)).distinct().toList();
         return new Enrichment(text(root.path("title"), 160), text(root.path("summary"), 1500),
-                List.copyOf(tags), text(root.path("category"), 80), List.copyOf(tasks), List.copyOf(terms));
+                List.copyOf(tags), text(root.path("category"), 80), List.copyOf(tasks), List.copyOf(terms), hints);
     }
 
     // Optional hints must not cause retries for an otherwise valid enrichment (including legacy replies).

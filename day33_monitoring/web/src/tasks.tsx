@@ -85,8 +85,11 @@ export function TaskBrowse({ actions, loaded, query, filter, setQuery, setFilter
     return !!task.dueDate && validTaskDate(task.dueDate) && (filter === 'today' ? task.dueDate === today : task.dueDate < today);
   };
   const publicNotes = new Set(items.filter(item => item.note && !item.note.privateNote && !bodyOf(item).privateNote && item.op?.kind !== 'delete').map(item => item.id));
+  const parentTags = new Map(items.filter(item => item.op?.kind !== 'delete' && !bodyOf(item).archived)
+    .map(item => [item.id, bodyOf(item).tags] as const));
   const search = useHybridSearch(api, online, { query, scope: 'tasks', filter, today }, actions.entries.filter(matches),
-    ({ task, pending, draft }) => ({ id: task.id, title: task.title, content: [task.description],
+    ({ task, pending, draft }) => ({ id: task.id, title: task.title,
+      content: [task.description, ...(task.noteId ? parentTags.get(task.noteId) ?? [] : [])],
       localOnly: !!(pending || draft || task.noteId && !publicNotes.has(task.noteId)) }));
   const { visible } = search;
   const errors = query.trim() ? [] : actions.entries.filter(entry => entry.error && !matches(entry));

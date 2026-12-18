@@ -29,6 +29,15 @@ class SearchTermsTest {
                 List.of("стройка", "как утеплить дом?")));
     }
 
+    @Test void contextIsOptionalBoundedAndNotMergedIntoMetadata() {
+        var result = parse("""
+                ,"associations":["стройка"],"contextTerms":[null,"",{},"МОС.РУ","mos.ru","стройка","МФЦ","лишнее"]
+                """);
+        assertThat(result.contextTerms()).containsExactly("mos.ru", "мфц");
+        assertThat(result.searchTerms()).containsExactly("стройка");
+        assertThat(parse(",\"contextTerms\":{}")).isEqualTo(parse(""));
+    }
+
     @Test void associationAndQueryBudgetsAreIndependent() {
         String longest = "я".repeat(120);
         var result = parse("""

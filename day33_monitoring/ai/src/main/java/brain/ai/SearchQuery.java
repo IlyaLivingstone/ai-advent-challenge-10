@@ -9,7 +9,7 @@ final class SearchQuery {
     private SearchQuery() {}
     // On the control set, unrelated short queries can reach ~0.53.
     static final double MIN_SIMILARITY = 0.53;
-    private static final Pattern MOS = Pattern.compile("(?iuU)\\b(?:мос|mos)\\s*\\.\\s*(?:ру|ru)\\b");
+    private static final Pattern MOS = Pattern.compile("(?iuU)\\b(?:мос|mos)(?:\\s*\\.\\s*)?(?:ру|ru)\\b");
 
     static String normalize(String text) {
         return MOS.matcher(Normalizer.normalize(text.strip(), Normalizer.Form.NFKC)).replaceAll("mos.ru");

@@ -151,7 +151,30 @@ class KnowledgePostgresTest {
                 assertThat(search.search(owner, new HybridSearch.Query(pair.getKey(), "notes", "all", LocalDate.now())))
                         .as(pair.getKey()).extracting(HybridSearch.Match::id).containsExactly(ids.get(pair.getValue()));
             }
+            var party = add(owner,"Утренник в детском саду в пятницу",false,false);
+            var v = model.embed(party.text());
+            index(owner,party,0,party.text(),java.util.stream.IntStream.range(0,v.length).mapToDouble(i -> v[i]).toArray());
+            db.update("UPDATE notes SET status='READY',context_terms=ARRAY['mos.ru'] WHERE id=?",ids.get(3));
+            for (String portal : List.of("мос.ру","mos.ru")) {
+                assertThat(search.search(owner,new HybridSearch.Query(portal,"notes","all",LocalDate.now())))
+                        .extracting(HybridSearch.Match::id).containsExactly(ids.get(3));
+            }
         }
+    }
+
+    @Test void speculativeServiceOnlyMatchesWholeLibraryQueriesAndNeverTriggersChat() {
+        var note = add(owner, "Записать ребёнка в детский сад", false, false);
+        db.update("UPDATE notes SET status='READY',context_terms=ARRAY['mos.ru','электронная очередь'] WHERE id=?",note.id());
+        var search = new LibrarySearch(db, t -> null, tx);
+        var q = new HybridSearch.Query("МОС.РУ","notes","all",LocalDate.now());
+        assertThat(search.search(owner,q)).containsExactly(new HybridSearch.Match(note.id(),0,true));
+        assertThat(search.search(other,q)).isEmpty();
+        assertThat(search.search(owner,new HybridSearch.Query("очередь","notes","all",LocalDate.now()))).isEmpty();
+        var local = new SecondBrainKnowledge(new KnowledgeStore(db),tx,t -> null,provider);
+        local.chat(owner,new Question(thread,"mos.ru",null),event -> {},()->false);
+        assertThat(provider.sent).isEmpty();
+        changeToPrivate(owner,note);
+        assertThat(search.search(owner,q)).isEmpty();
     }
 
     @Test void backfillUsesOnlyLocalFieldsAndHintsNeverBecomeEvidence() {
@@ -165,6 +188,8 @@ class KnowledgePostgresTest {
         var lexical = new LibrarySearch(db, text -> null,tx);
         var query = new HybridSearch.Query("mos.ru","notes","all",LocalDate.now());
         assertThat(lexical.search(owner,query)).containsExactly(new HybridSearch.Match(note.id(),0,true));
+        // The worker claims globally, including READY rows left by other test owners.
+        db.update("UPDATE brain_note_search SET retry_at='2000-01-01' WHERE note_id=?",note.id());
         search.indexNextNote();
         assertThat(db.queryForObject("SELECT vector_dims(embedding) FROM brain_note_search WHERE note_id=? AND retry_at IS NULL",
                 Integer.class,note.id())).isEqualTo(1024);
@@ -177,6 +202,40 @@ class KnowledgePostgresTest {
         changeToPrivate(owner,note);
         assertThat(search.search(owner,query)).isEmpty();
         assertThat(db.queryForObject("SELECT count(*) FROM brain_note_search WHERE note_id=?",Integer.class,note.id())).isZero();
+    }
+
+    @Test void linkedTasksMatchCurrentParentTagsWithoutEmbeddings() {
+        var note = add(owner,"Запись в детский сад",false,false);
+        index(owner,note,0,note.text(),vector(1,0,0));
+        db.update("UPDATE notes SET tags=ARRAY['марина','очередь'] WHERE id=?",note.id());
+        var a = UUID.randomUUID();
+        var b = UUID.randomUUID();
+        db.update("""
+                INSERT INTO tasks(id,owner_id,version,cursor,title,priority,done,note_id,updated_at)
+                VALUES (?,?,1,1,'Регистрация','NORMAL',false,?,now()),
+                       (?,?,1,2,'Проверить статус на мосру','NORMAL',false,?,now()),
+                       (?,?,1,3,'Другая задача','NORMAL',false,null,now())
+                """,a,owner,note.id(),b,owner,note.id(),UUID.randomUUID(),owner);
+        var search = new LibrarySearch(db,t -> null,tx);
+        var tag = new HybridSearch.Query("Марина","tasks","active",LocalDate.now());
+        assertThat(search.search(owner,tag)).extracting(HybridSearch.Match::id).containsExactlyInAnyOrder(a,b);
+        assertThat(search.search(other,tag)).isEmpty();
+        for (String topic : List.of("садик", "детский сад", "запись")) {
+            assertThat(search.search(owner,new HybridSearch.Query(topic,"tasks","active",LocalDate.now())))
+                    .extracting(HybridSearch.Match::id).containsExactlyInAnyOrder(a,b);
+        }
+        for (String portal : List.of("мосру","мос.ру","mos.ru")) {
+            assertThat(search.search(owner,new HybridSearch.Query(portal,"notes","all",LocalDate.now())))
+                    .extracting(HybridSearch.Match::id).containsExactly(note.id());
+            assertThat(search.search(owner,new HybridSearch.Query(portal,"tasks","active",LocalDate.now())))
+                    .extracting(HybridSearch.Match::id).containsExactly(b);
+        }
+        db.update("UPDATE notes SET tags='{}' WHERE id=?",note.id());
+        assertThat(search.search(owner,tag)).isEmpty();
+        db.update("UPDATE notes SET archived=true WHERE id=?",note.id());
+        assertThat(search.search(owner,new HybridSearch.Query("садик","tasks","active",LocalDate.now()))).isEmpty();
+        // Do not leave pending tasks in the shared indexer's queue.
+        db.update("DELETE FROM tasks WHERE owner_id=?",owner);
     }
 
     @Test void contextRescuesBorderlineTasksButNotUnrelatedSiblingsAndDoesNotRewriteTaskVectors() {

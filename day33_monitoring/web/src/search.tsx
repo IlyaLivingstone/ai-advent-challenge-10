@@ -7,7 +7,7 @@ type Result = { request: HybridRequest; hits?: Map<string, HybridHit> };
 type Fields = { id: string; title?: string | null; content: (string | null | undefined)[]; localOnly: boolean };
 
 const normalized = (value: string) => value.normalize('NFKC').toLocaleLowerCase('ru')
-  .replace(/(?<![\p{L}\p{N}_])(?:мос|mos)\s*\.\s*(?:ру|ru)(?![\p{L}\p{N}_])/gu, 'mos.ru');
+  .replace(/(?<![\p{L}\p{N}_])(?:мос|mos)(?:\s*\.\s*)?(?:ру|ru)(?![\p{L}\p{N}_])/gu, 'mos.ru');
 
 export function useHybridSearch<T>(api: Store['api'], online: boolean, params: HybridRequest,
   entries: T[], fields: (entry: T) => Fields) {

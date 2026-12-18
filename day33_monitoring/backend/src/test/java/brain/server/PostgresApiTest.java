@@ -602,7 +602,7 @@ class PostgresApiTest {
         assertNotNull(reclaimed);
         assertNotEquals(first.token(), reclaimed.token());
         var enrichment = new Knowledge.Enrichment("AI", "summary", List.of("ai"), "AI category", List.of(),
-                List.of("стройка", "как утеплить дом?"));
+                List.of("стройка", "как утеплить дом?"), List.of("магазин стройматериалов"));
         jobs.finish(first, enrichment, true);
         assertEquals(0, db.queryForObject("SELECT cardinality(search_terms) FROM notes WHERE id=?", Integer.class, id));
         mvc.perform(bearer(get(note(id)), owner)).andExpect(jsonPath("$.status").value("PROCESSING"));
@@ -614,11 +614,14 @@ class PostgresApiTest {
         jobs.finish(retryClaim, enrichment, true);
         assertEquals("стройка|как утеплить дом?", db.queryForObject(
                 "SELECT array_to_string(search_terms,'|') FROM notes WHERE id=?", String.class, id));
+        assertEquals("магазин стройматериалов", db.queryForObject("SELECT context_terms[1] FROM notes WHERE id=?", String.class, id));
         mvc.perform(bearer(get(note(id)), owner)).andExpect(jsonPath("$.status").value("READY"))
+                .andExpect(jsonPath("$.contextTerms").doesNotExist())
                 .andExpect(jsonPath("$.searchTerms").doesNotExist())
                 .andExpect(jsonPath("$.summary").value("summary")).andExpect(jsonPath("$.version").value(1))
                 .andExpect(jsonPath("$.title").value(original.title())).andExpect(jsonPath("$.tasks[0].done").value(true));
         save(owner, id, UUID.randomUUID(), write(1, false, "public edit")).andExpect(status().isOk());
+        assertEquals(0, db.queryForObject("SELECT cardinality(context_terms) FROM notes WHERE id=?", Integer.class, id));
         assertEquals(0, db.queryForObject("SELECT cardinality(search_terms) FROM notes WHERE id=?", Integer.class, id));
         var pendingPublic = jobs.claim();
         save(owner, id, UUID.randomUUID(), write(2, true, "private now")).andExpect(status().isOk());

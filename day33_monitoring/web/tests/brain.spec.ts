@@ -519,6 +519,26 @@ test('сбой IndexedDB блокирует уход и позволяет по�
   await expect(page.getByRole('heading', { name: 'Заметки', exact: true })).toBeVisible();
 });
 
+test('поиск задач по тегу заметки и названию портала без точки', async ({ context, page }) => {
+  const note = { ...fixture(), tags: ['детский сад', 'очередь', 'марина'] };
+  const { state } = await mock(context, [note]);
+  const first = [...state.tasks.values()][0];
+  state.tasks.set(first.id, { ...first, title: 'Оформить регистрацию' });
+  state.tasks.set(agentId, { ...first, id: agentId, title: 'Проверить статус на мосру' });
+  state.tasks.set(proposalId, { ...first, id: proposalId, noteId: null, title: 'Другая задача' });
+  await page.goto('/'); await login(page);
+  await page.getByRole('button', { name: 'Задачи', exact: true }).click();
+  const search = page.getByRole('searchbox', { name: 'Поиск по задачам' });
+  const rows = page.getByRole('button', { name: /^Изменить задачу:/ });
+  await search.fill('Марина');
+  await expect(rows).toHaveCount(2);
+  for (const q of ['мос.ру','mos.ru','мосру']) {
+    await search.fill(q);
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText('Проверить статус');
+  }
+});
+
 test.describe('календарные сроки', () => {
   test.use({ timezoneId: 'America/Los_Angeles', viewport: { width: 390, height: 844 } });
   test('сочетание поиска и фильтра, смена суток, ширины и возврат назад', async ({ context, page }) => {
