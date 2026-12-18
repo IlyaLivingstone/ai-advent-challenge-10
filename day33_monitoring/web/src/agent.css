@@ -1,8 +1,6 @@
 .workspace-screen[hidden] { display: none; }
 .agent-layout .chat-heading { position: relative; }
 .chat-turn { display: flex; flex-direction: column; gap: .75rem; min-width: 0; }
-.chat-read-only { align-self: flex-start; }
-.chat-read-only svg, .compose-tools button:not(.primary) svg { display: none; }
 .chat-filter[data-active=true], .chat-heading .actions button[aria-expanded=true] { color: var(--accent); background: var(--soft); }
 .chat-examples { display: flex; flex-wrap: wrap; justify-content: center; gap: .45rem; margin-top: .8rem; }
 .chat-examples button { font-size: .9rem; }
@@ -83,19 +81,20 @@
   .agent-layout .agent-steps summary { padding: 5px 0; font-weight: 550; }
   .agent-layout .agent-proposal { padding: .7rem; margin-top: 6px; border-radius: 12px; }
   .agent-layout .agent-buttons button { flex: 1 0 auto; min-height: 44px; padding-inline: .5rem; font-size: .94rem; border-radius: 12px; }
-  .agent-layout .chat-compose { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: end; gap: 5px; margin: 0; padding: 6px 8px; width: 100%; max-width: none; background: var(--panel); }
-  .agent-layout .chat-compose > p, .agent-layout .mode-indicator { grid-column: 1 / -1; margin: 0; padding: 0 6px; line-height: 1.3; font-size: .88rem; }
-  .agent-layout .mode-indicator { color: var(--accent); }
-  .agent-layout .chat-read-only { align-self: end; position: relative; justify-content: center; width: 44px; height: 44px; color: var(--muted); border-radius: 50%; }
-  .agent-layout .chat-read-only input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-  .agent-layout .chat-read-only:focus-within { outline: 2px solid var(--accent); }
-  .agent-layout .chat-read-only:has(:checked) { color: var(--accentText); background: var(--bright); }
-  .agent-layout .chat-read-only svg, .agent-layout .compose-tools button svg { display: block; width: 22px; height: 22px; }
-  .agent-layout .chat-read-only span, .agent-layout .compose-tools small, .agent-layout .compose-tools button span { display: none; }
-  .agent-layout .chat-compose textarea { resize: none; min-height: 44px; max-height: min(140px, 30dvh); padding: 10px 14px; border-radius: 22px; font-size: 16px; line-height: 22px; }
-  .agent-layout .chat-compose textarea:focus { outline: none; border-color: var(--accent); }
   .agent-layout textarea:disabled { opacity: .8; }
-  .agent-layout .chat-compose .compose-tools { padding: 0; margin: 0; }
-  .agent-layout .compose-tools button { border-radius: 50%; padding: 0; width: 44px; min-height: 44px; }
-  .agent-layout .compose-tools button.primary svg { transform: rotate(-90deg); stroke-width: 2.2; }
+  .agent-layout .chat-main .chat-compose { margin: 0; padding: 6px 8px; width: 100%; max-width: none; }
 }
+
+.agent-layout .chat-compose { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: end; gap: 5px; padding-block: 10px; background: var(--panel); }
+.agent-layout .chat-compose > p, .agent-layout .mode-indicator { grid-column: 1 / -1; margin: 0; padding: 0 6px; line-height: 1.3; font-size: .88rem; }
+.agent-layout .mode-indicator { color: var(--accent); }
+.agent-layout .chat-read-only { align-self: end; position: relative; justify-content: center; width: 44px; height: 44px; color: var(--muted); border-radius: 50%; }
+.agent-layout .chat-read-only input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.agent-layout .chat-read-only:focus-within { outline: 2px solid var(--accent); }
+.agent-layout .chat-read-only:has(:checked) { color: var(--accentText); background: var(--bright); }
+.agent-layout .chat-read-only svg, .agent-layout .compose-tools button svg { display: block; width: 22px; height: 22px; }
+.agent-layout .chat-compose textarea { resize: none; min-height: 44px; max-height: min(140px, 30dvh); padding: 10px 14px; border-radius: 22px; font-size: 16px; line-height: 22px; }
+.agent-layout .chat-compose textarea:focus { outline: none; border-color: var(--accent); }
+.agent-layout .chat-compose .compose-tools { padding: 0; margin: 0; }
+.agent-layout .compose-tools button { border-radius: 50%; padding: 0; width: 44px; min-height: 44px; }
+.agent-layout .compose-tools button.primary svg { transform: rotate(-90deg); stroke-width: 2.2; }

@@ -1076,6 +1076,29 @@ test('экранная клавиатура: поле ввода следует 
   await expect(field).toHaveValue('Что запланировано на сегодня?');
 });
 
+test('компактный ввод чата на десктопе и телефоне', async ({ context, page }, testInfo) => {
+  await mock(context, []); await page.goto('/'); await login(page);
+  await page.getByRole('button', { name: 'Чат', exact: true }).click();
+  const field = page.getByLabel('Сообщение в чат');
+  const lock = page.getByRole('checkbox', { name: 'Только чтение' });
+  const send = page.getByRole('button', { name: 'Отправить' });
+  for (const width of [1440, 768, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(field).toHaveCSS('height', '44px');
+    const [left, middle, right] = await Promise.all([lock, field, send].map(async el => (await el.boundingBox())!));
+    expect([left.y, right.y]).toEqual([middle.y, middle.y]);
+    expect(left.x + left.width).toBeLessThan(middle.x);
+    expect(middle.x + middle.width).toBeLessThan(right.x);
+    expect(right.x + right.width).toBeLessThanOrEqual(width);
+    await page.locator('.chat-compose').screenshot({ path: testInfo.outputPath(`composer-${width}.png`) });
+    await lock.check(); await expect(page.getByText('Только чтение · изменения отключены')).toBeVisible(); await lock.uncheck();
+    await field.fill('Строка'); await field.press('Shift+Enter');
+    await expect(field).toHaveCSS('height', '66px');
+    await field.fill('');
+    await expect(field).toHaveCSS('height', '44px');
+  }
+});
+
 test('iPhone PWA: кнопки целиком доступны при переходах в чат и после клавиатуры', async ({ context, page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {

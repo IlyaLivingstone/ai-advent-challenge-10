@@ -239,7 +239,7 @@ export function Chat({ store, open, network, visible, labelNote }: {
     if (!visible || !field) return;
     const grow = () => {
       field.style.height = '';
-      if (matchMedia('(max-width: 740px)').matches) field.style.height = `${field.scrollHeight + 2}px`;
+      field.style.height = `${field.scrollHeight + 2}px`;
     };
     grow(); window.addEventListener('resize', grow);
     return () => window.removeEventListener('resize', grow);
@@ -512,10 +512,10 @@ export function Chat({ store, open, network, visible, labelNote }: {
       <form className="chat-compose" onSubmit={submit}>
         {error && <p className="error" role="alert">{error}</p>}
         {offline && <p className="muted">Для чата нужно подключение к интернету.</p>}
-        {readOnly && <small className="mobile-only mode-indicator">Только чтение · изменения отключены</small>}
-        <label className="check chat-read-only" title="Только чтение"><input type="checkbox" aria-label="Только чтение" checked={readOnly} disabled={!!busy || !!pending?.retry} onChange={event => setReadOnly(event.target.checked)}/><Icon name="lock"/><span>Только чтение</span></label>
-        <textarea ref={input} aria-label="Сообщение в чат" placeholder={waitingDecision ? 'Проверьте предложение' : clarification ? 'Ответьте на уточняющий вопрос…' : 'Сообщение…'} rows={1} maxLength={4000} value={question} disabled={!!busy || waitingDecision || historyFailed} onFocus={() => setPanel(null)} onChange={event => setQuestion(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}/>
-        <div className="compose-tools"><small>Приватные заметки не участвуют в ответах</small>{busy === 'turn' ? <button type="button" aria-label="Остановить" onClick={stop}><span>Остановить</span><Icon name="stop"/></button> : <button className="primary" aria-label="Отправить" disabled={!question.trim() || !!busy || waitingDecision || offline || historyFailed}><span>Отправить</span><Icon name="arrow"/></button>}</div>
+        {readOnly && <small className="mode-indicator">Только чтение · изменения отключены</small>}
+        <label className="check chat-read-only" title="Только чтение"><input type="checkbox" aria-label="Только чтение" checked={readOnly} disabled={!!busy || !!pending?.retry} onChange={event => setReadOnly(event.target.checked)}/><Icon name="lock"/></label>
+        <textarea ref={input} aria-label="Сообщение в чат" title="Приватные заметки не участвуют в ответах" placeholder={waitingDecision ? 'Проверьте предложение' : clarification ? 'Ответьте на уточняющий вопрос…' : 'Сообщение…'} rows={1} maxLength={4000} value={question} disabled={!!busy || waitingDecision || historyFailed} onFocus={() => setPanel(null)} onChange={event => setQuestion(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}/>
+        <div className="compose-tools">{busy === 'turn' ? <button type="button" aria-label="Остановить" title="Остановить" onClick={stop}><Icon name="stop"/></button> : <button className="primary" aria-label="Отправить" title="Отправить" disabled={!question.trim() || !!busy || waitingDecision || offline || historyFailed}><Icon name="arrow"/></button>}</div>
       </form>
     </div>
     {filters.panel}
