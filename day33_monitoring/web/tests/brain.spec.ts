@@ -184,6 +184,24 @@ for (const width of [320, 390]) {
   });
 }
 
+test('мобильная заметка: фокус не вызывает автозум iOS, рамка помещается в экран', async ({ context, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mock(context); await page.goto('/'); await login(page);
+  await page.getByRole('button', { name: 'Создать', exact: true }).first().click();
+  const field = page.getByLabel('Текст заметки');
+  await field.fill('Тест');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveCSS('font-size', '16px');
+  const margins = await field.evaluate(el => {
+    const { left, right } = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    const ring = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+    return [left - ring, window.innerWidth - right - ring];
+  });
+  expect(Math.min(...margins)).toBeGreaterThan(0);
+  expect(margins[0]).toBeCloseTo(margins[1], 0);
+});
+
 test('мобильная библиотека: открытие редактора не создаёт пустых черновиков', async ({ context, page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mock(context); await page.goto('/'); await login(page);
