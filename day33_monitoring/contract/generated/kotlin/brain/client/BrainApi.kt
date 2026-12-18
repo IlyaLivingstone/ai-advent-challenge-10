@@ -212,7 +212,8 @@ data class AgentRequest(
 data class AgentDecisionRequest(
     val threadId: String,
     val proposalId: String,
-    val decision: AgentDecision
+    val decision: AgentDecision,
+    val selectedTaskIds: List<String>? = null
 )
 
 data class AgentStep(
@@ -221,13 +222,21 @@ data class AgentStep(
     val success: Boolean
 )
 
+data class AgentChange(
+    val action: AgentAction,
+    val taskId: String,
+    val after: TaskWrite,
+    val before: UserTask? = null
+)
+
 data class AgentProposal(
     val id: String,
     val action: AgentAction,
     val taskId: String,
     val after: TaskWrite,
     val expiresAt: String,
-    val before: UserTask? = null
+    val before: UserTask? = null,
+    val changes: List<AgentChange>? = null
 )
 
 data class AgentReply(
@@ -237,7 +246,8 @@ data class AgentReply(
     val steps: List<AgentStep>,
     val citations: List<Citation>,
     val proposal: AgentProposal? = null,
-    val task: UserTask? = null
+    val task: UserTask? = null,
+    val tasks: List<UserTask>? = null
 )
 
 interface BrainApi {

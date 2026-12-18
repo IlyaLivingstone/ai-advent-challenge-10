@@ -52,6 +52,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class PostgresApiTest {
     private static final String API = "/api/v1";
+    private static final String BOTH = "Сделай им срок 19 декабря";
     private static final String INVITE = "synthetic-test-invite";
     private static final String MONITOR_TOKEN = "synthetic-monitoring-token";
     private static final String RESCHEDULE = "Перенеси срок задачи «Проверить сборку» на 24 декабря 2028 года";
@@ -345,7 +346,7 @@ class PostgresApiTest {
 
         @Primary @Bean Agent testAgent(ObjectMapper json, @Qualifier("agent") Agent realAgent) {
             return (history, question, today, tools) -> {
-                if (RESCHEDULE.equals(question) || SECOND.equals(question) || "\"oversized\"".equals(question))
+                if (RESCHEDULE.equals(question) || SECOND.equals(question) || BOTH.equals(question) || "\"oversized\"".equals(question))
                     return realAgent.run(history, question, today, tools);
                 try {
                     var script = json.readTree(question);
@@ -404,6 +405,13 @@ class PostgresApiTest {
         }
         if ("\"oversized\"".equals(content)) return completion(json, Map.of("status", "ANSWER", "text", "private".repeat(8000)));
         if (RESCHEDULE.equals(content)) return invocation(json, "list_tasks", Map.of("query", "Проверить сборку"));
+        if (BOTH.equals(content)) {
+            var candidates = json.readTree(messages.get(2).path("content").asText()).path("candidates");
+            assertEquals(2, candidates.size());
+            return invocation(json, "batch_tasks", Map.of("action", "update_task", "items", List.of(
+                    Map.of("taskId", candidates.get(0).path("id").asText(), "dueDate", "2026-12-19"),
+                    Map.of("taskId", candidates.get(1).path("id").asText(), "dueDate", "2026-12-19"))));
+        }
         if (SECOND.equals(content)) {
             if (messages.size() == 2) return completion(json, Map.of("status", "CLARIFY", "text", "Какую задачу?"));
             assertEquals(RESCHEDULE, messages.get(1).path("content").asText());
@@ -426,6 +434,7 @@ class PostgresApiTest {
         }
         // The independent gate must derive permission solely from the open user clarification chain.
         var intent = json.readTree(content);
+        if (BOTH.equals(intent.path("currentUserMessage").asText())) return completion(json, Map.of("intent", "BATCH_UPDATE_TASK"));
         assertEquals(SECOND, intent.path("currentUserMessage").asText());
         assertEquals(json.valueToTree(List.of(RESCHEDULE)), intent.path("recentUserMessages"));
         assertEquals(2, intent.size());
@@ -1007,6 +1016,84 @@ class PostgresApiTest {
         assertTrue(history(owner, thread).isEmpty());
     }
 
+    @Test void pluralFollowUpUsesBothCandidatesAndOneExplicitApproval() throws Exception {
+        var owner = account(); var thread = UUID.randomUUID();
+        var ids = List.of(UUID.randomUUID(), UUID.randomUUID());
+        for (var id : ids) saveTask(owner, id, UUID.randomUUID(), new TaskWrite(0L, "Тест " + id, "сохранить",
+                null, TaskPriority.NORMAL, false, null)).andExpect(status().isOk());
+        conversation(owner, thread, false, script("ANSWER", call("list_tasks", Map.of())));
+        var events = conversationText(owner, thread, false, BOTH);
+        var draft = events.getLast().path("reply").path("proposal");
+        assertEquals(2, draft.path("changes").size(), events.toString());
+        for (var item : draft.path("changes")) {
+            assertEquals(item.path("taskId"), item.path("before").path("id"));
+            assertEquals("2026-12-19", item.path("after").path("dueDate").asText());
+        }
+        assertEquals(draft, history(owner, thread).get(1).path("reply").path("proposal"));
+        decide(owner, thread, draft, AgentDecision.CONFIRM).andExpect(status().is4xxClientError());
+        confirmGroup(account(), thread, draft, ids).andExpect(status().isNotFound());
+        for (var selection : List.of(List.<UUID>of(), List.of(ids.getFirst(), ids.getFirst()), List.of(UUID.randomUUID())))
+            confirmGroup(owner, thread, draft, selection).andExpect(status().is4xxClientError());
+        for (var task : value(mvc.perform(bearer(get(API + "/tasks"), owner)))) assertEquals(1, task.path("version").asInt());
+        confirmGroup(owner, thread, draft, ids).andExpect(status().isOk()).andExpect(jsonPath("$.tasks.length()").value(2));
+        confirmGroup(owner, thread, draft, ids.reversed()).andExpect(status().isOk()).andExpect(jsonPath("$.tasks.length()").value(2));
+        confirmGroup(owner, thread, draft, List.of(ids.getFirst())).andExpect(status().is4xxClientError());
+        for (var task : value(mvc.perform(bearer(get(API + "/tasks"), owner)))) {
+            assertEquals(2, task.path("version").asInt());
+            assertEquals("2026-12-19", task.path("dueDate").asText());
+            assertEquals("сохранить", task.path("description").asText());
+        }
+        // The previous lookup is no longer visible after either source version changes.
+        var turns = history(owner, thread);
+        var saved = turns.get(turns.size() - 1).path("reply");
+        assertEquals("CONFIRMED", saved.path("status").asText());
+        assertEquals(2, saved.path("tasks").size());
+        assertFalse(saved.toString().contains("Требуется подтверждение"));
+    }
+
+    @Test void groupCreationCanExcludeFirstTaskAndCannotBeReplayedWithOtherIds() throws Exception {
+        var owner = account(); var thread = UUID.randomUUID();
+        var group = script("PROPOSAL", call("batch_tasks", Map.of("action", "create_task", "items",
+                List.of(Map.of("title", "Первая"), Map.of("title", "Вторая")))));
+        var draft = conversation(owner, thread, false, group).getLast().path("reply").path("proposal");
+        taskCount(owner, 0);
+        var chosen = UUID.fromString(draft.path("changes").get(1).path("taskId").asText());
+        confirmGroup(owner, thread, draft, List.of(chosen)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.tasks[0].title").value("Вторая"));
+        confirmGroup(owner, thread, draft, List.of(UUID.fromString(draft.path("taskId").asText())))
+                .andExpect(status().is4xxClientError());
+        var cancelled = staged(turn(owner, thread, group));
+        decide(owner, thread, cancelled, AgentDecision.CANCEL).andExpect(status().isOk());
+        confirmGroup(owner, thread, cancelled, List.of(UUID.fromString(cancelled.path("taskId").asText())))
+                .andExpect(status().isConflict());
+        assertEquals("error", conversation(owner, thread, true, group).getLast().path("type").asText());
+        taskCount(owner, 1);
+    }
+
+    @Test void staleSecondTaskPreventsCompletionOfEitherAndMalformedBatchesNeverStage() throws Exception {
+        var owner = account(); var thread = UUID.randomUUID();
+        var a = UUID.randomUUID(); var b = UUID.randomUUID();
+        for (var id : List.of(a, b)) saveTask(owner, id, UUID.randomUUID(), new TaskWrite(0L, "Тест " + id, null,
+                null, TaskPriority.NORMAL, false, null)).andExpect(status().isOk());
+        var one = Map.of("taskId", a, "done", true);
+        for (var items : List.of(List.of(one), List.of(one, one), List.of(one, Map.of("taskId", b, "bogus", true)),
+                List.of(one, Map.of("taskId", UUID.randomUUID(), "done", true))))
+            turn(owner, thread, script("PROPOSAL", call("batch_tasks", Map.of("action", "update_task", "items", items))))
+                    .andExpect(jsonPath("$.status").value("ERROR"));
+        assertEquals(0, agentRows(owner));
+        var draft = staged(turn(owner, thread, script("PROPOSAL", call("batch_tasks", Map.of("action", "update_task",
+                "items", List.of(one, Map.of("taskId", b, "done", true)))))));
+        saveTask(owner, b, UUID.randomUUID(), new TaskWrite(1L, "Изменена", null, null, TaskPriority.NORMAL, false, null))
+                .andExpect(status().isOk());
+        confirmGroup(owner, thread, draft, List.of(a,b)).andExpect(status().isConflict());
+        for (var task : value(mvc.perform(bearer(get(API + "/tasks"), owner)))) assertFalse(task.path("done").asBoolean());
+    }
+
+    private ResultActions confirmGroup(JsonNode owner, UUID thread, JsonNode draft, List<UUID> ids) throws Exception {
+        var body = new AgentDecisionRequest(thread, UUID.fromString(draft.path("id").asText()), AgentDecision.CONFIRM, ids);
+        return mvc.perform(bearer(request(post(API + "/agent/decision"), body), owner));
+    }
+
     @Test void conversationDecisionsRetainHistoryAndReadOnlyRevokesOutstandingDrafts() throws Exception {
         var owner = account(); var other = account(); var thread = UUID.randomUUID();
         var task = UUID.randomUUID();
@@ -1074,7 +1161,11 @@ class PostgresApiTest {
     }
 
     private List<JsonNode> conversation(JsonNode owner, UUID thread, boolean readOnly, Object script) throws Exception {
-        var body = new ConversationRequest(thread, json.writeValueAsString(script), null, null, readOnly);
+        return conversationText(owner, thread, readOnly, json.writeValueAsString(script));
+    }
+
+    private List<JsonNode> conversationText(JsonNode owner, UUID thread, boolean readOnly, String question) throws Exception {
+        var body = new ConversationRequest(thread, question, null, null, readOnly);
         var pending = mvc.perform(bearer(request(post(API + "/conversations/stream"), body), owner))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.request().asyncStarted()).andReturn();
         var response = mvc.perform(asyncDispatch(pending)).andExpect(status().isOk()).andReturn().getResponse();

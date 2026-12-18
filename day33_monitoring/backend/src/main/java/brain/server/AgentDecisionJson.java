@@ -8,6 +8,8 @@ import com.fasterxml.jackson.databind.DeserializationContext;
 import com.fasterxml.jackson.databind.JsonDeserializer;
 import com.fasterxml.jackson.databind.JsonMappingException;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.boot.jackson.JsonComponent;
 
@@ -18,12 +20,26 @@ class AgentDecisionJson extends JsonDeserializer<AgentDecisionRequest> {
         if (!input.hasToken(JsonToken.START_OBJECT)) throw invalid(input);
         UUID thread = null, proposal = null;
         AgentDecision decision = null;
+        List<UUID> selected = null;
         while (input.nextToken() != JsonToken.END_OBJECT) {
             if (!input.hasToken(JsonToken.FIELD_NAME)) throw invalid(input);
             String field = input.currentName();
-            if (input.nextToken() != JsonToken.VALUE_STRING) throw invalid(input);
-            String value = input.getText();
+            var token = input.nextToken();
             try {
+                if (field.equals("selectedTaskIds")) {
+                    if (selected != null || token != JsonToken.START_ARRAY) throw invalid(input);
+                    selected = new ArrayList<>();
+                    while (input.nextToken() != JsonToken.END_ARRAY) {
+                        if (!input.hasToken(JsonToken.VALUE_STRING) || selected.size() >= 10) throw invalid(input);
+                        var id = uuid(input.getText());
+                        if (selected.contains(id)) throw invalid(input);
+                        selected.add(id);
+                    }
+                    if (selected.isEmpty()) throw invalid(input);
+                    continue;
+                }
+                if (token != JsonToken.VALUE_STRING) throw invalid(input);
+                String value = input.getText();
                 switch (field) {
                     case "threadId" -> { if (thread != null) throw invalid(input); thread = uuid(value); }
                     case "proposalId" -> { if (proposal != null) throw invalid(input); proposal = uuid(value); }
@@ -33,7 +49,7 @@ class AgentDecisionJson extends JsonDeserializer<AgentDecisionRequest> {
             } catch (IllegalArgumentException ex) { throw invalid(input); }
         }
         if (thread == null || proposal == null || decision == null) throw invalid(input);
-        return new AgentDecisionRequest(thread, proposal, decision);
+        return new AgentDecisionRequest(thread, proposal, decision, selected);
     }
 
     private static UUID uuid(String value) {

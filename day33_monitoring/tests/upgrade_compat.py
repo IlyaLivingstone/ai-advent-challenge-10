@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static V5 (Day 32 at eaad6c88) -> V8 (Day 33) compatibility check.
+"""Static V5 (Day 32 at eaad6c88) -> V9 (Day 33) compatibility check.
 
 This is the cheap control set for the in-place update. It reads sources and the
 published eaad6c88 APK only; it never edits Day 32, starts Docker, calls Telegram
@@ -8,18 +8,19 @@ or touches the VPS. Run it from anywhere:
     python3 tests/upgrade_compat.py
 
 Default exit status is 0 only when the final compatibility contract is met:
-  * V1-V5 migrations and the API contract are unchanged;
+  * V1-V5 migrations are unchanged; the API adds only optional group fields;
   * the Web refresh cookie name and attributes are unchanged, so an existing Web
-    session survives V5 -> V8 and V8 -> V5 (t12 must keep this true);
+    session survives V5 -> V9 and V9 -> V5 (t12 must keep this true);
   * Web local storage / PWA schema is unchanged;
   * the installed Day 32 Android client (brain.mobile.agent32) can keep using the
-    V8 server because the generated API client is unchanged.
+    V9 server because existing request/response fields remain compatible.
 Day 33's own APK has a separate package name; that is reported as INFO because the
 priority is that the installed Day 32 client keeps working without reinstall.
 """
 
 import argparse
 import hashlib
+import json
 import re
 import shutil
 import subprocess
@@ -51,6 +52,33 @@ def source_tree_equal(old, new, files):
         elif digest(left) != digest(right):
             changed.append(name)
     return changed
+
+
+def compatible_api(old, new):
+    """Remove only the reviewed optional fields and compare the entire remaining contract."""
+    before = json.loads((old / 'contract/openapi.json').read_text(encoding='utf-8'))
+    after = json.loads((new / 'contract/openapi.json').read_text(encoding='utf-8'))
+    schemas = after['components']['schemas']
+    proposal = before['components']['schemas']['AgentProposal']['properties']
+    if schemas.pop('AgentChange', None) != {
+        'type': 'object', 'required': ['action', 'taskId', 'after'],
+        'properties': {key: proposal[key] for key in ('action', 'taskId', 'after', 'before')},
+    }:
+        return False
+    for model, field, items, constraints in (
+        ('AgentProposal', 'changes', {'$ref': '#/components/schemas/AgentChange'}, {'minItems': 2}),
+        ('AgentDecisionRequest', 'selectedTaskIds', {'type': 'string', 'format': 'uuid'},
+         {'minItems': 1, 'uniqueItems': True}),
+        ('AgentReply', 'tasks', {'$ref': '#/components/schemas/UserTask'}, {'minItems': 1}),
+    ):
+        properties = schemas[model]['properties']
+        if list(properties)[-1:] != [field]:
+            return False
+        addition = properties.pop(field)
+        addition.pop('description', None)
+        if addition != {'type': 'array', 'nullable': True, 'items': items, **constraints}:
+            return False
+    return before == after
 
 
 def cookie_name(root):
@@ -126,7 +154,7 @@ def main():
         blockers.append(label)
         print("INCOMPATIBLE:", label + (f" — {detail}" if detail else ""), flush=True)
 
-    # V1–V5 must be byte-identical. Allow only the reviewed V7/V8 additions.
+    # V1–V5 must be byte-identical. Allow only the reviewed V7/V8/V9 additions.
     before, after = sql_migrations(old), sql_migrations(new)
     missing = sorted(set(before) - set(after))
     changed = sorted(v for v in set(before) & set(after) if before[v][1] != after[v][1])
@@ -142,31 +170,39 @@ def main():
         destructive = re.search(r"(?im)^\s*(DROP|ALTER|TRUNCATE|UPDATE|DELETE|INSERT)\b", sql)
         reviewed_v7 = version == 'V7' and digest(source) == 'e84494d277ebdfd65611cb27ca754c1c40e694c4272fb7008597322f40f3c457'
         reviewed_v8 = version == 'V8' and digest(source) == '1ed42c423dc2f63bcab30e15d662142824fc17c50b64b38056cc25c70b54c89f'
-        if destructive and not (reviewed_v7 or reviewed_v8):
+        reviewed_v9 = version == 'V9' and digest(source) == 'a8238fc50d8723b4ffea6d8cbab7201065b9919bc78399a9e56e9414ae2aa49a'
+        if destructive and not (reviewed_v7 or reviewed_v8 or reviewed_v9):
             incompatible(f"migration {version} contains {destructive.group(1)}", after[version][0])
         else:
-            pass_(f"{version} только добавляет объекты ({after[version][0]})")
+            pass_(f"{version} совместима с прежними данными ({after[version][0]})")
 
-    # The public API contract must not change: clients installed on Day 32 keep using V8.
+    # Existing paths, required fields and schemas stay intact, including for the installed APK.
     old_openapi = old / "contract/openapi.json"
     new_openapi = new / "contract/openapi.json"
-    if old_openapi.is_file() and new_openapi.is_file() and digest(old_openapi) == digest(new_openapi):
-        pass_("OpenAPI Day32 и Day33 совпадает байт-в-байт (контракт для установленного Android/Web не меняется)")
+    if old_openapi.is_file() and new_openapi.is_file() and compatible_api(old, new):
+        pass_("OpenAPI Day32 дополнен только AgentChange и тремя необязательными полями групповых операций")
     else:
         incompatible("OpenAPI контракт изменился")
-    generated = old / "contract/generated"
-    if generated.is_dir():
-        differences = []
-        for path in generated.rglob("*"):
-            if path.is_file():
-                relative = path.relative_to(generated)
-                other = new / "contract/generated" / relative
-                if not other.is_file() or digest(path) != digest(other):
-                    differences.append(str(relative))
-        if differences:
-            incompatible("сгенерированный API-клиент изменился", ", ".join(differences[:5]))
-        else:
-            pass_("сгенерированные Java/Kotlin/TS клиенты Day32 и Day33 идентичны")
+    # Pin the reviewed client delta, including legacy Java constructors and Kotlin defaults.
+    def generated_files(root):
+        base = root / 'contract/generated'
+        return {p.relative_to(base).as_posix(): digest(p) for p in base.rglob('*') if p.is_file()}
+
+    expected = generated_files(old)
+    expected.update({
+        'java/brain/api/AgentChange.java': '44ab7400979e7c9283ad5fc551b1ed988d1d8aa7559767c0760e54751555873b',
+        'java/brain/api/AgentDecisionRequest.java': 'ec7d76e08188d9e7916cdf6b35e3c6bcb48eacd5ff64b13c4dfa9029f76830b3',
+        'java/brain/api/AgentProposal.java': '6636c19e9f113fc3c351ae72d67b961adba447d810764603446e6e0607e894a7',
+        'java/brain/api/AgentReply.java': 'a4e275a76a1a0e18be13227ea53951598cd1290caa1d2b1e36d48d619b344c16',
+        'kotlin/brain/client/BrainApi.kt': '9cce6be74ad674039849068d6829e1c4d1b7de3f6f0178a184cd25c234c97a0c',
+        'ts/api.ts': '1b71a52c1581945e54854eeca1f8f526f6991352c9deb13758f316e4387abd9a',
+    })
+    actual = generated_files(new)
+    differences = sorted(p for p in expected.keys() | actual.keys() if expected.get(p) != actual.get(p))
+    if differences:
+        incompatible("неожиданные изменения API-клиента", ", ".join(differences[:5]))
+    else:
+        pass_("генерация Java/Kotlin/TS: только проверенные изменения групповых операций")
     old_shared, new_shared = old / "shared/domain/src", new / "shared/domain/src"
     if old_shared.is_dir() and new_shared.is_dir():
         diffs = [str(p.relative_to(old_shared)) for p in old_shared.rglob("*")
@@ -181,26 +217,34 @@ def main():
     old_cookie, _ = cookie_name(old)
     new_cookie, _ = cookie_name(new)
     if old_cookie == new_cookie:
-        pass_(f"cookie Web сохраняет имя {old_cookie!r} (сессия переживает V5→V8 и V8→V5)")
+        pass_(f"cookie Web сохраняет имя {old_cookie!r} (сессия переживает V5→V9 и V9→V5)")
     else:
         incompatible("имя Web refresh cookie изменилось", f"{old_cookie!r} → {new_cookie!r}; "
-                    "старая сессия получит 401 после V8 и после отката, пока t12 не вернёт общее имя")
+                    "старая сессия получит 401 после V9 и после отката, пока t12 не вернёт общее имя")
 
     # Web local storage / IndexedDB / PWA shell must keep the same schema.
     storage_files = ["web/sw.js", "web/public/manifest.webmanifest"]
     changed_web = source_tree_equal(old, new, storage_files)
     old_src, new_src = old / "web/src", new / "web/src"
+    reviewed_ui = {
+        'chat.tsx': '2c28a2353e7203f6aeb21e6f599cae2642dda12e2e430b21144e62db089ff88e',
+        'main.tsx': '90f8bea4d3474a8a276795162b5e3003dce9a1d99773efbb16c93c9f2e1baedc',
+        'icons.tsx': 'de3eccef5143cc40bb46b86349a49504e2df994268af7e050e808f705d9e03cd',
+        'agent.css': '143a461a51516facc8560b4662f98fe89fd4ac2b8177609f5eade8e8b23720b7',
+    }
     if old_src.is_dir() and new_src.is_dir():
         names = sorted({p.relative_to(old_src).as_posix() for p in old_src.rglob("*") if p.is_file()})
         changed_web += [f"web/src/{name}" for name in names
-                        if not (new_src / name).is_file() or digest(old_src / name) != digest(new_src / name)]
+                        if not (new_src / name).is_file() or digest(new_src / name) != reviewed_ui.get(name, digest(old_src / name))]
+    else:
+        changed_web.append('web/src')
     if changed_web:
         incompatible("Web-хранилище/PWA изменено", ", ".join(changed_web[:8]))
     else:
-        pass_("web/src, sw.js и manifest идентичны: localStorage 'second-brain:*', Dexie-схема и кэш PWA не менялись")
+        pass_("Проверенные изменения UI чата; схема Dexie, sw.js и manifest прежние")
 
     # Day 33 adds a new APK package. That does not block the installed Day 32 app,
-    # whose API contract is identical and whose refresh token stays valid.
+    # whose existing API fields and refresh token stay valid.
     old_android, new_android = android_fields(old), android_fields(new)
     print("INFO: Android Day32:", old_android, flush=True)
     print("INFO: Android Day33:", new_android, flush=True)
@@ -222,7 +266,7 @@ def main():
                     incompatible("APK eaad6c88 package не совпадает с Day32 build.gradle", f"{meta['package']} vs {expected_package}")
                 else:
                     pass_(f"APK eaad6c88 package {meta['package']} (versionCode {meta.get('versionCode')}) "
-                          "— установленный клиент Day 32 продолжает работать с V8 по неизменному API")
+                          "— установленный клиент Day 32 продолжает работать с V9 по совместимому API")
         else:
             print("INFO: aapt2/apksigner недоступны — метаданные APK не проверены", flush=True)
     else:
@@ -238,7 +282,7 @@ def main():
     if blockers:
         print("FAIL:", len(blockers), "несовместимостей:", "; ".join(blockers), flush=True)
         return 1
-    print("PASS: статическая совместимость V5 → V8 → V5 выполнена", flush=True)
+    print("PASS: статическая совместимость V5 → V9 → V5 выполнена", flush=True)
     return 0
 
 

@@ -11,5 +11,10 @@ public record AgentReply(
     @NotNull List<AgentStep> steps,
     @NotNull List<Citation> citations,
     AgentProposal proposal,
-    UserTask task
-) {}
+    UserTask task,
+    List<UserTask> tasks
+) {
+    public AgentReply(UUID threadId, AgentStatus status, String text, List<AgentStep> steps, List<Citation> citations, AgentProposal proposal, UserTask task) {
+        this(threadId, status, text, steps, citations, proposal, task, null);
+    }
+}

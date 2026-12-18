@@ -1676,6 +1676,14 @@
           },
           "decision": {
             "$ref": "#/components/schemas/AgentDecision"
+          },
+          "selectedTaskIds": {
+            "description": "Required for CONFIRM of a group: the explicit non-empty subset of proposed task IDs to apply atomically.",
+            "type": "array",
+            "nullable": true,
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "format": "uuid" }
           }
         }
       },
@@ -1696,6 +1704,16 @@
           "success": {
             "type": "boolean"
           }
+        }
+      },
+      "AgentChange": {
+        "type": "object",
+        "required": ["action", "taskId", "after"],
+        "properties": {
+          "action": { "$ref": "#/components/schemas/AgentAction" },
+          "taskId": { "type": "string", "format": "uuid" },
+          "after": { "$ref": "#/components/schemas/TaskWrite" },
+          "before": { "$ref": "#/components/schemas/UserTask" }
         }
       },
       "AgentProposal": {
@@ -1728,6 +1746,13 @@
           },
           "before": {
             "$ref": "#/components/schemas/UserTask"
+          },
+          "changes": {
+            "description": "All changes in a group, including the first change represented by the legacy fields. Null for a single task.",
+            "type": "array",
+            "nullable": true,
+            "minItems": 2,
+            "items": { "$ref": "#/components/schemas/AgentChange" }
           }
         }
       },
@@ -1768,6 +1793,13 @@
           },
           "task": {
             "$ref": "#/components/schemas/UserTask"
+          },
+          "tasks": {
+            "description": "Tasks saved by a group confirmation, including when only one task was selected.",
+            "type": "array",
+            "nullable": true,
+            "minItems": 1,
+            "items": { "$ref": "#/components/schemas/UserTask" }
           }
         }
       }
