@@ -198,7 +198,7 @@ data class ConversationEvent(
 
 enum class AgentStatus { ANSWER, CLARIFY, PROPOSAL, CONFIRMED, CANCELLED, ERROR }
 
-enum class AgentAction { CREATE_TASK, UPDATE_TASK }
+enum class AgentAction { CREATE_TASK, UPDATE_TASK, CREATE_NOTE }
 
 enum class AgentDecision { CONFIRM, CANCEL }
 
@@ -209,11 +209,24 @@ data class AgentRequest(
     val timeZone: String? = null
 )
 
+data class AgentNoteDraft(
+    val id: String,
+    val title: String,
+    val text: String
+)
+
+data class AgentNoteEdit(
+    val title: String,
+    val text: String,
+    val taskTitles: List<String>
+)
+
 data class AgentDecisionRequest(
     val threadId: String,
     val proposalId: String,
     val decision: AgentDecision,
-    val selectedTaskIds: List<String>? = null
+    val selectedTaskIds: List<String>? = null,
+    val noteEdit: AgentNoteEdit? = null
 )
 
 data class AgentStep(
@@ -232,11 +245,12 @@ data class AgentChange(
 data class AgentProposal(
     val id: String,
     val action: AgentAction,
-    val taskId: String,
-    val after: TaskWrite,
+    val taskId: String? = null,
+    val after: TaskWrite? = null,
     val expiresAt: String,
     val before: UserTask? = null,
-    val changes: List<AgentChange>? = null
+    val changes: List<AgentChange>? = null,
+    val note: AgentNoteDraft? = null
 )
 
 data class AgentReply(
@@ -247,7 +261,8 @@ data class AgentReply(
     val citations: List<Citation>,
     val proposal: AgentProposal? = null,
     val task: UserTask? = null,
-    val tasks: List<UserTask>? = null
+    val tasks: List<UserTask>? = null,
+    val note: Note? = null
 )
 
 interface BrainApi {

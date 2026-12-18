@@ -1,6 +1,10 @@
 package brain.server;
 
+import brain.api.AgentAction;
 import brain.api.AgentChange;
+import brain.api.AgentNoteEdit;
+import brain.api.NoteWrite;
+import brain.api.TaskPriority;
 import brain.api.AgentDecision;
 import brain.api.AgentDecisionRequest;
 import brain.api.AgentProposal;
@@ -32,7 +36,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class AgentProposals {
     static final Duration TTL = Duration.ofMinutes(10);
     private record Write(UUID taskId, TaskWrite after) {}
-    private record Payload(TaskWrite after, Map<UUID, Long> notes, Map<UUID, Long> tasks, List<Write> changes) {
+    private record NoteTargets(UUID id, List<UUID> taskIds) {}
+    private record Payload(TaskWrite after, Map<UUID, Long> notes, Map<UUID, Long> tasks, List<Write> changes,
+                           NoteTargets note) {
         AgentSources.Versions versions() { return new AgentSources.Versions(notes, tasks); }
     }
     private record Pending(UUID taskId, Instant expiresAt, String state, String payload) {}
@@ -98,13 +104,27 @@ class AgentProposals {
         notes.lockOwner(owner);
         if (!sources.current(owner, versions)) throw ApiFailure.conflict(null);
         var changes = proposal.changes();
-        if (changes != null && (changes.size() < 2 || changes.size() > 10
+        NoteTargets note = null;
+        if (proposal.action() == AgentAction.CREATE_NOTE) {
+            var draft = proposal.note();
+            if (draft == null || draft.id() == null || proposal.after() != null || proposal.taskId() != null
+                    || proposal.before() != null || changes == null || changes.size() > 10) throw ApiFailure.invalid();
+            var expected = noteTasks(draft.id(), new AgentNoteEdit(draft.title(), draft.text(),
+                    changes.stream().map(c -> c.after().title()).toList()));
+            var ids = new ArrayList<UUID>();
+            for (var c : changes) {
+                if (c.action() != AgentAction.CREATE_TASK || c.taskId() == null || ids.contains(c.taskId())
+                        || c.before() != null || !expected.get(ids.size()).equals(c.after())) throw ApiFailure.invalid();
+                ids.add(c.taskId());
+            }
+            note = new NoteTargets(draft.id(), ids);
+        } else if (proposal.note() != null || changes != null && (changes.size() < 2 || changes.size() > 10
                 || !changes.getFirst().equals(new AgentChange(proposal.action(), proposal.taskId(), proposal.after(), proposal.before()))
                 || changes.stream().map(AgentChange::taskId).distinct().count() != changes.size())) throw ApiFailure.invalid();
         // A group has no single target. Its own ID marks the group after the pending payload is erased.
-        // Leave after empty so a downgraded server cannot apply just the first change.
+        // A note has neither legacy after nor changes: older servers cannot apply only its tasks.
         var payload = new Payload(changes == null ? proposal.after() : null, versions.notes(), versions.tasks(),
-                changes == null ? null : changes.stream().map(c -> new Write(c.taskId(), c.after())).toList());
+                changes == null || note != null ? null : changes.stream().map(c -> new Write(c.taskId(), c.after())).toList(), note);
         db.update("""
                 INSERT INTO agent_proposals(id,owner_id,thread_id,task_id,expires_at,delete_after,state,payload)
                 VALUES(?,?,?,?,?,?,'PENDING',?::jsonb)
@@ -125,14 +145,17 @@ class AgentProposals {
 
         boolean confirm = request.decision() == AgentDecision.CONFIRM;
         boolean group = pending.taskId().equals(request.proposalId());
+        var edit = request.noteEdit();
+        if (edit != null && (!confirm || !group || request.selectedTaskIds() == null || edit.taskTitles() == null
+                || edit.taskTitles().size() != request.selectedTaskIds().size())) throw ApiFailure.invalid();
         var selected = new HashSet<UUID>();
         if (request.selectedTaskIds() != null) {
-            if (!confirm || !group || request.selectedTaskIds().isEmpty() || request.selectedTaskIds().size() > 10)
+            if (!confirm || !group || (edit == null && request.selectedTaskIds().isEmpty()) || request.selectedTaskIds().size() > 10)
                 throw ApiFailure.invalid();
             for (var id : request.selectedTaskIds()) if (id == null || !selected.add(id)) throw ApiFailure.invalid();
         } else if (group && confirm) throw ApiFailure.invalid();
         if (pending.state().equals("CONFIRMED") && confirm) {
-            if (group) return conversations.replayGroup(owner, request.threadId(), request.proposalId(), selected);
+            if (group) return conversations.replayGroup(owner, request);
             var task = tasks.agentTask(owner, pending.taskId());
             if (task == null) throw ApiFailure.conflict(null);
             return confirmed(request.threadId(), task);
@@ -148,6 +171,14 @@ class AgentProposals {
 
         var payload = decode(pending.payload());
         if (!sources.current(owner, payload.versions())) throw ApiFailure.conflict(null);
+        if ((payload.note() != null) != (edit != null)) throw ApiFailure.invalid();
+        if (payload.note() != null) {
+            if (payload.changes() != null || payload.after() != null || !payload.note().taskIds().containsAll(selected))
+                throw ApiFailure.invalid();
+            var decision = createNote(owner, request, payload.note());
+            finish(owner, request.proposalId(), "CONFIRMED");
+            return conversations.resolve(owner, request.threadId(), request.proposalId(), decision);
+        }
         if (group != (payload.changes() != null)) throw ApiFailure.conflict(null);
         var writes = group ? selectedWrites(payload.changes(), selected) : List.of(new Write(pending.taskId(), payload.after()));
         var results = new ArrayList<UserTask>();
@@ -167,6 +198,47 @@ class AgentProposals {
                 "Сохранено задач: " + results.size() + " из " + payload.changes().size() + ".",
                 List.of(), List.of(), null, null, List.copyOf(results)) : confirmed(request.threadId(), results.getFirst());
         return conversations.resolve(owner, request.threadId(), request.proposalId(), decision);
+    }
+
+    private static NoteWrite noteWrite(AgentNoteEdit edit) {
+        if (edit.title() == null || edit.title().isBlank()) throw ApiFailure.invalid();
+        var body = new NoteWrite(0L, edit.text(), edit.title(), List.of(), null, false, false, false, List.of());
+        NoteValidation.write(body);
+        return body;
+    }
+
+    // Both the tool and the edited confirmation must satisfy the same creation-only policy.
+    static List<TaskWrite> noteTasks(UUID noteId, AgentNoteEdit edit) {
+        noteWrite(edit);
+        var titles = new HashSet<String>();
+        var writes = new ArrayList<TaskWrite>();
+        for (var title : edit.taskTitles()) {
+            var task = new TaskWrite(0L, title, null, null, TaskPriority.NORMAL, false, noteId);
+            TaskStore.validate(task);
+            if (!titles.add(title.strip())) throw ApiFailure.invalid();
+            writes.add(task);
+        }
+        return writes;
+    }
+
+    private AgentReply createNote(UUID owner, AgentDecisionRequest request, NoteTargets targets) {
+        var writes = noteTasks(targets.id(), request.noteEdit());
+        try {
+            // Only the proposal lock controls retries; never reuse an externally known key from the notes API.
+            var note = notes.save(owner, targets.id(), UUID.randomUUID(), noteWrite(request.noteEdit()));
+            var results = new ArrayList<UserTask>();
+            for (int i = 0; i < writes.size(); i++) {
+                results.add(tasks.save(owner, request.selectedTaskIds().get(i), UUID.randomUUID(), writes.get(i)));
+            }
+            String text = "Заметка сохранена." + (targets.taskIds().isEmpty() ? "" :
+                    " Создано связанных задач: " + results.size() + " из " + targets.taskIds().size() + ".");
+            return new AgentReply(request.threadId(), AgentStatus.CONFIRMED, text, List.of(), List.of(),
+                    null, null, List.copyOf(results), note);
+        } catch (ApiFailure ex) {
+            // A collision must not expose an existing private note in an optimistic conflict response.
+            if (ex.status == 404 || ex.status == 409) throw ApiFailure.conflict(null);
+            throw ex;
+        }
     }
 
     private static List<Write> selectedWrites(List<Write> changes, Set<UUID> selected) {

@@ -53,6 +53,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PostgresApiTest {
     private static final String API = "/api/v1";
     private static final String BOTH = "Сделай им срок 19 декабря";
+    private static final String ECOWOOL = "Создай заметку о том, что можно утеплить бревенчатый дом эковатой. "
+            + "Создай список задач для реализации этой идеи. Дом 9 на 9 с мансардой.";
     private static final String INVITE = "synthetic-test-invite";
     private static final String MONITOR_TOKEN = "synthetic-monitoring-token";
     private static final String RESCHEDULE = "Перенеси срок задачи «Проверить сборку» на 24 декабря 2028 года";
@@ -346,7 +348,8 @@ class PostgresApiTest {
 
         @Primary @Bean Agent testAgent(ObjectMapper json, @Qualifier("agent") Agent realAgent) {
             return (history, question, today, tools) -> {
-                if (RESCHEDULE.equals(question) || SECOND.equals(question) || BOTH.equals(question) || "\"oversized\"".equals(question))
+                if (RESCHEDULE.equals(question) || SECOND.equals(question) || BOTH.equals(question)
+                        || ECOWOOL.equals(question) || "\"oversized\"".equals(question))
                     return realAgent.run(history, question, today, tools);
                 try {
                     var script = json.readTree(question);
@@ -405,6 +408,9 @@ class PostgresApiTest {
         }
         if ("\"oversized\"".equals(content)) return completion(json, Map.of("status", "ANSWER", "text", "private".repeat(8000)));
         if (RESCHEDULE.equals(content)) return invocation(json, "list_tasks", Map.of("query", "Проверить сборку"));
+        if (ECOWOOL.equals(content)) return invocation(json, "create_note", Map.of("title", "Утепление эковатой",
+                "text", "Бревенчатый дом 9 на 9 с мансардой", "tasks", List.of(Map.of("title", "Замеры"),
+                        Map.of("title", "Смета"), Map.of("title", "Подрядчики"))));
         if (BOTH.equals(content)) {
             var candidates = json.readTree(messages.get(2).path("content").asText()).path("candidates");
             assertEquals(2, candidates.size());
@@ -434,6 +440,7 @@ class PostgresApiTest {
         }
         // The independent gate must derive permission solely from the open user clarification chain.
         var intent = json.readTree(content);
+        if (ECOWOOL.equals(intent.path("currentUserMessage").asText())) return completion(json, Map.of("intent", "CREATE_NOTE"));
         if (BOTH.equals(intent.path("currentUserMessage").asText())) return completion(json, Map.of("intent", "BATCH_UPDATE_TASK"));
         assertEquals(SECOND, intent.path("currentUserMessage").asText());
         assertEquals(json.valueToTree(List.of(RESCHEDULE)), intent.path("recentUserMessages"));
@@ -1049,6 +1056,142 @@ class PostgresApiTest {
         assertEquals("CONFIRMED", saved.path("status").asText());
         assertEquals(2, saved.path("tasks").size());
         assertFalse(saved.toString().contains("Требуется подтверждение"));
+    }
+
+    @Test void ecowoolPlanUsesRealAgentAndSavesOnlyEditedSelectionOnce() throws Exception {
+        var owner = account(); var thread = UUID.randomUUID();
+        var events = conversationText(owner, thread, false, ECOWOOL);
+        var draft = events.getLast().path("reply").path("proposal");
+        assertEquals("CREATE_NOTE", draft.path("action").asText(), events.toString());
+        assertFalse(draft.hasNonNull("taskId")); assertFalse(draft.hasNonNull("after"));
+        assertEquals("Утепление эковатой", draft.path("note").path("title").asText());
+        assertEquals("Бревенчатый дом 9 на 9 с мансардой", draft.path("note").path("text").asText());
+        var noteId = UUID.fromString(draft.path("note").path("id").asText());
+        assertEquals(3, draft.path("changes").size());
+        for (var change : draft.path("changes")) {
+            assertEquals("CREATE_TASK", change.path("action").asText());
+            assertEquals(noteId.toString(), change.path("after").path("noteId").asText());
+        }
+        assertEquals(draft, history(owner, thread).get(0).path("reply").path("proposal"));
+        noteCount(owner, 0); taskCount(owner, 0);
+        // Selection order differs from draft order: titles must follow selected IDs, not draft positions.
+        var ids = List.of(draftTask(draft, 2), draftTask(draft, 0));
+        var edit = new AgentNoteEdit("Мансарда", "Утеплить только мансарду эковатой", List.of("Найти подрядчика", "Замерить скаты"));
+        confirmNote(account(), thread, draft, ids, edit).andExpect(status().isNotFound());
+        var reply = value(confirmNote(owner, thread, draft, ids, edit).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CONFIRMED")).andExpect(jsonPath("$.note.id").value(noteId.toString()))
+                .andExpect(jsonPath("$.note.title").value(edit.title())).andExpect(jsonPath("$.note.text").value(edit.text()))
+                .andExpect(jsonPath("$.tasks.length()").value(2)));
+        var saved = history(owner, thread).get(0).path("reply");
+        assertEquals(reply.path("note"), saved.path("note"));
+        assertEquals(reply.path("tasks"), saved.path("tasks"));
+        var replay = value(confirmNote(owner, thread, draft, ids, edit).andExpect(status().isOk()));
+        assertEquals(reply.path("note"), replay.path("note"));
+        assertEquals(reply.path("tasks"), replay.path("tasks"));
+        confirmNote(owner, thread, draft, ids, new AgentNoteEdit(edit.title(), "Иной текст", edit.taskTitles()))
+                .andExpect(status().isConflict());
+        confirmNote(owner, thread, draft, ids.reversed(), edit).andExpect(status().isConflict());
+        noteCount(owner, 1); taskCount(owner, 2);
+        mvc.perform(bearer(get(note(noteId)), owner)).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1))
+                .andExpect(jsonPath("$.title").value(edit.title())).andExpect(jsonPath("$.text").value(edit.text()));
+        for (var task : value(mvc.perform(bearer(get(API + "/tasks"), owner)).andExpect(status().isOk()))) {
+            int position = ids.indexOf(UUID.fromString(task.path("id").asText()));
+            assertTrue(position >= 0);
+            assertEquals(edit.taskTitles().get(position), task.path("title").asText());
+            assertEquals(noteId.toString(), task.path("noteId").asText());
+            assertEquals(1, task.path("version").asInt());
+        }
+        clearNoteJobs(owner, 1);
+    }
+
+    @Test void noteAllowsEmptyPlanAndDeselectingAllButNeverWritesAfterCancellationOrInReadOnly() throws Exception {
+        var owner = account(); var thread = UUID.randomUUID();
+        var edit = new AgentNoteEdit("План", "Только заметка", List.of());
+        var plan = noteScript(List.of(Map.of("title", "Замеры")));
+        assertEquals("error", conversation(owner, thread, true, plan).getLast().path("type").asText());
+        assertEquals(0, agentRows(owner));
+        var cancelled = staged(turn(owner, thread, plan));
+        for (int i = 0; i < 2; i++) decide(owner, thread, cancelled, AgentDecision.CANCEL).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+        confirmNote(owner, thread, cancelled, List.of(), edit).andExpect(status().isConflict());
+        noteCount(owner, 0); taskCount(owner, 0);
+        for (var items : List.of(List.of(), List.of(Map.of("title", "Замеры")))) {
+            var draft = conversation(owner, thread, false, noteScript(items)).getLast().path("reply").path("proposal");
+            assertTrue(draft.path("changes").isArray());
+            assertEquals(items.size(), draft.path("changes").size());
+            for (int i = 0; i < 2; i++) confirmNote(owner, thread, draft, List.of(), edit).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.note.id").value(draft.path("note").path("id").asText()))
+                    .andExpect(jsonPath("$.tasks.length()").value(0));
+        }
+        noteCount(owner, 2); taskCount(owner, 0);
+        clearNoteJobs(owner, 2);
+    }
+
+    @Test void malformedNoteToolsAndDecisionsNeverWrite() throws Exception {
+        var owner = account(); var thread = UUID.randomUUID();
+        for (var tasks : List.of(List.of(Map.of("title", " ")), List.of(Map.of("title", "Смета", "done", true)),
+                java.util.stream.IntStream.range(0, 11).mapToObj(i -> Map.of("title", "Замеры " + i)).toList()))
+            turn(owner, thread, noteScript(tasks)).andExpect(jsonPath("$.status").value("ERROR"));
+        for (var args : List.of(Map.of("title", "План", "text", "Дом"),
+                Map.of("title", "План", "text", "Дом", "tasks", List.of(), "id", UUID.randomUUID())))
+            turn(owner, thread, script("PROPOSAL", call("create_note", args))).andExpect(jsonPath("$.status").value("ERROR"));
+        assertEquals(0, agentRows(owner));
+        var draft = staged(turn(owner, thread, noteScript(List.of(Map.of("title", "Замеры")))));
+        var id = draftTask(draft, 0);
+        var edit = new AgentNoteEdit("Дом", "Эковата", List.of("Смета"));
+        confirmGroup(owner, thread, draft, List.of(id)).andExpect(status().is4xxClientError());
+        confirmNote(owner, thread, draft, null, edit).andExpect(status().is4xxClientError());
+        confirmNote(owner, thread, draft, List.of(UUID.randomUUID()), edit).andExpect(status().is4xxClientError());
+        confirmNote(owner, thread, draft, List.of(id, id), new AgentNoteEdit("Дом", "Текст", List.of("А", "Б")))
+                .andExpect(status().is4xxClientError());
+        for (var invalid : List.of(new AgentNoteEdit("Дом", "Текст", List.of()), new AgentNoteEdit("Дом", "Текст", List.of(" ")),
+                new AgentNoteEdit(" ", "Текст", List.of("А")), new AgentNoteEdit("Дом", " ", List.of("А"))))
+            confirmNote(owner, thread, draft, List.of(id), invalid).andExpect(status().is4xxClientError());
+        noteCount(owner, 0); taskCount(owner, 0);
+        confirmNote(owner, thread, draft, List.of(id), edit).andExpect(status().isOk());
+        noteCount(owner, 1); taskCount(owner, 1);
+        clearNoteJobs(owner, 1);
+    }
+
+    @Test void collisionOnSecondTaskRollsBackNoteAndFirstTaskAndLeavesProposalPending() throws Exception {
+        var owner = account(); var thread = UUID.randomUUID();
+        var draft = staged(turn(owner, thread, noteScript(List.of(Map.of("title", "Смета"), Map.of("title", "Замеры")))));
+        var first = draftTask(draft, 0); var second = draftTask(draft, 1);
+        saveTask(owner, second, UUID.randomUUID(), new TaskWrite(0L, "Существующая", null, null, TaskPriority.NORMAL, false, null))
+                .andExpect(status().isOk());
+        confirmNote(owner, thread, draft, List.of(first, second), new AgentNoteEdit("Дом", "Эковата", List.of("А", "Б")))
+                .andExpect(status().isConflict());
+        noteCount(owner, 0); taskCount(owner, 1);
+        clearNoteJobs(owner, 0);
+        mvc.perform(bearer(get(API + "/tasks"), owner)).andExpect(jsonPath("$[0].id").value(second.toString()))
+                .andExpect(jsonPath("$[0].title").value("Существующая")).andExpect(jsonPath("$[0].version").value(1));
+        confirmNote(owner, thread, draft, List.of(first), new AgentNoteEdit("Дом", "Эковата", List.of("А")))
+                .andExpect(status().isOk());
+        noteCount(owner, 1); taskCount(owner, 2);
+        clearNoteJobs(owner, 1);
+    }
+
+    private void clearNoteJobs(JsonNode owner, int expected) {
+        // The worker is disabled; don't leave these jobs for the global jobs.claim() integration test.
+        assertEquals(expected, db.update("DELETE FROM note_jobs WHERE owner_id=?", UUID.fromString(owner.path("userId").asText())));
+    }
+
+    private Map<String, Object> noteScript(List<?> tasks) throws Exception {
+        return script("PROPOSAL", call("create_note", Map.of("title", "План", "text", "Утеплить дом", "tasks", tasks)));
+    }
+
+    private UUID draftTask(JsonNode draft, int index) {
+        return UUID.fromString(draft.path("changes").get(index).path("taskId").asText());
+    }
+
+    private void noteCount(JsonNode owner, int count) {
+        assertEquals(count, db.queryForObject("SELECT count(*) FROM notes WHERE owner_id=?", Integer.class,
+                UUID.fromString(owner.path("userId").asText())));
+    }
+
+    private ResultActions confirmNote(JsonNode owner, UUID thread, JsonNode draft, List<UUID> ids, AgentNoteEdit edit) throws Exception {
+        var body = new AgentDecisionRequest(thread, UUID.fromString(draft.path("id").asText()), AgentDecision.CONFIRM, ids, edit);
+        return mvc.perform(bearer(request(post(API + "/agent/decision"), body), owner));
     }
 
     @Test void groupCreationCanExcludeFirstTaskAndCannotBeReplayedWithOtherIds() throws Exception {

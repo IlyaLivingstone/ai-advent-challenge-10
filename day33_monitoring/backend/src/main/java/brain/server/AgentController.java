@@ -143,6 +143,8 @@ class AgentController implements AgentApi, ConversationApi {
 
     private static String replyText(Agent.Result result, AgentProposal proposal) {
         if (proposal == null) return result.text();
+        if (proposal.note() != null) return "Проверьте заметку перед сохранением. "
+                + (proposal.changes().isEmpty() ? "Задач нет." : "Выберите связанные задачи: " + proposal.changes().size() + ".");
         if (proposal.changes() == null) return PROPOSED;
         return "Задач в группе: " + proposal.changes().size() + ". Проверьте изменения и подтвердите выбранные задачи.";
     }

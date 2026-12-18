@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
-import { ApiError, type AgentChange, type AgentDecision, type AgentProposal, type AgentReply, type AgentStep, type Citation,
+import { ApiError, type AgentChange, type AgentDecision, type AgentNoteEdit, type AgentProposal, type AgentReply, type AgentStep, type Citation,
   type ConversationEvent, type ConversationSummary, type ConversationTurn, type Filters, type TaskWrite, type UserTask } from '../../contract/generated/ts/api';
 import { message, stream } from './api';
 import type { Store } from './data';
@@ -13,7 +13,7 @@ const priority = { LOW: 'Низкий', NORMAL: 'Обычный', HIGH: 'Выс�
 const toolNames: Record<string, string> = {
   search_notes: 'Поиск по заметкам', list_tasks: 'Список задач', count_tasks: 'Подсчёт задач',
   create_task: 'Подготовка новой задачи', update_task: 'Подготовка изменения задачи',
-  batch_tasks: 'Групповое изменение задач',
+  batch_tasks: 'Групповое изменение задач', create_note: 'Подготовка заметки',
 };
 const statusNames: Record<AgentReply['status'], string> = {
   ANSWER: 'SECOND BRAIN', CLARIFY: 'Нужно уточнение', PROPOSAL: 'Предложение',
@@ -21,25 +21,48 @@ const statusNames: Record<AgentReply['status'], string> = {
 };
 const examples = ['Что я записал о проекте?', 'Сколько у меня открытых задач?', 'Покажи задачи на сегодня'];
 type Turn = { id: string; question: string; text: string; steps: AgentStep[]; citations: Citation[]; reply?: AgentReply; note?: string };
-type Pending = { turnId: string; proposal: AgentProposal; selected?: string[]; retry?: AgentDecision };
+type Pending = { turnId: string; proposal: AgentProposal; selected?: string[]; draft?: AgentNoteEdit; retry?: AgentDecision };
 type Request = { kind: 'turn' | 'decision' | 'history'; controller: AbortController };
 const restored = (item: ConversationTurn): Turn => ({ id: newId(), question: item.question, text: '', steps: [], citations: [], reply: item.reply });
-function validChange(change: AgentChange) {
+function validChange(change: AgentChange | AgentProposal): change is AgentChange {
   return !!change?.taskId && !!change.after && (change.action === 'CREATE_TASK' && !change.before ||
     change.action === 'UPDATE_TASK' && change.before?.id === change.taskId);
 }
 function proposalOf(turn: Turn | undefined): Pending | null {
   const proposal = turn?.reply?.status === 'PROPOSAL' ? turn.reply.proposal : undefined;
-  if (!turn || !proposal?.id || !Number.isFinite(deadline(proposal)) || !validChange(proposal)) return null;
-  const { changes } = proposal;
-  if (changes != null && (!Array.isArray(changes) || changes.length < 2 || changes.length > 10 || !changes.every(item => validChange(item) && item.action === proposal.action) ||
-    changes[0].taskId !== proposal.taskId || new Set(changes.map(item => item.taskId)).size !== changes.length)) return null;
-  return { turnId: turn.id, proposal, selected: changes?.map(item => item.taskId) };
+  if (!turn || !proposal?.id || !Number.isFinite(deadline(proposal))) return null;
+  const { changes, note } = proposal;
+  if (changes != null && (!Array.isArray(changes) || changes.length > 10 || !changes.every(validChange) ||
+    new Set(changes.map(item => item.taskId)).size !== changes.length)) return null;
+  const selected = changes?.map(item => item.taskId);
+  if (proposal.action === 'CREATE_NOTE') {
+    if (!note?.id || typeof note.title !== 'string' || typeof note.text !== 'string' || proposal.taskId || proposal.after || proposal.before ||
+      changes?.some(item => item.action !== 'CREATE_TASK' || item.after.noteId !== note.id || typeof item.after.title !== 'string')) return null;
+    return { turnId: turn.id, proposal, selected: selected ?? [], draft: {
+      title: note.title, text: note.text, taskTitles: changes?.map(item => item.after.title) ?? [],
+    } };
+  }
+  if (note || !validChange(proposal) || changes && (changes.length < 2 || changes[0].taskId !== proposal.taskId ||
+    changes.some(item => item.action !== proposal.action))) return null;
+  return { turnId: turn.id, proposal, selected };
+}
+
+// Keep unchecked titles in the draft; the wire format only includes selected rows in proposal order.
+function noteEditOf({ draft, selected, proposal }: Pending): AgentNoteEdit | undefined {
+  if (!draft) return;
+  return { title: draft.title.trim(), text: draft.text.trim(), taskTitles: draft.taskTitles
+    .filter((_, index) => selected?.includes(proposal.changes![index].taskId)).map(title => title.trim()) };
+}
+function noteProblem(edit: AgentNoteEdit) {
+  if (!edit.title || edit.title.length > 500) return 'Укажите название заметки (до 500 символов).';
+  if (!edit.text || edit.text.length > 50_000) return 'Добавьте текст заметки (до 50 000 символов).';
+  if (edit.taskTitles.some(title => !title || title.length > 2000)) return 'Укажите названия выбранных задач (до 2000 символов).';
+  if (new Set(edit.taskTitles).size !== edit.taskTitles.length) return 'Названия выбранных задач не должны повторяться.';
 }
 
 function Step({ step, status }: { step: AgentStep; status?: AgentReply['status'] }) {
   const resolved = status === 'CONFIRMED' || status === 'CANCELLED';
-  const decided = resolved && step.success && (['create_task', 'update_task', 'batch_tasks'].includes(step.tool) || /требуется подтверждение/i.test(step.summary));
+  const decided = resolved && step.success && (['create_task', 'update_task', 'batch_tasks', 'create_note'].includes(step.tool) || /требуется подтверждение/i.test(step.summary));
   return <li><span className={step.success ? 'muted' : 'error'}>{step.success ? 'Готово' : 'Ошибка'} · {decided ? 'Решение по предложению' : toolNames[step.tool] ?? 'Инструмент'}</span>
     <div>{decided ? status === 'CANCELLED' ? 'Изменения отменены.' : 'Подтверждённые изменения сохранены.' : step.summary}</div></li>;
 }
@@ -84,6 +107,34 @@ function TaskSnapshot({ proposal, labelNote, compact }: { proposal: AgentChange;
       </div>;
     })}
   </dl>;
+}
+
+function NoteDraft({ draft, changes, selected, disabled, update, toggle }: {
+  draft: AgentNoteEdit; changes: AgentChange[]; selected: string[]; disabled: boolean;
+  update(value: AgentNoteEdit): void; toggle(id: string, checked: boolean): void;
+}) {
+  return <div className="agent-note">
+    <label>Название заметки<input disabled={disabled} maxLength={500} value={draft.title}
+      onChange={event => update({ ...draft, title: event.target.value })}/></label>
+    <label>Текст заметки<textarea rows={3} disabled={disabled} maxLength={50_000} value={draft.text}
+      onChange={event => update({ ...draft, text: event.target.value })}/></label>
+    {!!changes.length && <strong>Связанные задачи · {selected.length} из {changes.length}</strong>}
+    {changes.map(({ taskId, after }, index) => {
+      const checked = selected.includes(taskId);
+      return <div className="agent-note-task" key={taskId}>
+        <label><input type="checkbox" aria-label={`Включить задачу ${index + 1}`} checked={checked} disabled={disabled}
+          onChange={event => toggle(taskId, event.target.checked)}/></label>
+        <textarea rows={2} aria-label={`Название задачи ${index + 1}`} maxLength={2000} disabled={disabled || !checked}
+          value={draft.taskTitles[index]} onChange={event => update({ ...draft,
+            taskTitles: draft.taskTitles.map((title, i) => i === index ? event.target.value : title) })}/>
+        {after.description && <small>{after.description}</small>}
+        {(after.dueDate || after.priority !== 'NORMAL' || after.done) && <small>{[
+          after.dueDate?.split('-').reverse().join('.'), after.priority !== 'NORMAL' && `${priority[after.priority]} приоритет`,
+          after.done && 'Выполнена',
+        ].filter(Boolean).join(' · ')}</small>}
+      </div>;
+    })}
+  </div>;
 }
 
 export function Chat({ store, open, network, visible, labelNote }: {
@@ -135,16 +186,28 @@ export function Chat({ store, open, network, visible, labelNote }: {
     const shell = messages.current?.closest<HTMLElement>('.app-shell');
     if (!visible || !shell) return;
     const viewport = window.visualViewport;
+    const mobile = matchMedia('(max-width: 740px)');
+    // iOS may leave the document scrolled even after visualViewport has recovered.
+    // Only the message list, not the document, should scroll in mobile chat.
+    const restorePage = () => {
+      if (mobile.matches && viewport?.scale === 1 && !shell.classList.contains('keyboard-open')
+          && (window.scrollY !== 0 || viewport.offsetTop !== 0)) window.scrollTo(0, 0);
+    };
     const update = () => {
       if (!viewport || viewport.scale !== 1) return;
       shell.style.setProperty('--chat-height', `${viewport.height}px`);
       shell.style.setProperty('--chat-offset', `${viewport.offsetTop}px`);
       shell.classList.toggle('keyboard-open', window.innerHeight - viewport.height > 100);
+      restorePage();
     };
     update();
+    window.addEventListener('scroll', restorePage, { passive: true });
+    window.addEventListener('resize', update);
     viewport?.addEventListener('resize', update);
     viewport?.addEventListener('scroll', update);
     return () => {
+      window.removeEventListener('scroll', restorePage);
+      window.removeEventListener('resize', update);
       viewport?.removeEventListener('resize', update);
       viewport?.removeEventListener('scroll', update);
       shell.style.removeProperty('--chat-height'); shell.style.removeProperty('--chat-offset');
@@ -164,7 +227,15 @@ export function Chat({ store, open, network, visible, labelNote }: {
   useLayoutEffect(() => {
     const list = messages.current;
     if (!visible || !list) return;
-    const resize = new ResizeObserver(() => { if (follow.current) list.scrollTop = list.scrollHeight; });
+    const resize = new ResizeObserver(() => {
+      // When the keyboard opens on a proposal field, keep that row in view, not the last message.
+      const field = list.querySelector('.agent-note :focus');
+      if (field) {
+        const row = field.getBoundingClientRect(), view = list.getBoundingClientRect();
+        if (row.top < view.top) list.scrollTop += row.top - view.top - 8;
+        else if (row.bottom > view.bottom) list.scrollTop += row.bottom - view.bottom + 8;
+      } else if (follow.current) list.scrollTop = list.scrollHeight;
+    });
     resize.observe(list);
     return () => resize.disconnect();
   }, [visible]);
@@ -173,7 +244,7 @@ export function Chat({ store, open, network, visible, labelNote }: {
     if (!visible || !list || !follow.current) return;
     list.scrollTop = list.scrollHeight;
     const card = list.querySelector('.chat-turn:last-of-type .agent-proposal');
-    if (card && card.clientHeight > list.clientHeight) {
+    if (card && card.getBoundingClientRect().top < list.getBoundingClientRect().top) {
       list.scrollTop += card.getBoundingClientRect().top - list.getBoundingClientRect().top - 8;
       follow.current = false;
     }
@@ -293,7 +364,10 @@ export function Chat({ store, open, network, visible, labelNote }: {
     if (active.retry ? active.retry !== decision : deadline(active.proposal) <= Date.now()) return;
     const { proposal, turnId } = active;
     const selectedTaskIds = decision === 'CONFIRM' ? active.selected : undefined;
-    if (decision === 'CONFIRM' && proposal.changes && !selectedTaskIds?.length) return;
+    const noteEdit = decision === 'CONFIRM' ? noteEditOf(active) : undefined;
+    if (decision === 'CONFIRM' && (proposal.action === 'CREATE_NOTE'
+      ? !noteEdit || noteProblem(noteEdit) || noteEdit.taskTitles.length !== selectedTaskIds?.length
+      : proposal.changes && !selectedTaskIds?.length)) return;
     const apply = (reply: AgentReply) => {
       follow.current = true;
       recordPending(null);
@@ -303,12 +377,14 @@ export function Chat({ store, open, network, visible, labelNote }: {
       if (reply.threadId !== thread) return false;
       if (decision === 'CANCEL') return reply.status === 'CANCELLED';
       if (reply.status !== 'CONFIRMED') return false;
+      if (noteEdit && (!reply.note || reply.note.id !== proposal.note?.id || reply.tasks?.some(task => task.noteId !== reply.note!.id))) return false;
+      if (noteEdit && !selectedTaskIds?.length) return !reply.tasks?.length;
       if (!selectedTaskIds) return reply.task?.id === proposal.taskId;
       return reply.tasks?.length === selectedTaskIds.length && selectedTaskIds.every(id => reply.tasks?.some(task => task.id === id));
     };
     void run('decision', async signal => {
       try {
-        const reply = await store.api.agentDecision({ threadId: thread, proposalId: proposal.id, decision, selectedTaskIds }, signal);
+        const reply = await store.api.agentDecision({ threadId: thread, proposalId: proposal.id, decision, selectedTaskIds, noteEdit }, signal);
         signal.throwIfAborted();
         if (!validDecision(reply)) throw new Error('Invalid decision result');
         apply(reply);
@@ -329,11 +405,11 @@ export function Chat({ store, open, network, visible, labelNote }: {
       if (reason instanceof ApiError && [404, 409].includes(reason.status)) {
         recordPending(null);
         setError(active.retry
-          ? 'Сервер не принял повтор. Перед новым предложением проверьте историю и список задач: исход операции не подтверждён.'
-          : 'Предложение недоступно: оно могло истечь или задача уже изменилась. Попросите подготовить новое.');
+          ? 'Сервер не принял повтор. Перед новым предложением проверьте историю, заметки и задачи: исход операции не подтверждён.'
+          : 'Предложение недоступно: оно могло истечь или данные уже изменились. Попросите подготовить новое.');
       } else {
         recordPending({ ...active, retry: decision });
-        setError(message(reason, 'Сервер не подтвердил результат. Проверьте раздел «Задачи» или повторите только то же решение.'));
+        setError(message(reason, 'Сервер не подтвердил результат. Проверьте сохранённые данные или повторите только то же решение.'));
       }
     });
   }
@@ -361,35 +437,48 @@ export function Chat({ store, open, network, visible, labelNote }: {
           const { reply } = turn;
           const steps = reply?.steps ?? turn.steps;
           const active = pending?.turnId === turn.id ? pending : undefined;
-          const proposal = proposalOf(turn)?.proposal;
+          const preview = active ?? proposalOf(turn);
+          const proposal = preview?.proposal;
+          const edit = active && noteEditOf(active);
+          const problem = edit && noteProblem(edit);
+          const locked = !active || !!busy || !!active.retry || expired || readOnly;
+          const toggle = (taskId: string, checked: boolean) => {
+            if (!active || locked || request.current) return;
+            const selected = active.proposal.changes!.map(item => item.taskId).filter(id => id === taskId ? checked : active.selected?.includes(id));
+            setPending({ ...active, selected });
+          };
           return <div className="chat-turn" key={turn.id}>
             <article className="bubble user"><div className="eyebrow">ВЫ</div><p>{turn.question}</p></article>
-            <article className={`bubble assistant${proposal?.changes ? ' group-proposal' : ''}`}>
-              <div className="eyebrow">{reply?.status === 'CONFIRMED' && reply.tasks && reply.tasks.length > 1 ? 'Изменения сохранены' : statusNames[reply?.status ?? 'ANSWER']}</div>
+            <article className={`bubble assistant${proposal?.changes || preview?.draft ? ' group-proposal' : ''}`}>
+              <div className="eyebrow">{reply?.status === 'CONFIRMED' && reply.note ? 'Заметка создана' : reply?.status === 'CONFIRMED' && reply.tasks && reply.tasks.length > 1 ? 'Изменения сохранены' : statusNames[reply?.status ?? 'ANSWER']}</div>
               {(reply?.text || turn.text) && <p>{reply?.text ?? turn.text}</p>}
+              {reply?.status === 'CONFIRMED' && reply.note && <div className="sources">
+                <button className="hit" onClick={() => open(reply.note!.id)}><strong>{reply.note.title}</strong><span>Открыть заметку</span><Icon name="arrow"/></button>
+                {!!reply.tasks?.length && <strong>Связанные задачи · {reply.tasks.length}</strong>}
+              </div>}
               {reply?.status === 'CONFIRMED' && !!reply.tasks?.length && <ul className="agent-saved">{reply.tasks.map(task => <li key={task.id}>{task.title}</li>)}</ul>}
               {steps.length > 0 && <details className="agent-steps"><summary>Шаги · {steps.length}</summary><ol>{steps.map((step, index) => <Step key={index} step={step} status={reply?.status}/>)}</ol></details>}
               <ChatSources citations={reply?.citations ?? turn.citations} open={open}/>
               {turn.note && <p className="muted">{turn.note}</p>}
               {proposal && <section className="agent-proposal" aria-label="Предложение агента">
-                <h2>{proposal.changes ? `Выбрано: ${active?.selected?.length ?? 0} из ${proposal.changes.length}` : proposal.action === 'CREATE_TASK' ? 'Создать задачу' : 'Изменить задачу'}</h2>
+                <h2>{preview.draft ? 'Новая заметка' : proposal.changes ? `Выбрано: ${active?.selected?.length ?? 0} из ${proposal.changes.length}` : proposal.action === 'CREATE_TASK' ? 'Создать задачу' : 'Изменить задачу'}</h2>
                 <p className="muted">Действует до <time dateTime={proposal.expiresAt}>{new Date(proposal.expiresAt).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</time></p>
-                {proposal.changes ? proposal.changes.map(change => <div className="agent-change" key={change.taskId}>
+                {preview.draft ? <NoteDraft draft={preview.draft} changes={proposal.changes ?? []} selected={preview.selected ?? []}
+                  disabled={locked} toggle={toggle} update={draft => {
+                    if (active && !locked && !request.current) setPending({ ...active, draft });
+                  }}/> : proposal.changes ? proposal.changes.map(change => <div className="agent-change" key={change.taskId}>
                   <label className="check"><input type="checkbox" checked={!!active?.selected?.includes(change.taskId)}
-                    disabled={!active || !!busy || !!active.retry || expired || readOnly}
-                    onChange={event => {
-                      if (!active || active.retry || request.current) return;
-                      const selected = proposal.changes!.map(item => item.taskId).filter(id => id === change.taskId ? event.target.checked : active.selected?.includes(id));
-                      setPending({ ...active, selected });
-                    }}/><strong>{change.after.title}</strong></label>
+                    disabled={locked} onChange={event => toggle(change.taskId, event.target.checked)}/><strong>{change.after.title}</strong></label>
                   {change.action === 'CREATE_TASK' && <small>Новая задача</small>}
                   <TaskSnapshot proposal={change} labelNote={labelNote} compact/>
-                </div>) : <TaskSnapshot proposal={proposal} labelNote={labelNote}/>}
+                </div>) : validChange(proposal) && <TaskSnapshot proposal={proposal} labelNote={labelNote}/>}
                 {active && <>
-                  <p>{active.retry ? 'Результат не подтверждён. Не создавайте новое предложение, пока не проверите результат.' : expired ? 'Предложение истекло. Чтобы продолжить, запросите новое.' : readOnly ? 'Подтверждение недоступно в режиме «Только чтение».' : proposal.changes ? 'Сохранятся только выбранные изменения.' : 'Пока вы не подтвердите предложение, задача не изменится.'}</p>
+                  <p>{active.retry ? 'Результат не подтверждён. Не создавайте новое предложение, пока не проверите результат.' : expired ? 'Предложение истекло. Чтобы продолжить, запросите новое.' : readOnly ? 'Подтверждение недоступно в режиме «Только чтение».' : edit ? problem || 'Заметка не будет приватной. Она будет доступна ИИ.' : proposal.changes ? 'Сохранятся только выбранные изменения.' : 'Пока вы не подтвердите предложение, задача не изменится.'}</p>
                   <div className="agent-buttons">
                     {active.retry ? <button className="primary" disabled={!!busy || offline || readOnly && active.retry === 'CONFIRM'} onClick={() => decide(active, active.retry!)}>{active.retry === 'CONFIRM' ? 'Повторить подтверждение' : 'Повторить отмену'}</button> : <>
-                      <button className="primary" disabled={!!busy || offline || expired || readOnly || active.selected?.length === 0} onClick={() => decide(active, 'CONFIRM')}>Подтвердить{active.selected && ` (${active.selected.length})`}</button>
+                      <button className="primary" disabled={locked || offline || (edit ? !!problem : active.selected?.length === 0)} onClick={() => decide(active, 'CONFIRM')}>
+                        {edit ? edit.taskTitles.length ? `Создать заметку и задачи (${edit.taskTitles.length})` : 'Создать заметку' : active.selected ? `Подтвердить (${active.selected.length})` : 'Подтвердить'}
+                      </button>
                       <button disabled={!!busy || offline || expired} onClick={() => decide(active, 'CANCEL')}>Отменить</button>
                     </>}
                   </div>

@@ -2,6 +2,7 @@ package brain.server;
 
 import brain.api.AgentDecision;
 import brain.api.AgentDecisionRequest;
+import brain.api.AgentNoteEdit;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.databind.DeserializationContext;
@@ -21,11 +22,17 @@ class AgentDecisionJson extends JsonDeserializer<AgentDecisionRequest> {
         UUID thread = null, proposal = null;
         AgentDecision decision = null;
         List<UUID> selected = null;
+        AgentNoteEdit edit = null;
         while (input.nextToken() != JsonToken.END_OBJECT) {
             if (!input.hasToken(JsonToken.FIELD_NAME)) throw invalid(input);
             String field = input.currentName();
             var token = input.nextToken();
             try {
+                if (field.equals("noteEdit")) {
+                    if (edit != null || token != JsonToken.START_OBJECT) throw invalid(input);
+                    edit = noteEdit(input);
+                    continue;
+                }
                 if (field.equals("selectedTaskIds")) {
                     if (selected != null || token != JsonToken.START_ARRAY) throw invalid(input);
                     selected = new ArrayList<>();
@@ -35,7 +42,6 @@ class AgentDecisionJson extends JsonDeserializer<AgentDecisionRequest> {
                         if (selected.contains(id)) throw invalid(input);
                         selected.add(id);
                     }
-                    if (selected.isEmpty()) throw invalid(input);
                     continue;
                 }
                 if (token != JsonToken.VALUE_STRING) throw invalid(input);
@@ -49,7 +55,31 @@ class AgentDecisionJson extends JsonDeserializer<AgentDecisionRequest> {
             } catch (IllegalArgumentException ex) { throw invalid(input); }
         }
         if (thread == null || proposal == null || decision == null) throw invalid(input);
-        return new AgentDecisionRequest(thread, proposal, decision, selected);
+        if (edit != null && (decision != AgentDecision.CONFIRM || selected == null
+                || edit.taskTitles().size() != selected.size())) throw invalid(input);
+        if (edit == null && selected != null && selected.isEmpty()) throw invalid(input);
+        return new AgentDecisionRequest(thread, proposal, decision, selected, edit);
+    }
+
+    private static AgentNoteEdit noteEdit(JsonParser input) throws IOException {
+        String title = null, text = null;
+        List<String> titles = null;
+        while (input.nextToken() != JsonToken.END_OBJECT) {
+            if (!input.hasToken(JsonToken.FIELD_NAME)) throw invalid(input);
+            String field = input.currentName();
+            var token = input.nextToken();
+            if (field.equals("title") && title == null && token == JsonToken.VALUE_STRING) title = input.getText();
+            else if (field.equals("text") && text == null && token == JsonToken.VALUE_STRING) text = input.getText();
+            else if (field.equals("taskTitles") && titles == null && token == JsonToken.START_ARRAY) {
+                titles = new ArrayList<>();
+                while (input.nextToken() != JsonToken.END_ARRAY) {
+                    if (titles.size() >= 10 || !input.hasToken(JsonToken.VALUE_STRING)) throw invalid(input);
+                    titles.add(input.getText());
+                }
+            } else throw invalid(input);
+        }
+        if (title == null || text == null || titles == null) throw invalid(input);
+        return new AgentNoteEdit(title, text, titles);
     }
 
     private static UUID uuid(String value) {

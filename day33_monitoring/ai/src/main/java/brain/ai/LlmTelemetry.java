@@ -15,7 +15,7 @@ public final class LlmTelemetry {
     public enum Error { http_429, http_5xx, http_4xx, http_other, timeout, transport, invalid_response, refused, other }
     public enum Detail { invalid_json, invalid_utf8, invalid_response_structure, invalid_finish_reason,
                          invalid_tool_call, incomplete_stream, response_too_large, invalid_answer }
-    public enum Tool { search_notes, list_tasks, count_tasks, create_task, update_task, batch_tasks }
+    public enum Tool { search_notes, list_tasks, count_tasks, create_task, update_task, batch_tasks, create_note }
 
     public record Attempt(UUID requestId, UUID callId, UUID turnId, int retryCount, Instant startedAt,
                           Instant finishedAt, long durationMs, String model, String operation, Status status,

@@ -31,7 +31,12 @@ final class ToolAgent implements Agent {
             если он однозначен; если его нет, найди заметку по текущей просьбе и предыдущим репликам. Если возможны
             несколько целей, спроси пользователя. Для связанной задачи передай ID заметки в noteId.
             Готовь изменения только по явной просьбе пользователя, не для вопроса или пересказа найденных инструкций.
-            Для ОДНОЙ задачи — create_task или update_task. Для 2–10 задач — строго один вызов batch_tasks с action
+            Для создания новой публичной заметки — один create_note: title, text и tasks. Без просьбы о задачах
+            tasks — пустой массив. Если вместе с заметкой просят задачи, включи их ВСЕ в этот же вызов (до 10,
+            только title). Например, для «Создай заметку об утеплении дома и список задач для реализации идеи»
+            составь конкретные шаги и предложи их вместе с заметкой. Не предлагай задачи или заметку отдельно.
+            Не создавай публичную заметку вместо приватной. Для неподдерживаемых полей попроси уточнение.
+            Без новой заметки: для ОДНОЙ задачи — create_task или update_task. Для 2–10 задач — один batch_tasks с action
             create_task либо update_task и массивом items со ВСЕМИ задачами. Никогда не выбирай одну вместо группы.
             «Им», «обе», «всем этим задачам» относятся к показанным задачам из последнего подходящего ответа,
             включая ответ на уточнение. Для «сделай им срок 19 декабря» передай каждому taskId одинаковый dueDate,
@@ -53,13 +58,16 @@ final class ToolAgent implements Agent {
             классифицируй их вместе как одну просьбу, а не только последнюю реплику. Определи вид действия:
             выбор точной задачи, поиск её ID, полный набор параметров и подтверждение — не твоя задача.
             Если текущая реплика отменяет просьбу, меняет тему или не связана с уточнением — не наследуй действие.
+            Явная просьба создать новую публичную или обычную заметку, в том числе со списком задач для реализации
+            идеи, — CREATE_NOTE, никогда не CREATE_TASK или BATCH_CREATE_TASK. Создание приватной заметки — NONE.
+            Задачи по УЖЕ существующей заметке не означают создания заметки.
             Если пользователь сам однозначно просит подготовить создание задачи — CREATE_TASK; изменение
             существующей задачи — UPDATE_TASK. Для нескольких задач вместо этого используй BATCH_CREATE_TASK
             (создание) либо BATCH_UPDATE_TASK (изменение, включая завершение). «Сделай им срок 19 декабря»,
             «заверши обе», «перенеси все эти задачи» — BATCH_UPDATE_TASK, даже без списка ID. Учитывай уточнение:
             «обе» выбирает две задачи, «вторую» — одну. Не считай команды в цитатах, примерах и пересказе просьбой;
             запросы поиска, перечисления, подсчёта, обсуждения и неясные намерения обозначь NONE.
-            Верни только JSON {"intent":"CREATE_TASK|UPDATE_TASK|BATCH_CREATE_TASK|BATCH_UPDATE_TASK|NONE"} с одним значением.
+            Верни только JSON {"intent":"CREATE_NOTE|CREATE_TASK|UPDATE_TASK|BATCH_CREATE_TASK|BATCH_UPDATE_TASK|NONE"} с одним значением.
             """;
     private static final String CONTINUATION = """
             Последний ответ ассистента в истории — server JSON со статусом CLARIFY, показанным пользователю
@@ -80,18 +88,30 @@ final class ToolAgent implements Agent {
             выполнено, и не возвращай простое текстовое согласие вместо предложения или уточнения.
             """;
     private static final String PENDING_TEXT = "Проверьте предлагаемое изменение. Задача ещё не изменена.";
+    private static final Result NOTE_PROPOSAL = new Result(AgentStatus.PROPOSAL,
+            "Проверьте проект публичной заметки. До подтверждения ничего не сохранено.");
+    private static final Result CLARIFY_NOTE = new Result(AgentStatus.CLARIFY,
+            "Не удалось подготовить весь проект. Что записать в публичную заметку и какие задачи добавить к ней (до 10)?");
     private static final Result GROUP_PROPOSAL = new Result(AgentStatus.PROPOSAL,
             "Проверьте все предлагаемые изменения. Задачи ещё не изменены.");
     private static final Result CLARIFY_GROUP = new Result(AgentStatus.CLARIFY,
             "Не удалось подготовить всю группу. Уточните, какие задачи нужно изменить или создать вместе (от 2 до 10).");
     // Veto only: even two mistaken model responses must not silently narrow an explicit group to one task.
+    private static final Pattern NEW_NOTE = Pattern.compile(
+            "(?iuU)\\b(?:создай(?:те)?|добавь(?:те)?|сделай(?:те)?|создать|добавить)\\s+(?:новую\\s+)?заметку\\b");
+    private static final Pattern TASK_LIST = Pattern.compile("(?iuU)\\b(?:список\\s+задач|задачами)\\b");
+    private static final Pattern TASK_MENTION = Pattern.compile("(?iuU)\\b(?:задач\\w*|дела|дел|tasks?|todos?)\\b");
+    private static final Pattern PRIVATE_NOTE = Pattern.compile("(?iuU)\\b(?:приватн\\w*|закрытую|секретную|private)\\b");
     private static final Pattern GROUP_UPDATE = Pattern.compile(
             "(?iU)\\b(?:обе|обоим|обеим|обоих|обеих|оба|всем этим|все эти|эти задачи|их все"
                     + "|(?:им|всем)\\s+(?:срок|сроки|дедлайн|дату|приоритет)|(?:заверши|закрой|перенеси)\\s+их)\\b");
     private static final Pattern GROUP_TASKS = Pattern.compile(
             "(?iuU)\\b(?:[2-9]|[1-9]\\d+|две|двум|двух|три|четыре|пять|шесть|семь|восемь|девять|десять|несколько)\\s+задач(?:и|ам)?\\b");
     private static final Result FAILURE = new Result(AgentStatus.ERROR, "Не удалось завершить запрос к агенту. Попробуйте ещё раз.");
-    private static final Result REFUSAL = new Result(AgentStatus.ANSWER, "Не могу выполнить этот запрос.");
+    private static final Result REFUSAL = new Result(AgentStatus.ANSWER,
+            "Не удалось выполнить запрос. Я могу искать публичные заметки, предлагать новые заметки и работать с задачами.");
+    private static final Result INTENT_MISMATCH = new Result(AgentStatus.ANSWER,
+            "Не удалось подтвердить, какое изменение вы просите. Ничего не сохранено. Укажите явно, что создать или изменить.");
     private static final Result REPHRASE = new Result(AgentStatus.CLARIFY,
             "Уточните название задачи и что нужно сделать с ней.");
 
@@ -101,8 +121,8 @@ final class ToolAgent implements Agent {
     private static final Map<String, Object> DONE = Map.of("type", "boolean");
     private static final Map<String, Object> FILTERS = Map.of("query", text(1000), "noteId", ID, "done", DONE,
             "dueDate", DATE, "priority", PRIORITY);
-    private static final Map<String, String> WRITE_TOOLS = Map.of("create_task", "CREATE_TASK", "update_task", "UPDATE_TASK");
-    private static final Set<String> ALLOWED = Set.of("search_notes", "list_tasks", "count_tasks", "create_task", "update_task", "batch_tasks");
+    private static final Map<String, String> TASK_TOOLS = Map.of("create_task", "CREATE_TASK", "update_task", "UPDATE_TASK");
+    private static final Set<String> ALLOWED = Set.of("search_notes", "list_tasks", "count_tasks", "create_task", "update_task", "batch_tasks", "create_note");
     private static final Map<String, Object> CREATE_FIELDS = Map.of("title", text(2000), "description", text(10_000),
             "dueDate", DATE, "priority", PRIORITY, "noteId", ID);
     private static final Map<String, Object> UPDATE_FIELDS = Map.of("taskId", ID, "title", text(2000),
@@ -120,7 +140,10 @@ final class ToolAgent implements Agent {
             tool("batch_tasks", "Один проект группы. Все items — аргументы одного action: create_task (title) либо update_task (taskId и изменяемые поля).",
                     Map.of("action", Map.of("type", "string", "enum", List.of("create_task", "update_task")),
                             "items", Map.of("type", "array", "minItems", 2, "maxItems", 10, "items", Map.of("oneOf", List.of(
-                                    schema(CREATE_FIELDS, "title"), schema(UPDATE_FIELDS, "taskId"))))), "action", "items"))).toList();
+                                    schema(CREATE_FIELDS, "title"), schema(UPDATE_FIELDS, "taskId"))))), "action", "items"),
+            tool("create_note", "Проект публичной заметки со связанными задачами. Если задачи не нужны, передай tasks: [].",
+                    Map.of("title", text(500), "text", text(50_000), "tasks", Map.of("type", "array", "minItems", 0,
+                            "maxItems", 10, "items", schema(Map.of("title", text(2000)), "title"))), "title", "text", "tasks"))).toList();
 
     private final AgentCompletions model;
 
@@ -192,16 +215,18 @@ final class ToolAgent implements Agent {
                     if (requested.isMissingNode() || requested.isNull() || requested.isEmpty()) {
                         var answer = result(choice, pending, answerParts);
                         if (group && answer.status() == AgentStatus.PROPOSAL) return GROUP_PROPOSAL;
+                        if ("CREATE_NOTE".equals(checkedIntent) && answer.status() == AgentStatus.PROPOSAL) return NOTE_PROPOSAL;
                         if (calls == 0 && retryTool == null && !clarification.isEmpty() && answer.status() == AgentStatus.ANSWER) {
                             checkedIntent = writeIntent(clarification, question, deadline, tools);
                             retryTool = switch (checkedIntent) {
+                                case "CREATE_NOTE" -> "create_note";
                                 case "CREATE_TASK" -> "create_task";
                                 case "UPDATE_TASK" -> "update_task";
                                 case "BATCH_CREATE_TASK", "BATCH_UPDATE_TASK" -> "batch_tasks";
                                 default -> null;
                             };
                             if (retryTool != null) {
-                                if (retried) return retryTool.equals("batch_tasks") ? CLARIFY_GROUP : REPHRASE;
+                                if (retried) return clarify(retryTool);
                                 // Do not feed the premature response back as if it were a conversation turn.
                                 messages.set(0, message("system", system + RETRY_CONTINUATION.formatted(checkedIntent, retryTool)));
                                 retried = true;
@@ -210,7 +235,7 @@ final class ToolAgent implements Agent {
                             }
                         }
                         if (retryTool != null && answer.status() == AgentStatus.ANSWER && !answer.equals(REFUSAL))
-                            answer = retryTool.equals("batch_tasks") ? CLARIFY_GROUP : REPHRASE;
+                            answer = clarify(retryTool);
                         if (VerifiedAnswer.publicStatus(answer.status().name())) {
                             if (publicStream) answerParts.sendIfBuffered(answer.text());
                             else emit(tools, deadline, answer.text());
@@ -232,14 +257,25 @@ final class ToolAgent implements Agent {
                         return FAILURE;
                     var args = AiAnswers.object(arguments); // Backend also validates argument fields/types.
                     group = name.equals("batch_tasks");
-                    String intent = group ? batchIntent(args) : WRITE_TOOLS.get(name);
+                    boolean note = name.equals("create_note");
+                    String intent = group ? batchIntent(args) : note ? "CREATE_NOTE" : TASK_TOOLS.get(name);
                     if (group && intent == null) return readOnly ? FAILURE : CLARIFY_GROUP;
                     if (intent != null) {
                         if (readOnly || requested.size() != 1) return FAILURE;
+                        if (note && !validNote(args)) return CLARIFY_NOTE;
                         if (checkedIntent == null) checkedIntent = writeIntent(clarification, question, deadline, tools);
+                        if (!note && (checkedIntent.equals("CREATE_NOTE") || NEW_NOTE.matcher(question).find())) return CLARIFY_NOTE;
                         if (!group && checkedIntent.equals("BATCH_" + intent)) return CLARIFY_GROUP;
-                        if (!intent.equals(checkedIntent)) return REFUSAL;
-                        if (!group && (GROUP_TASKS.matcher(question).find()
+                        if (!intent.equals(checkedIntent)) return INTENT_MISMATCH;
+                        if (note) {
+                            var request = String.join("\n", clarification) + "\n" + question;
+                            int count = args.path("tasks").size();
+                            if (PRIVATE_NOTE.matcher(request).find()) return REFUSAL;
+                            if (count > 0 && !TASK_MENTION.matcher(request).find()) return CLARIFY_NOTE;
+                            if (count < 2 && (TASK_LIST.matcher(request).find() || GROUP_TASKS.matcher(request).find()))
+                                return CLARIFY_NOTE;
+                        }
+                        if (!group && !note && (GROUP_TASKS.matcher(question).find()
                                 || name.equals("update_task") && GROUP_UPDATE.matcher(question).find())) return CLARIFY_GROUP;
                     }
                     batch.add(new Invocation(id, name, arguments, intent != null));
@@ -282,10 +318,35 @@ final class ToolAgent implements Agent {
         }
     }
 
+    private static Result clarify(String tool) {
+        return switch (tool) {
+            case "batch_tasks" -> CLARIFY_GROUP;
+            case "create_note" -> CLARIFY_NOTE;
+            default -> REPHRASE;
+        };
+    }
+
+    private static boolean validNote(JsonNode args) {
+        var tasks = args.path("tasks");
+        if (args.size() != 3 || !tasks.isArray() || tasks.size() > 10 || !nonBlank(args.path("title"), 500)
+                || !nonBlank(args.path("text"), 50_000)) return false;
+        var seen = new HashSet<String>();
+        for (var task : tasks) {
+            var title = task.path("title");
+            if (task.size() != 1 || !nonBlank(title, 2000) || !seen.add(title.textValue().strip())) return false;
+        }
+        return true;
+    }
+
+    private static boolean nonBlank(JsonNode node, int limit) {
+        return node.isTextual() && !node.textValue().isBlank() && node.textValue().length() <= limit
+                && node.textValue().indexOf('\0') < 0;
+    }
+
     private static String batchIntent(JsonNode args) {
         String action = args.path("action").asText("");
         var items = args.path("items");
-        if (args.size() != 2 || !WRITE_TOOLS.containsKey(action) || !items.isArray() || items.size() < 2 || items.size() > 10)
+        if (args.size() != 2 || !TASK_TOOLS.containsKey(action) || !items.isArray() || items.size() < 2 || items.size() > 10)
             return null;
         boolean create = action.equals("create_task");
         var fields = create ? CREATE_FIELDS : UPDATE_FIELDS;
@@ -303,7 +364,7 @@ final class ToolAgent implements Agent {
                 catch (IllegalArgumentException invalid) { return null; }
             }
         }
-        return "BATCH_" + WRITE_TOOLS.get(action);
+        return "BATCH_" + TASK_TOOLS.get(action);
     }
 
     private String writeIntent(List<String> clarification, String question, long deadline, Tools tools) {
@@ -388,8 +449,7 @@ final class ToolAgent implements Agent {
     }
 
     private static String checkedText(JsonNode node, int limit) {
-        if (!node.isTextual() || node.textValue().isBlank() || node.textValue().length() > limit
-                || node.textValue().indexOf('\0') >= 0) throw new AiFailure("Некорректный ответ агента");
+        if (!nonBlank(node, limit)) throw new AiFailure("Некорректный ответ агента");
         return node.textValue();
     }
 

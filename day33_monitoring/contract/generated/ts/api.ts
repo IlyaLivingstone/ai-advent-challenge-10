@@ -194,7 +194,7 @@ export interface ConversationEvent {
 
 export type AgentStatus = "ANSWER" | "CLARIFY" | "PROPOSAL" | "CONFIRMED" | "CANCELLED" | "ERROR"
 
-export type AgentAction = "CREATE_TASK" | "UPDATE_TASK"
+export type AgentAction = "CREATE_TASK" | "UPDATE_TASK" | "CREATE_NOTE"
 
 export type AgentDecision = "CONFIRM" | "CANCEL"
 
@@ -205,11 +205,24 @@ export interface AgentRequest {
   timeZone?: string | null
 }
 
+export interface AgentNoteDraft {
+  id: string
+  title: string
+  text: string
+}
+
+export interface AgentNoteEdit {
+  title: string
+  text: string
+  taskTitles: string[]
+}
+
 export interface AgentDecisionRequest {
   threadId: string
   proposalId: string
   decision: AgentDecision
   selectedTaskIds?: string[] | null
+  noteEdit?: AgentNoteEdit | null
 }
 
 export interface AgentStep {
@@ -228,11 +241,12 @@ export interface AgentChange {
 export interface AgentProposal {
   id: string
   action: AgentAction
-  taskId: string
-  after: TaskWrite
+  taskId?: string | null
+  after?: TaskWrite | null
   expiresAt: string
   before?: UserTask | null
   changes?: AgentChange[] | null
+  note?: AgentNoteDraft | null
 }
 
 export interface AgentReply {
@@ -244,6 +258,7 @@ export interface AgentReply {
   proposal?: AgentProposal | null
   task?: UserTask | null
   tasks?: UserTask[] | null
+  note?: Note | null
 }
 
 export type Transport = (url: string, init: RequestInit) => Promise<Response>

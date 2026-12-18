@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static V5 (Day 32 at eaad6c88) -> V9 (Day 33) compatibility check.
+"""Static V5 (Day 32 at eaad6c88) -> V10 (Day 33) compatibility check.
 
 This is the cheap control set for the in-place update. It reads sources and the
 published eaad6c88 APK only; it never edits Day 32, starts Docker, calls Telegram
@@ -10,10 +10,10 @@ or touches the VPS. Run it from anywhere:
 Default exit status is 0 only when the final compatibility contract is met:
   * V1-V5 migrations are unchanged; the API adds only optional group fields;
   * the Web refresh cookie name and attributes are unchanged, so an existing Web
-    session survives V5 -> V9 and V9 -> V5 (t12 must keep this true);
+    session survives V5 -> V10 and V10 -> V5 (t12 must keep this true);
   * Web local storage / PWA schema is unchanged;
   * the installed Day 32 Android client (brain.mobile.agent32) can keep using the
-    V9 server because existing request/response fields remain compatible.
+    V10 server because existing request/response fields remain compatible.
 Day 33's own APK has a separate package name; that is reported as INFO because the
 priority is that the installed Day 32 client keeps working without reinstall.
 """
@@ -65,11 +65,25 @@ def compatible_api(old, new):
         'properties': {key: proposal[key] for key in ('action', 'taskId', 'after', 'before')},
     }:
         return False
+    if schemas['AgentAction']['enum'].pop() != 'CREATE_NOTE':
+        return False
+    if schemas['AgentProposal'].pop('required') != ['id', 'action', 'expiresAt']:
+        return False
+    schemas['AgentProposal'].pop('description')
+    schemas['AgentProposal']['required'] = before['components']['schemas']['AgentProposal']['required']
+    for model, field, target in (('AgentProposal', 'note', 'AgentNoteDraft'),
+                                 ('AgentDecisionRequest', 'noteEdit', 'AgentNoteEdit'),
+                                 ('AgentReply', 'note', 'Note')):
+        if schemas[model]['properties'].pop(field) != {'$ref': '#/components/schemas/' + target}:
+            return False
+    for model in ('AgentNoteDraft', 'AgentNoteEdit'):
+        if set(schemas[model]['required']) != set(schemas.pop(model)['properties']):
+            return False
     for model, field, items, constraints in (
-        ('AgentProposal', 'changes', {'$ref': '#/components/schemas/AgentChange'}, {'minItems': 2}),
+        ('AgentProposal', 'changes', {'$ref': '#/components/schemas/AgentChange'}, {'maxItems': 10}),
         ('AgentDecisionRequest', 'selectedTaskIds', {'type': 'string', 'format': 'uuid'},
-         {'minItems': 1, 'uniqueItems': True}),
-        ('AgentReply', 'tasks', {'$ref': '#/components/schemas/UserTask'}, {'minItems': 1}),
+         {'maxItems': 10, 'uniqueItems': True}),
+        ('AgentReply', 'tasks', {'$ref': '#/components/schemas/UserTask'}, {'maxItems': 10}),
     ):
         properties = schemas[model]['properties']
         if list(properties)[-1:] != [field]:
@@ -154,7 +168,7 @@ def main():
         blockers.append(label)
         print("INCOMPATIBLE:", label + (f" — {detail}" if detail else ""), flush=True)
 
-    # V1–V5 must be byte-identical. Allow only the reviewed V7/V8/V9 additions.
+    # V1–V5 must be byte-identical. Allow only the reviewed V7/V8/V9/V10 additions.
     before, after = sql_migrations(old), sql_migrations(new)
     missing = sorted(set(before) - set(after))
     changed = sorted(v for v in set(before) & set(after) if before[v][1] != after[v][1])
@@ -171,7 +185,8 @@ def main():
         reviewed_v7 = version == 'V7' and digest(source) == 'e84494d277ebdfd65611cb27ca754c1c40e694c4272fb7008597322f40f3c457'
         reviewed_v8 = version == 'V8' and digest(source) == '1ed42c423dc2f63bcab30e15d662142824fc17c50b64b38056cc25c70b54c89f'
         reviewed_v9 = version == 'V9' and digest(source) == 'a8238fc50d8723b4ffea6d8cbab7201065b9919bc78399a9e56e9414ae2aa49a'
-        if destructive and not (reviewed_v7 or reviewed_v8 or reviewed_v9):
+        reviewed_v10 = version == 'V10' and digest(source) == '22aeb42bda66397aa5a9b755dc83e9b53cc4db35b5931dbe940243513a353f2c'
+        if destructive and not (reviewed_v7 or reviewed_v8 or reviewed_v9 or reviewed_v10):
             incompatible(f"migration {version} contains {destructive.group(1)}", after[version][0])
         else:
             pass_(f"{version} совместима с прежними данными ({after[version][0]})")
@@ -180,7 +195,7 @@ def main():
     old_openapi = old / "contract/openapi.json"
     new_openapi = new / "contract/openapi.json"
     if old_openapi.is_file() and new_openapi.is_file() and compatible_api(old, new):
-        pass_("OpenAPI Day32 дополнен только AgentChange и тремя необязательными полями групповых операций")
+        pass_("API Day32 сохранён для прежних операций; для CREATE_NOTE нужен обновлённый клиент")
     else:
         incompatible("OpenAPI контракт изменился")
     # Pin the reviewed client delta, including legacy Java constructors and Kotlin defaults.
@@ -190,12 +205,15 @@ def main():
 
     expected = generated_files(old)
     expected.update({
+        'java/brain/api/AgentAction.java': '5081dbcb18087da812d2fb5f2d595ce9fc38fb061b3d65e9410d471ba7f00a0c',
         'java/brain/api/AgentChange.java': '44ab7400979e7c9283ad5fc551b1ed988d1d8aa7559767c0760e54751555873b',
-        'java/brain/api/AgentDecisionRequest.java': 'ec7d76e08188d9e7916cdf6b35e3c6bcb48eacd5ff64b13c4dfa9029f76830b3',
-        'java/brain/api/AgentProposal.java': '6636c19e9f113fc3c351ae72d67b961adba447d810764603446e6e0607e894a7',
-        'java/brain/api/AgentReply.java': 'a4e275a76a1a0e18be13227ea53951598cd1290caa1d2b1e36d48d619b344c16',
-        'kotlin/brain/client/BrainApi.kt': '9cce6be74ad674039849068d6829e1c4d1b7de3f6f0178a184cd25c234c97a0c',
-        'ts/api.ts': '1b71a52c1581945e54854eeca1f8f526f6991352c9deb13758f316e4387abd9a',
+        'java/brain/api/AgentDecisionRequest.java': 'ced2709b59c3b71c481c0dcbe75b9a61b4e1b05f6c320a4177679428374c58da',
+        'java/brain/api/AgentNoteDraft.java': '9eaa51020eaac4b8257ce14cc2a3e5bfecf2b034286254819e7d300184cdb1c1',
+        'java/brain/api/AgentNoteEdit.java': '896112af5f9e36f93b62a1945d5fdf31669ddbf41ccfd213b3c8cafd03d2ae01',
+        'java/brain/api/AgentProposal.java': 'a53a68af7e01a2362833bfb37dbb74770a527413dd1a88a14fa6d1039f91a814',
+        'java/brain/api/AgentReply.java': '8424205f1763d152871b15fd6cbdef3277c80268dd97ed46022217725e550a98',
+        'kotlin/brain/client/BrainApi.kt': '2abd3766555fa160150d0292f97af8a533f55152e3d3ec5cd44813ca9da69e6e',
+        'ts/api.ts': 'e78b30e8a84fac2ff36102de6be8a1a7d1300578d48b6d6dbdc8dfa57bbe2abd',
     })
     actual = generated_files(new)
     differences = sorted(p for p in expected.keys() | actual.keys() if expected.get(p) != actual.get(p))
@@ -217,21 +235,21 @@ def main():
     old_cookie, _ = cookie_name(old)
     new_cookie, _ = cookie_name(new)
     if old_cookie == new_cookie:
-        pass_(f"cookie Web сохраняет имя {old_cookie!r} (сессия переживает V5→V9 и V9→V5)")
+        pass_(f"cookie Web сохраняет имя {old_cookie!r} (сессия переживает V5→V10 и V10→V5)")
     else:
         incompatible("имя Web refresh cookie изменилось", f"{old_cookie!r} → {new_cookie!r}; "
-                    "старая сессия получит 401 после V9 и после отката, пока t12 не вернёт общее имя")
+                    "старая сессия получит 401 после V10 и после отката, пока t12 не вернёт общее имя")
 
     # Web local storage / IndexedDB / PWA shell must keep the same schema.
     storage_files = ["web/sw.js", "web/public/manifest.webmanifest"]
     changed_web = source_tree_equal(old, new, storage_files)
     old_src, new_src = old / "web/src", new / "web/src"
     reviewed_ui = {
-        'chat.tsx': '2c28a2353e7203f6aeb21e6f599cae2642dda12e2e430b21144e62db089ff88e',
+        'chat.tsx': '2d9f46e5291b4a49686bc84b721cf06f9fbf1c466859322a3c9e77505fa68e3b',
         'main.tsx': 'b710e8984951132075efb1c4c7eec1fa2329519dc4b4345d885476096be5db9f',
         'icons.tsx': 'de3eccef5143cc40bb46b86349a49504e2df994268af7e050e808f705d9e03cd',
-        'agent.css': '8f0fe82711abc1ee201d647dbb3da253dce88b78ae53b4ed700ef12177c58686',
-        'tasks.css': '6597de96b77e65ff387837d82a6034cbc2f74f3bf233a0d297f8faef704f56e1',
+        'agent.css': '2ecb72560b67e18352fca0dc48592a1ba2c1ac1aeb2c2cdeb39180f7acaabfdb',
+        'tasks.css': '1560da067105d8dea3d4936993d042388b5f10e776f7bb365261fcf78169006d',
     }
     if old_src.is_dir() and new_src.is_dir():
         names = sorted({p.relative_to(old_src).as_posix() for p in old_src.rglob("*") if p.is_file()})
@@ -267,7 +285,7 @@ def main():
                     incompatible("APK eaad6c88 package не совпадает с Day32 build.gradle", f"{meta['package']} vs {expected_package}")
                 else:
                     pass_(f"APK eaad6c88 package {meta['package']} (versionCode {meta.get('versionCode')}) "
-                          "— установленный клиент Day 32 продолжает работать с V9 по совместимому API")
+                          "— установленный клиент Day 32 продолжает работать с V10 по совместимому API")
         else:
             print("INFO: aapt2/apksigner недоступны — метаданные APK не проверены", flush=True)
     else:
@@ -283,7 +301,7 @@ def main():
     if blockers:
         print("FAIL:", len(blockers), "несовместимостей:", "; ".join(blockers), flush=True)
         return 1
-    print("PASS: статическая совместимость V5 → V9 → V5 выполнена", flush=True)
+    print("PASS: статическая совместимость V5 → V10 → V5 выполнена", flush=True)
     return 0
 
 

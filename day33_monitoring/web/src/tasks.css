@@ -21,6 +21,9 @@
 .task-editor .editor-footer {justify-content:flex-start}
 @media (max-width:740px) {
   .app-shell .bottom-nav {flex: none; padding-block: 0 env(safe-area-inset-bottom, 0px)}
+  @media (display-mode: standalone) {
+    .app-shell .bottom-nav {padding-bottom: min(20px, env(safe-area-inset-bottom, 0px))}
+  }
   .task-editor :is(select,input,textarea):not([type=checkbox]) {font-size:16px}
   .task-editor input.note-title {font-size:clamp(1.45rem,6vw,2rem)}
 }

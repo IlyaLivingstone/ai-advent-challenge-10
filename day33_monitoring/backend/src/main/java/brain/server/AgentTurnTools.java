@@ -26,7 +26,7 @@ import java.util.function.Supplier;
 /** One synchronous callback bound to a single authenticated turn. Callbacks never write. */
 final class AgentTurnTools implements Agent.Tools {
     record Candidate(UUID id, String kind, String title) {}
-    private static final Set<String> WRITES = Set.of("create_task", "update_task", "batch_tasks");
+    private static final Set<String> WRITES = Set.of("create_task", "update_task", "batch_tasks", "create_note");
     private static final Set<String> TASK_FILTERS = Set.of("query", "noteId", "done", "dueDate", "priority");
     private static final int MAX_CALLS = 6, MAX_RESULT = 19_000;
     private static final String FAILED_TOOL = "Не удалось выполнить инструмент. Проверьте параметры или уточните запрос.";
@@ -101,6 +101,7 @@ final class AgentTurnTools implements Agent.Tools {
                 case "search_notes" -> search(args);
                 case "list_tasks", "count_tasks" -> tasks(name, args);
                 case "create_task", "update_task", "batch_tasks" -> draft(name, args);
+                case "create_note" -> draftNote(args);
                 default -> throw ApiFailure.invalid();
             });
             if (!sources.current(owner, versions())) {
@@ -195,6 +196,28 @@ final class AgentTurnTools implements Agent.Tools {
 
     private static boolean knownTool(String name) {
         return WRITES.contains(name) || name.equals("list_tasks") || name.equals("count_tasks") || name.equals("search_notes");
+    }
+
+    private String draftNote(JsonNode args) {
+        fields(args, Set.of("title", "text", "tasks"));
+        var items = args.path("tasks");
+        if (!items.isArray() || items.size() > 10) throw ApiFailure.invalid();
+        var titles = new ArrayList<String>();
+        for (var item : items) {
+            if (!item.isObject()) throw ApiFailure.invalid();
+            fields(item, Set.of("title"));
+            titles.add(required(text(item, "title", 2000, false)));
+        }
+        var edit = new AgentNoteEdit(required(text(args, "title", 500, false)),
+                required(text(args, "text", brain.NoteRules.MAX_TEXT, false)), titles);
+        var note = new AgentNoteDraft(UUID.randomUUID(), edit.title(), edit.text());
+        var changes = AgentProposals.noteTasks(note.id(), edit).stream()
+                .map(task -> new AgentChange(AgentAction.CREATE_TASK, UUID.randomUUID(), task, null)).toList();
+        proposal = new AgentProposal(UUID.randomUUID(), AgentAction.CREATE_NOTE, null, null,
+                Instant.now().plus(AgentProposals.TTL), null, changes, note);
+        steps.add(new AgentStep("create_note", "Подготовлена заметка. Связанных задач: " + changes.size()
+                + ". Требуется подтверждение.", true));
+        return encode(Map.of("ok", true, "pending", true));
     }
 
     private String draft(String name, JsonNode args) {
