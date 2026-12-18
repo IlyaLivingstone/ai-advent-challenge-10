@@ -49,8 +49,10 @@
 .agent-change .agent-fields dd:last-child { color: var(--accent); font-weight: 600; }
 .agent-change .agent-fields dd small { font-weight: 400; }
 @media (max-width: 740px) {
+  /* iOS standalone can keep dvh one status bar short after keyboard dismissal.
+     Use the large CSS viewport in normal flow, never a fixed screen-height box. */
+  .app-shell[data-ios-standalone]:not(.keyboard-open) { height: 100lvh; }
   .app-shell.chat-open {
-    /* Share the normal 100dvh shell and navigation with notes and tasks. */
     padding-top: env(safe-area-inset-top);
     background: var(--panel);
   }
