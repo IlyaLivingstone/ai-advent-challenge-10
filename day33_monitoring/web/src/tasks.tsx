@@ -118,8 +118,11 @@ export function TaskEditor({ entry, store, items, initiallyNew, linked, openNote
   const hadInput = useRef(false);
   const hadEntity = useRef(false);
   const titleField = useRef<HTMLInputElement>(null);
+  const [typedTitle, setTypedTitle] = useState<string>();
   const editor = useRef<HTMLElement>(null);
   const body = buffer?.body ?? taskWrite(entry.task);
+  // Autosave trims the persisted title. Keep spaces while typing, but let a changed title through.
+  const title = typedTitle !== undefined && typedTitle.trim() === body.title.trim() ? typedTitle : body.title;
   const notes = items.filter(item => item.note && item.op?.kind !== 'delete');
   const linkedNote = notes.find(item => item.id === body.noteId);
   const today = useToday();
@@ -204,7 +207,9 @@ export function TaskEditor({ entry, store, items, initiallyNew, linked, openNote
     </EditorTop>
     <div className="editor-scroll"><form className="note-form" onSubmit={event => { event.preventDefault(); void flush(); }}>
       {unavailable ? <p>Задача недоступна на устройстве.</p> : <>
-        <input ref={titleField} className="note-title" aria-label="Название задачи" maxLength={2000} value={body.title} disabled={busy} onChange={event => patch({ title: event.target.value })} placeholder="Что нужно сделать?"/>
+        <input ref={titleField} className="note-title" aria-label="Название задачи" maxLength={2000} value={title} disabled={busy}
+          onChange={event => { setTypedTitle(event.target.value); patch({ title: event.target.value }); }}
+          onBlur={() => setTypedTitle(undefined)} placeholder="Что нужно сделать?"/>
         {!body.title.trim() && (entry.draft || hadInput.current) && <p className="muted">Укажите название для синхронизации.</p>}
         <label className="entry-text"><span>Описание <small>{(body.description?.length ?? 0).toLocaleString('ru-RU')} / 10 000</small></span><textarea rows={5} aria-label="Описание" maxLength={10000} value={body.description ?? ''} disabled={busy} placeholder="Добавьте детали задачи…" onChange={event => patch({ description: event.target.value || null })}/></label>
         <div className="meta-fields">

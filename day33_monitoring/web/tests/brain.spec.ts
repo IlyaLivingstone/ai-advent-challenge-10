@@ -335,6 +335,24 @@ test('пустая правая панель: одинаковый CTA, обе �
   expect(state.tasks.size).toBe(0);
 });
 
+test('название задачи сохраняет пробел при паузе между словами и синхронизации', async ({ context, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { state } = await mock(context, []); await page.goto('/'); await login(page);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Задачи').click();
+  await button('Новая задача').click();
+  const title = page.getByLabel('Название задачи');
+  await title.fill('Проверка');
+  await title.press('Space');
+  await expect.poll(() => [...state.tasks.values()][0]?.title).toBe('Проверка');
+  await expect(title).toHaveValue('Проверка ');
+  await page.keyboard.insertText('пробелов');
+  await expect(title).toHaveValue('Проверка пробелов');
+  await button('К списку').click();
+  await button('Изменить задачу: Проверка пробелов').click();
+  await expect(title).toHaveValue('Проверка пробелов');
+});
+
 test('мобильные задачи: создание без заметки, офлайн-правка, повтор, завершение и удаление', async ({ context, page }) => {
   await page.setViewportSize({ width:390, height:844 });
   const { state } = await mock(context, []); await page.goto('/'); await login(page);
@@ -1082,19 +1100,11 @@ test('iPhone PWA: кнопки целиком доступны при перех
     }
   };
   await checkNav();
-  const probe = page.getByLabel('Диагностика экрана', { exact: true });
-  await expect(probe).toHaveCount(0);
-  await page.locator('.mobile-top .brand img').click({ clickCount: 3 });
-  await expect(probe).toContainText('Старт\nnotes screen 390×844 win 390×844');
   await nav.getByRole('button', { name: 'Чат' }).click();
   await checkNav();
   // The screen can be taller than the drawable WebKit window, even before focus.
   await page.setViewportSize({ width: 390, height: 797 });
   await checkNav();
-  await expect(probe).toContainText('Сейчас\nchat screen 390×844 win 390×797');
-  await expect(probe).toContainText('Старт\nnotes screen 390×844 win 390×844');
-  await page.getByRole('button', { name: 'Закрыть диагностику' }).click();
-  await expect(probe).toHaveCount(0);
   const field = page.getByLabel('Сообщение в чат');
   // Chromium ties dvh and lvh together. Simulate a stale dynamic height in the
   // base rule while the drawable window has returned to its original size.

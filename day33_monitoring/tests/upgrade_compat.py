@@ -246,12 +246,13 @@ def main():
     old_src, new_src = old / "web/src", new / "web/src"
     reviewed_ui = {
         'chat.tsx': '1e99cce09a78acdbb856fd3c7b1bf3d1074043646b284f1c3776e639fe3c0cb9',
-        'main.tsx': '4ea63b5b0cf356e5340029a4d438f1b87d459af6c7a713303a1ba3192ff86cc9',
+        'main.tsx': 'dea4a7f3be683275bfbc5fc30fc472af85716cae35451eab514ce2f62427ddd6',
         'data.ts': '26c505ba3276a15a69a8854d216cd141225102b0ffadfce8a2a8995b25bcae44',
         'library.tsx': '6fdaeee194b1283522e11ffbf34e3e3ed4c57016937c1330d055d9a0f261b5d4',
         'icons.tsx': 'de3eccef5143cc40bb46b86349a49504e2df994268af7e050e808f705d9e03cd',
         'agent.css': '7bc8ad9375bf3e5aff1fbcf922b51f77ab26baee05245a250fa1f9a4c6f1c9d9',
         'tasks.css': '1560da067105d8dea3d4936993d042388b5f10e776f7bb365261fcf78169006d',
+        'tasks.tsx': 'b65cd8f059f90eeb05fe8c40c57cdcdb82794623eeedd1ec25706941277a4deb',
     }
     if old_src.is_dir() and new_src.is_dir():
         names = sorted({p.relative_to(old_src).as_posix() for p in old_src.rglob("*") if p.is_file()})
