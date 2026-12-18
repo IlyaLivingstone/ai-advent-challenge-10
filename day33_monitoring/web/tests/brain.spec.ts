@@ -841,6 +841,15 @@ test('экранная клавиатура: поле ввода следует 
   await nav.getByRole('button', { name: 'Чат' }).click();
   const field = page.getByLabel('Сообщение в чат');
   await field.fill('Что запланировано на сегодня?');
+  // Standalone iPhone: a 47px status bar discrepancy must not lift the bottom edge.
+  await page.evaluate(() => {
+    const vp = window.visualViewport!;
+    Object.defineProperty(vp, 'height', { configurable: true, value: 797 });
+    vp.dispatchEvent(new Event('resize'));
+  });
+  const shellBottom = () => page.locator('.app-shell').evaluate(el => el.getBoundingClientRect().bottom);
+  expect(await shellBottom()).toBe(844);
+  await expect(nav).toBeVisible();
   await page.evaluate(() => {
     const vp = window.visualViewport!;
     Object.defineProperty(vp, 'height', { configurable: true, value: 490 });
@@ -857,5 +866,6 @@ test('экранная клавиатура: поле ввода следует 
     vp.dispatchEvent(new Event('resize'));
   });
   await expect(nav).toBeVisible();
+  expect(await shellBottom()).toBe(844);
   await expect(field).toHaveValue('Что запланировано на сегодня?');
 });

@@ -41,12 +41,15 @@
 .agent-change .agent-fields dd small { font-weight: 400; }
 @media (max-width: 740px) {
   .app-shell.chat-open {
-    position: fixed; inset: var(--chat-offset, 0) 0 auto; height: var(--chat-height, 100dvh);
+    /* Standalone iOS can report a visual viewport shorter than the fixed screen. */
+    position: fixed; inset: 0; height: auto;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     background: var(--panel);
   }
   .app-shell.chat-open .mobile-top, .app-shell.chat-open .app-bar, .chat-open.keyboard-open .bottom-nav { display: none; }
-  .chat-open.keyboard-open { padding-bottom: 0; }
+  .app-shell.chat-open.keyboard-open {
+    top: var(--chat-offset, 0); bottom: auto; height: var(--chat-height, 100dvh); padding-bottom: 0;
+  }
   .chat-open .bottom-nav { padding-block: 1px; }
   .chat-open .bottom-nav button { min-height: 44px; padding-block: 2px; font-size: .72rem; gap: 0; }
   .agent-layout .chat-heading { display: flex; justify-content: space-between; align-items: center; background: var(--panel); padding: 3px 8px 3px 15px; flex: none; }
