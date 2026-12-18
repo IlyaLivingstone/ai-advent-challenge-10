@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static V5 (Day 32 at eaad6c88) -> V13 (Day 33) compatibility check.
+"""Static V5 (Day 32 at eaad6c88) -> V14 (Day 33) compatibility check.
 
 This is the cheap control set for the in-place update. It reads sources and the
 published eaad6c88 APK only; it never edits Day 32, starts Docker, calls Telegram
@@ -10,10 +10,10 @@ or touches the VPS. Run it from anywhere:
 Default exit status is 0 only when the final compatibility contract is met:
   * V1-V5 migrations are unchanged; the API adds only optional group fields;
   * the Web refresh cookie name and attributes are unchanged, so an existing Web
-    session survives V5 -> V13 and V13 -> V5 (t12 must keep this true);
+    session survives V5 -> V14 and V14 -> V5 (t12 must keep this true);
   * Web local storage / PWA schema is unchanged;
   * the installed Day 32 Android client (brain.mobile.agent32) can keep using the
-    V13 server because existing request/response fields remain compatible.
+    V14 server because existing request/response fields remain compatible.
 Day 33's own APK has a separate package name; that is reported as INFO because the
 priority is that the installed Day 32 client keeps working without reinstall.
 """
@@ -168,7 +168,7 @@ def main():
         blockers.append(label)
         print("INCOMPATIBLE:", label + (f" — {detail}" if detail else ""), flush=True)
 
-    # V1–V5 must be byte-identical. Allow only the reviewed V7–V13 additions.
+    # V1–V5 must be byte-identical. Allow only the reviewed V7–V14 additions.
     before, after = sql_migrations(old), sql_migrations(new)
     missing = sorted(set(before) - set(after))
     changed = sorted(v for v in set(before) & set(after) if before[v][1] != after[v][1])
@@ -189,7 +189,9 @@ def main():
         reviewed_v11 = version == 'V11' and digest(source) == '95b0ea9d97a851685fd1094c7747c7cb17bc2b50f969ee652c5799b66e16f7f2'
         # V13 replaces derived vectors only. API rollback here is model-free, not a downgrade to E5.
         reviewed_v13 = version == 'V13' and digest(source) == '52cb1683871abf725b20e63070e5aa8dcbd389fa2e5b836407bdbbfaeab168ba'
-        if destructive and not (reviewed_v7 or reviewed_v8 or reviewed_v9 or reviewed_v10 or reviewed_v11 or reviewed_v13):
+        # V14 adds an empty-by-default array and clears it on legacy writes.
+        reviewed_v14 = version == 'V14' and digest(source) == '0bcbce6f74e4fe61762624236a9b318defb3b083862fe7dfe2a70d371df03860'
+        if destructive and not (reviewed_v7 or reviewed_v8 or reviewed_v9 or reviewed_v10 or reviewed_v11 or reviewed_v13 or reviewed_v14):
             incompatible(f"migration {version} contains {destructive.group(1)}", after[version][0])
         else:
             pass_(f"{version} совместима с прежними данными ({after[version][0]})")
@@ -238,10 +240,10 @@ def main():
     old_cookie, _ = cookie_name(old)
     new_cookie, _ = cookie_name(new)
     if old_cookie == new_cookie:
-        pass_(f"cookie Web сохраняет имя {old_cookie!r} (сессия переживает V5→V13 и V13→V5)")
+        pass_(f"cookie Web сохраняет имя {old_cookie!r} (сессия переживает V5→V14 и V14→V5)")
     else:
         incompatible("имя Web refresh cookie изменилось", f"{old_cookie!r} → {new_cookie!r}; "
-                    "старая сессия получит 401 после V13 и после отката, пока t12 не вернёт общее имя")
+                    "старая сессия получит 401 после V14 и после отката, пока t12 не вернёт общее имя")
 
     # Web local storage / IndexedDB / PWA shell must keep the same schema.
     storage_files = ["web/sw.js", "web/public/manifest.webmanifest"]
@@ -249,7 +251,7 @@ def main():
     old_src, new_src = old / "web/src", new / "web/src"
     reviewed_ui = {
         'api.ts': '9999d332aba29330aa60f93f6270424052d8c56e156c0c445fe37ec709b52e50',
-        'search.tsx': 'd21fba72de70f96493f7ec9d4d86874efbb4d6eae6d79d03ee650ed92083524c',
+        'search.tsx': '429ae141c967666835c787c6ddddfa89f6c8db4e887de1055726a925309729a4',
         'chat.tsx': '042ecf65c8f0b59e23f364a6fc6a7c1dcd5217cfb67601e9c441ae547d06346e',
         'main.tsx': '8a2f1247cd8fa52dd54adf6d43233e23d9e215e7db16cd06dc1be857ca05d0db',
         'data.ts': '26c505ba3276a15a69a8854d216cd141225102b0ffadfce8a2a8995b25bcae44',
@@ -257,7 +259,7 @@ def main():
         'icons.tsx': 'de3eccef5143cc40bb46b86349a49504e2df994268af7e050e808f705d9e03cd',
         'agent.css': 'a8b19c26c352dbc671aff32d1b1eeb1001935c5815125365280fe5e4a10ba9b9',
         'tasks.css': '1560da067105d8dea3d4936993d042388b5f10e776f7bb365261fcf78169006d',
-        'tasks.tsx': '5551738fa9024f1d797160b0e31dab0891aa2b5f0030a75fed68d17a34a74050',
+        'tasks.tsx': '795c1d762627f1cb59788ca1b23f359d06fb3ef58da46a4e56b83dca10630fa7',
     }
     if old_src.is_dir() and new_src.is_dir():
         names = sorted({p.relative_to(old_src).as_posix() for p in old_src.rglob("*") if p.is_file()} | reviewed_ui.keys())
@@ -293,7 +295,7 @@ def main():
                     incompatible("APK eaad6c88 package не совпадает с Day32 build.gradle", f"{meta['package']} vs {expected_package}")
                 else:
                     pass_(f"APK eaad6c88 package {meta['package']} (versionCode {meta.get('versionCode')}) "
-                          "— установленный клиент Day 32 продолжает работать с V13 по совместимому API")
+                          "— установленный клиент Day 32 продолжает работать с V14 по совместимому API")
         else:
             print("INFO: aapt2/apksigner недоступны — метаданные APK не проверены", flush=True)
     else:
@@ -309,7 +311,7 @@ def main():
     if blockers:
         print("FAIL:", len(blockers), "несовместимостей:", "; ".join(blockers), flush=True)
         return 1
-    print("PASS: статическая совместимость V5 → V13 → V5 выполнена", flush=True)
+    print("PASS: статическая совместимость V5 → V14 → V5 выполнена", flush=True)
     return 0
 
 

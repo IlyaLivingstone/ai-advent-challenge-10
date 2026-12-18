@@ -59,7 +59,7 @@ class DeepSeekTest {
         assertThat(sent.path("stream").asBoolean()).isFalse();
         assertThat(attempts).hasSize(1);
         assertThat(sent.path("messages").get(0).path("content").asText())
-                .contains("JSON", "\"associations\"", "\"alternativeQueries\"");
+                .contains("JSON", "\"associations\"", "\"alternativeQueries\"", "\"contextTerms\"", "НЕ факты");
         assertThat(sent.path("messages").get(1).path("content").asText()).contains("synthetic note");
         fail.set(true);
         assertThatThrownBy(() -> provider.enrich("synthetic note")).isInstanceOf(AiFailure.class)

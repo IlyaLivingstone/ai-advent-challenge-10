@@ -8,9 +8,13 @@ import java.util.function.Consumer;
 
 /** AI implements this port. Backend owns authentication, HTTP/SSE and job retries. */
 public interface Knowledge {
-    /** searchTerms are retrieval hints only, never source text, citations or public note fields. */
+    /** Neither hint list is evidence. Speculative contextTerms are for exact library lookup only. */
     record Enrichment(String title, String summary, List<String> tags, String category, List<Todo> tasks,
-                      List<String> searchTerms) {
+                      List<String> searchTerms, List<String> contextTerms) {
+        public Enrichment(String title, String summary, List<String> tags, String category, List<Todo> tasks,
+                          List<String> searchTerms) {
+            this(title, summary, tags, category, tasks, searchTerms, List.of());
+        }
         public Enrichment(String title, String summary, List<String> tags, String category, List<Todo> tasks) {
             this(title, summary, tags, category, tasks, List.of());
         }

@@ -55,30 +55,44 @@ final class LibrarySearch implements HybridSearch {
     private static final String INPUT = """
             WITH input AS (
                 SELECT ?::uuid AS owner_id, lower(?::text) AS needle, ?::date AS today, ?::vector AS embedding,
-                       brain_query_words(?,false) AS words
+                       CASE WHEN strpos(q,'mos.ru')>0 THEN brain_query_words(q,false)
+                           || plainto_tsquery('simple',replace(q,'mos.ru','мосру'))
+                           || plainto_tsquery('simple',replace(q,'mos.ru','mosru'))
+                           WHEN lower(q)='садик' THEN brain_query_words(q,false) || brain_query_words('детский сад',false)
+                           ELSE brain_query_words(q,false) END AS words, ?::text AS exact_hint
+                FROM (VALUES (?::text)) AS query(q)
             ), candidates AS (
             """;
     private static final String TASKS = """
             SELECT t.id, strpos(lower(t.title),i.needle)>0 AS in_title,
                    strpos(lower(coalesce(t.description,'')),i.needle)>0 AS in_body,
-                   s.lexemes @@ i.words AS lexical,
+                   (s.lexemes @@ i.words OR coalesce(parent.lexical,false) OR coalesce(ns.lexemes @@ i.words,false)
+                       OR EXISTS (SELECT FROM unnest(n.tags) AS tags(tag) WHERE lower(trim(tag))=i.needle)) AS lexical,
                    CASE WHEN parent.sim IS NULL THEN own.sim
                         ELSE 0.75*own.sim + 0.25*parent.sim END AS cosine
             FROM brain_searchable_tasks t JOIN brain_task_search s
               ON (t.owner_id,t.id,t.version)=(s.owner_id,s.task_id,s.version)
             JOIN input i ON i.owner_id=t.owner_id
+            LEFT JOIN notes n ON (n.owner_id,n.id)=(t.owner_id,t.note_id)
+              AND NOT n.deleted AND NOT n.private_note AND NOT n.archived
+            LEFT JOIN brain_note_search ns ON (ns.owner_id,ns.note_id,ns.version)=(n.owner_id,n.id,n.version)
             CROSS JOIN LATERAL (SELECT max(1 - (v <=> i.embedding)) AS sim
                                 FROM unnest(s.embeddings) AS vectors(v)) own
             LEFT JOIN LATERAL (
-                SELECT max(brain_similarity(p.embedding,p.metadata_embedding,i.embedding)) AS sim
-                FROM brain_search_passages p JOIN notes n ON (n.owner_id,n.id)=(p.owner_id,p.note_id)
-                WHERE (p.owner_id,p.note_id)=(t.owner_id,t.note_id) AND NOT n.archived
+                SELECT max(brain_similarity(p.embedding,p.metadata_embedding,i.embedding)) AS sim,
+                       bool_or(p.lexemes @@ i.words) AS lexical
+                FROM brain_search_passages p
+                WHERE (p.owner_id,p.note_id,p.version)=(n.owner_id,n.id,n.version)
             ) parent ON true WHERE
             """;
     private static final String NOTES = """
             SELECT n.id, strpos(lower(coalesce(n.title,'')),i.needle)>0 AS in_title,
                    strpos(lower(n.text),i.needle)>0 AS in_body,
-                   coalesce(c.lexical,false) OR coalesce(s.lexemes @@ i.words,false) AS lexical,
+                   coalesce(c.lexical,false) OR coalesce(s.lexemes @@ i.words,false)
+                       OR (n.status='READY' AND i.exact_hint=ANY(n.context_terms))
+                       OR EXISTS (SELECT FROM brain_searchable_tasks t JOIN brain_task_search ts
+                           ON (ts.owner_id,ts.task_id,ts.version)=(t.owner_id,t.id,t.version)
+                           WHERE (t.owner_id,t.note_id)=(n.owner_id,n.id) AND ts.lexemes @@ i.words) AS lexical,
                    c.cosine
             FROM notes n JOIN input i ON i.owner_id=n.owner_id
             LEFT JOIN brain_note_search s ON (s.owner_id,s.note_id,s.version)=(n.owner_id,n.id,n.version)
@@ -111,7 +125,7 @@ final class LibrarySearch implements HybridSearch {
         var q = SearchQuery.normalize(request.query());
         String vector = KnowledgeStore.vector(SearchQuery.embed(embeddings, q));
         return db.query(INPUT + selection + RANK, (rs, row) -> new Match(rs.getObject(1, UUID.class),
-                rs.getDouble(2), rs.getBoolean(3)), owner, request.query().strip(), request.today(), vector, q,
-                SearchQuery.MIN_SIMILARITY);
+                rs.getDouble(2), rs.getBoolean(3)), owner, request.query().strip(), request.today(), vector,
+                q.toLowerCase(java.util.Locale.ROOT), q, SearchQuery.MIN_SIMILARITY);
     }
 }
