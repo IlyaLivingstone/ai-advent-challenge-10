@@ -258,6 +258,7 @@ def main():
         'library.tsx': '6fdaeee194b1283522e11ffbf34e3e3ed4c57016937c1330d055d9a0f261b5d4',
         'icons.tsx': 'de3eccef5143cc40bb46b86349a49504e2df994268af7e050e808f705d9e03cd',
         'agent.css': 'a8b19c26c352dbc671aff32d1b1eeb1001935c5815125365280fe5e4a10ba9b9',
+        'styles.css': '61b780ab4339cf013c4c0581d70b9ceb95d2bd9f9897747cd2ed98595d43cb37',
         'tasks.css': '1560da067105d8dea3d4936993d042388b5f10e776f7bb365261fcf78169006d',
         'tasks.tsx': '795c1d762627f1cb59788ca1b23f359d06fb3ef58da46a4e56b83dca10630fa7',
     }
