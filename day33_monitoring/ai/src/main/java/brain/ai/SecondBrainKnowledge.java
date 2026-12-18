@@ -34,7 +34,7 @@ final class SecondBrainKnowledge implements Knowledge {
     @Override public Enrichment process(UUID owner, Note note) {
         if (Boolean.TRUE.equals(note.privateNote())) throw unavailable();
         var chunks = split(note.text()).stream()
-                .map(p -> new KnowledgeStore.Chunk(p, embed("passage: " + p))).toList();
+                .map(p -> new KnowledgeStore.Chunk(p, embed(p))).toList();
         tx.executeWithoutResult(status -> {
             if (!store.active(owner, note, true)) throw unavailable();
             store.replaceIndex(owner, note, chunks);
@@ -49,9 +49,10 @@ final class SecondBrainKnowledge implements Knowledge {
     @Override public void forget(UUID owner, UUID id) { store.forget(owner, id); }
 
     @Override public List<Hit> search(UUID owner, Search request) {
-        var query = request.query().strip();
+        var query = SearchQuery.normalize(request.query());
         int limit = request.limit() == null ? 20 : Math.clamp(request.limit(), 1, 50);
-        return hits(store.retrieve(owner, query, embed("query: " + query), request.filters(), null, limit, 0.30));
+        return hits(store.retrieve(owner, query, SearchQuery.embed(embeddings, query), request.filters(), null, limit,
+                1 - SearchQuery.MIN_SIMILARITY));
     }
 
     @Override public List<Hit> related(UUID owner, UUID id) {
@@ -62,11 +63,11 @@ final class SecondBrainKnowledge implements Knowledge {
 
     @Override public void chat(UUID owner, Question request, Consumer<StreamEvent> emit, BooleanSupplier cancelled) {
         if (cancelled.getAsBoolean()) return;
-        var question = request.question().strip();
-        var queryVector = embed("query: " + question);
-        var passages = store.retrieve(owner, question, queryVector, request.filters(), null, 6, 0.23);
+        var question = SearchQuery.normalize(request.question());
+        var queryVector = SearchQuery.embed(embeddings, question);
+        var passages = store.retrieve(owner, question, queryVector, request.filters(), null, 6, 0.44);
         if (passages.isEmpty()) {
-            passages = store.retrieve(owner, lexicalTerms(question), queryVector, request.filters(), null, 6, 0.23);
+            passages = store.retrieve(owner, lexicalTerms(question), queryVector, request.filters(), null, 6, 0.44);
         }
         var candidates = passages;
         tx.executeWithoutResult(status -> {

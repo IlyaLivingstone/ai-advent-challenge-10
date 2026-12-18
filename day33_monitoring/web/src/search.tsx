@@ -6,6 +6,9 @@ import { Icon } from './icons';
 type Result = { request: HybridRequest; hits?: Map<string, HybridHit> };
 type Fields = { id: string; title?: string | null; content: (string | null | undefined)[]; localOnly: boolean };
 
+const normalized = (value: string) => value.normalize('NFKC').toLocaleLowerCase('ru')
+  .replace(/(?<![\p{L}\p{N}_])(?:мос|mos)\s*\.\s*(?:ру|ru)(?![\p{L}\p{N}_])/gu, 'mos.ru');
+
 export function useHybridSearch<T>(api: Store['api'], online: boolean, params: HybridRequest,
   entries: T[], fields: (entry: T) => Fields) {
   const { scope, filter, today } = params;
@@ -33,8 +36,8 @@ export function useHybridSearch<T>(api: Store['api'], online: boolean, params: H
   const current = request === result?.request ? result : undefined;
   const pending = !!request && !current;
   const fallback = !!current && !current.hits;
-  const needle = query.toLocaleLowerCase('ru');
-  const matches = (text?: string | null) => text?.toLocaleLowerCase('ru').includes(needle);
+  const needle = normalized(query);
+  const matches = (text?: string | null) => !!text && normalized(text).includes(needle);
   // Rank only already-filtered, locally present rows. Never import remote content or replace a draft.
   const visible = !query ? entries : entries.map(entry => {
     const { id, title, content, localOnly } = fields(entry);

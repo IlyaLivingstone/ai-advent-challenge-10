@@ -6,15 +6,21 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
+import org.springframework.transaction.support.TransactionTemplate;
 
 final class LibrarySearch implements HybridSearch {
     private final JdbcTemplate db;
     private final Embeddings embeddings;
 
-    LibrarySearch(JdbcTemplate db, Embeddings embeddings) {
+    private final NoteIndexer notes;
+
+    LibrarySearch(JdbcTemplate db, Embeddings embeddings, TransactionTemplate tx) {
         this.db = db;
         this.embeddings = embeddings;
+        this.notes = new NoteIndexer(db, embeddings, tx);
     }
+
+    @Override public void indexNextNote() { notes.next(); }
 
     private record Pending(UUID owner, UUID task, long version, String text) {}
 
@@ -36,7 +42,7 @@ final class LibrarySearch implements HybridSearch {
         var job = jobs.getFirst();
         var vectors = new ArrayList<String>();
         for (String passage : SecondBrainKnowledge.split(job.text())) {
-            var vector = embeddings.embed("passage: " + passage);
+            var vector = embeddings.embed(passage);
             if (vector == null) return; // Local model disabled: FTS remains usable, retry later.
             vectors.add(KnowledgeStore.vector(vector));
         }
@@ -49,34 +55,42 @@ final class LibrarySearch implements HybridSearch {
     private static final String INPUT = """
             WITH input AS (
                 SELECT ?::uuid AS owner_id, lower(?::text) AS needle, ?::date AS today, ?::vector AS embedding,
-                       plainto_tsquery('simple',?) || plainto_tsquery('russian',?) || plainto_tsquery('english',?) AS words
+                       brain_query_words(?,false) AS words
             ), candidates AS (
             """;
     private static final String TASKS = """
             SELECT t.id, strpos(lower(t.title),i.needle)>0 AS in_title,
                    strpos(lower(coalesce(t.description,'')),i.needle)>0 AS in_body,
                    s.lexemes @@ i.words AS lexical,
-                   (SELECT max(1 - (v <=> i.embedding)) FROM unnest(s.embeddings) AS vectors(v)) AS cosine
+                   CASE WHEN parent.sim IS NULL THEN own.sim
+                        ELSE 0.75*own.sim + 0.25*parent.sim END AS cosine
             FROM brain_searchable_tasks t JOIN brain_task_search s
               ON (t.owner_id,t.id,t.version)=(s.owner_id,s.task_id,s.version)
-            JOIN input i ON i.owner_id=t.owner_id WHERE
+            JOIN input i ON i.owner_id=t.owner_id
+            CROSS JOIN LATERAL (SELECT max(1 - (v <=> i.embedding)) AS sim
+                                FROM unnest(s.embeddings) AS vectors(v)) own
+            LEFT JOIN LATERAL (
+                SELECT max(brain_similarity(p.embedding,p.metadata_embedding,i.embedding)) AS sim
+                FROM brain_search_passages p JOIN notes n ON (n.owner_id,n.id)=(p.owner_id,p.note_id)
+                WHERE (p.owner_id,p.note_id)=(t.owner_id,t.note_id) AND NOT n.archived
+            ) parent ON true WHERE
             """;
     private static final String NOTES = """
             SELECT n.id, strpos(lower(coalesce(n.title,'')),i.needle)>0 AS in_title,
                    strpos(lower(n.text),i.needle)>0 AS in_body,
-                   coalesce(c.lexical,false) OR brain_task_words(coalesce(n.title,''),null) @@ i.words AS lexical,
+                   coalesce(c.lexical,false) OR coalesce(s.lexemes @@ i.words,false) AS lexical,
                    c.cosine
             FROM notes n JOIN input i ON i.owner_id=n.owner_id
+            LEFT JOIN brain_note_search s ON (s.owner_id,s.note_id,s.version)=(n.owner_id,n.id,n.version)
             CROSS JOIN LATERAL (
-                SELECT bool_or(b.lexemes @@ i.words) AS lexical, max(1 - (b.embedding <=> i.embedding)) AS cosine
-                FROM brain_chunks b WHERE (b.owner_id,b.note_id,b.version)=(n.owner_id,n.id,n.version)
+                SELECT bool_or(b.lexemes @@ i.words) AS lexical,
+                       max(brain_similarity(b.embedding,b.metadata_embedding,i.embedding)) AS cosine
+                FROM brain_search_passages b WHERE (b.owner_id,b.note_id,b.version)=(n.owner_id,n.id,n.version)
             ) c WHERE NOT n.deleted AND NOT n.private_note AND
             """;
-    // E5 has a high background cosine (~0.8). Reject weak vector-only matches and
-    // spread the remaining narrow range before mixing it with the three binary signals.
     private static final String RANK = """
             ), scored AS (
-                SELECT *, CASE WHEN cosine BETWEEN 0.85 AND 1.0 THEN least(1.0,(cosine-0.8)*7) ELSE 0 END AS semantic
+                SELECT *, CASE WHEN cosine BETWEEN ? AND 1.000001 THEN least(1.0,cosine) ELSE 0 END AS semantic
                 FROM candidates
             )
             SELECT id,semantic,lexical FROM scored WHERE semantic>0 OR lexical OR in_title OR in_body
@@ -94,18 +108,10 @@ final class LibrarySearch implements HybridSearch {
             case "notes:archived" -> NOTES + "n.archived";
             default -> throw new IllegalArgumentException("Unsupported library filter");
         };
-        var q = request.query().strip();
-        String vector;
-        // Disambiguate broad one-word topics for E5 only. Keep literal and FTS inputs intact.
-        String topic = switch (q.toLowerCase(java.util.Locale.ROOT)) {
-            case "деньги", "финансы" -> "Деньги, финансы и расходы";
-            case "здоровье" -> "здоровье, врач и лечение";
-            case "ремонт" -> "ремонт, строительство и отделка";
-            default -> q;
-        };
-        try { vector = KnowledgeStore.vector(embeddings.embed("query: " + topic)); }
-        catch (RuntimeException unavailable) { vector = null; }
+        var q = SearchQuery.normalize(request.query());
+        String vector = KnowledgeStore.vector(SearchQuery.embed(embeddings, q));
         return db.query(INPUT + selection + RANK, (rs, row) -> new Match(rs.getObject(1, UUID.class),
-                rs.getDouble(2), rs.getBoolean(3)), owner, q, request.today(), vector, q, q, q);
+                rs.getDouble(2), rs.getBoolean(3)), owner, request.query().strip(), request.today(), vector, q,
+                SearchQuery.MIN_SIMILARITY);
     }
 }

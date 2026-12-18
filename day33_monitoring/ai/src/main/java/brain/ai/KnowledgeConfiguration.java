@@ -15,12 +15,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class KnowledgeConfiguration {
     @Bean(destroyMethod = "close")
     Embeddings brainEmbeddings(@Value("${BRAIN_MODEL_DIR:}") String directory) {
-        return LocalE5.load(directory);
+        return LocalBge.load(directory);
     }
 
     @Bean
-    HybridSearch hybridSearch(JdbcTemplate jdbc, Embeddings embeddings) {
-        return new LibrarySearch(jdbc, embeddings);
+    HybridSearch hybridSearch(JdbcTemplate jdbc, Embeddings embeddings, PlatformTransactionManager transactions) {
+        return new LibrarySearch(jdbc, embeddings, new TransactionTemplate(transactions));
     }
 
     @Bean

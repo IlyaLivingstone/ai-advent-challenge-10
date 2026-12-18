@@ -22,5 +22,9 @@ class TaskSearchWorker {
         catch (RuntimeException failure) {
             LoggerFactory.getLogger(TaskSearchWorker.class).warn("Task search index temporarily unavailable");
         }
+        try { service.indexNextNote(); }
+        catch (RuntimeException failure) {
+            LoggerFactory.getLogger(TaskSearchWorker.class).warn("Note search index temporarily unavailable");
+        }
     }
 }

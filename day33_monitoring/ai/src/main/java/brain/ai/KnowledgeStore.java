@@ -14,10 +14,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
 
 final class KnowledgeStore {
-    // E5 cosine values can exceed 0.80 even for unrelated passages. A local sanity check
-    // gave 0.859 for a paraphrase, 0.840 for a homonym and 0.802 off-topic; favor precision.
-    // This is a per-pair heuristic, not a probability or a calibrated cutoff.
-    private static final double RELATED_MIN_COSINE = 0.85;
+    // Document-to-document similarity is deliberately stricter than query retrieval.
+    static final double RELATED_MIN_COSINE = 0.55;
     record Passage(UUID id, long version, String title, String text, double rank) {}
     record Chunk(String text, float[] vector) {}
     private final JdbcTemplate db;
@@ -32,11 +30,15 @@ final class KnowledgeStore {
     }
 
     void replaceIndex(UUID owner, Note note, List<Chunk> chunks) {
-        db.update("DELETE FROM brain_chunks WHERE owner_id=? AND note_id=?", owner, note.id());
+        replaceIndex(owner, note.id(), note.version(), chunks);
+    }
+
+    void replaceIndex(UUID owner, UUID id, long version, List<Chunk> chunks) {
+        db.update("DELETE FROM brain_chunks WHERE owner_id=? AND note_id=?", owner, id);
         var batch = new ArrayList<Object[]>(chunks.size());
         for (int i = 0; i < chunks.size(); i++) {
             var chunk = chunks.get(i);
-            batch.add(new Object[]{owner, note.id(), note.version(), i, chunk.text(), vector(chunk.vector())});
+            batch.add(new Object[]{owner, id, version, i, chunk.text(), vector(chunk.vector())});
         }
         db.batchUpdate("""
                 INSERT INTO brain_chunks (owner_id, note_id, version, ordinal, passage, embedding)
@@ -111,18 +113,18 @@ final class KnowledgeStore {
         if (query.isBlank() && vector == null) return List.of();
         var sql = new StringBuilder("""
                 WITH input AS (
-                    SELECT websearch_to_tsquery('simple', ?::text) || websearch_to_tsquery('russian', ?::text) ||
-                           websearch_to_tsquery('english', ?::text) AS words,
+                    SELECT brain_query_words(?,true) AS words,
                            ?::vector AS embedding, ?::double precision AS max_distance
                 ), valid AS (
-                    SELECT c.note_id, c.version, c.ordinal, c.passage, c.embedding,
+                    SELECT c.note_id, c.version, c.ordinal, c.passage, c.embedding,c.metadata_embedding,
+                           c.lexemes,c.metadata_words,
                            COALESCE(NULLIF(n.title,''), left(c.passage, 80)) AS title
-                    FROM brain_chunks c
+                    FROM brain_search_passages c
                     JOIN notes n ON (n.owner_id,n.id,n.version)=(c.owner_id,c.note_id,c.version)
                     WHERE n.owner_id=? AND NOT n.private_note AND NOT n.deleted AND n.archived=?
                 """);
         var args = new ArrayList<Object>();
-        args.add(query); args.add(query); args.add(query); args.add(vector(vector)); args.add(maxDistance);
+        args.add(query); args.add(vector(vector)); args.add(maxDistance);
         args.add(owner); args.add(filters != null && Boolean.TRUE.equals(filters.archived()));
         if (filters != null) {
             if (filters.tags() != null && !filters.tags().isEmpty()) {
@@ -139,18 +141,17 @@ final class KnowledgeStore {
         sql.append("""
                 ), lexical_best AS (
                     SELECT DISTINCT ON (v.note_id) v.note_id, v.ordinal,
-                           ts_rank_cd(c.lexemes, i.words) AS quality
-                    FROM brain_chunks c JOIN valid v ON c.note_id=v.note_id AND c.ordinal=v.ordinal
-                    CROSS JOIN input i
-                    WHERE c.owner_id=?
-                      AND numnode(i.words)>0 AND c.lexemes @@ i.words
-                    ORDER BY v.note_id, quality DESC, v.ordinal
-                ), semantic_best AS (
-                    SELECT DISTINCT ON (v.note_id) v.note_id, v.ordinal, v.embedding <=> i.embedding AS distance
+                           ts_rank_cd(v.lexemes, i.words) + 0.25*coalesce(ts_rank_cd(v.metadata_words,i.words),0) AS quality
                     FROM valid v CROSS JOIN input i
-                    WHERE v.embedding IS NOT NULL AND i.embedding IS NOT NULL
-                      AND (i.max_distance IS NULL OR v.embedding <=> i.embedding <= i.max_distance)
-                    ORDER BY v.note_id, distance, v.ordinal
+                    WHERE numnode(i.words)>0 AND (v.lexemes @@ i.words OR v.metadata_words @@ i.words)
+                    ORDER BY v.note_id, quality DESC, v.embedding <=> i.embedding, v.ordinal
+                ), semantic_best AS (
+                    SELECT DISTINCT ON (v.note_id) v.note_id, v.ordinal,
+                           1-brain_similarity(v.embedding,v.metadata_embedding,i.embedding) AS distance
+                    FROM valid v CROSS JOIN input i
+                    WHERE (v.embedding IS NOT NULL OR v.metadata_embedding IS NOT NULL) AND i.embedding IS NOT NULL
+                      AND (i.max_distance IS NULL OR 1-brain_similarity(v.embedding,v.metadata_embedding,i.embedding)<=i.max_distance)
+                    ORDER BY v.note_id, distance, v.embedding <=> i.embedding, v.ordinal
                 ), channels AS (
                     SELECT note_id, ordinal, 1.0 / (60 + row_number() OVER (ORDER BY quality DESC, note_id)) AS score
                     FROM lexical_best ORDER BY quality DESC, note_id LIMIT 80
@@ -165,7 +166,7 @@ final class KnowledgeStore {
                 FROM scores s JOIN valid v ON v.note_id=s.note_id AND v.ordinal=s.ordinal
                 ORDER BY s.score DESC, v.note_id LIMIT ?
                 """);
-        args.add(owner); args.add(limit);
+        args.add(limit);
         return db.query(sql.toString(), (rs, row) -> new Passage(rs.getObject(1, UUID.class), rs.getLong(2),
                 rs.getString(3), rs.getString(4), rs.getDouble(5)), args.toArray());
     }
@@ -223,7 +224,7 @@ final class KnowledgeStore {
 
     static String vector(float[] value) {
         if (value == null) return null;
-        if (value.length != LocalE5.SIZE) throw new AiFailure("Неверная размерность индекса");
+        if (value.length != Embeddings.SIZE) throw new AiFailure("Неверная размерность индекса");
         return java.util.Arrays.toString(value);
     }
 }
