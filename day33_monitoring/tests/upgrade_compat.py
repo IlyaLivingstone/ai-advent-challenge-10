@@ -230,7 +230,7 @@ def main():
         'chat.tsx': '2c28a2353e7203f6aeb21e6f599cae2642dda12e2e430b21144e62db089ff88e',
         'main.tsx': '90f8bea4d3474a8a276795162b5e3003dce9a1d99773efbb16c93c9f2e1baedc',
         'icons.tsx': 'de3eccef5143cc40bb46b86349a49504e2df994268af7e050e808f705d9e03cd',
-        'agent.css': '143a461a51516facc8560b4662f98fe89fd4ac2b8177609f5eade8e8b23720b7',
+        'agent.css': '0fd4b37c801e7cd3529582ffafcce22f90d4514ecc675c0bd44e80829e5aacc8',
     }
     if old_src.is_dir() and new_src.is_dir():
         names = sorted({p.relative_to(old_src).as_posix() for p in old_src.rglob("*") if p.is_file()})
