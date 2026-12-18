@@ -4,7 +4,7 @@ import { liveQuery } from 'dexie';
 import type { Hit } from '../../contract/generated/ts/api';
 import { message, restore, signIn, signOut, watchAuth, type Identity } from './api';
 import { Chat } from './chat';
-import { Store, localIdle, type TaskEntry, writeOf } from './data';
+import { Store, localIdle, type TaskEntry } from './data';
 import { Icon, type IconName } from './icons';
 import { Editor, EmptyEditor, Library, NoteList, SearchBox, bodyOf, titleOf, type Entry } from './library';
 import { usePwa } from './pwa';
@@ -13,7 +13,7 @@ import { TaskBrowse, TaskEditor, LinkedTasks, newTask, taskTitle, type TaskFilte
 
 const brand = <div className="brand"><img src="/icon.svg" alt=""/><span>Second Brain</span></div>;
 type Section = 'notes' | 'tasks' | 'chat';
-type Location = { section: Section; id?: string; seed?: TaskEntry; origin?: Location };
+type Location = { section: Section; id?: string; seed?: TaskEntry; newNote?: boolean; origin?: Location };
 type View = 'all' | 'favorite' | 'archived' | 'private';
 const sections: [Section, string][] = [['notes','Заметки'], ['tasks','Задачи'], ['chat','Чат']];
 const views: [View, string, IconName][] = [['all','Все','notes'], ['favorite','Избранное','star'], ['archived','Архив','archive'], ['private','Приватные','lock']];
@@ -58,6 +58,15 @@ function Workspace({ identity, onLogout, theme, toggleTheme }: { identity: Ident
   const [taskFilter, setTaskFilter] = useState<TaskFilter>('active');
   const pwa = usePwa();
   useEffect(() => {
+    void store.pruneBlankDrafts().catch(() => setError('Не удалось очистить пустые черновики.'));
+  }, [store]);
+  useEffect(() => {
+    if (!selected) return;
+    return () => {
+      void store.pruneBlankDrafts(selected).catch(() => setError('Не удалось очистить пустой черновик.'));
+    };
+  }, [store, selected]);
+  useEffect(() => {
     store.onSending = setSending; store.onNetwork = setNetwork;
     const observer = liveQuery(() => store.transaction('r', store.notes, store.drafts, store.outbox, async () => {
       const [notes, drafts, outbox] = await Promise.all([store.notes.toArray(), store.drafts.toArray(), store.outbox.toArray()]);
@@ -93,7 +102,7 @@ function Workspace({ identity, onLogout, theme, toggleTheme }: { identity: Ident
     commitRoute(next, mode);
     if (next.section !== 'notes' || !next.id) return;
     store.sync();
-    if (!items.some(item => item.id === next.id) && navigator.onLine) void store.lookup(next.id).catch(error => setError(message(error, 'Не удалось открыть заметку.')));
+    if (!next.newNote && !items.some(item => item.id === next.id) && navigator.onLine) void store.lookup(next.id).catch(error => setError(message(error, 'Не удалось открыть заметку.')));
   });
   useEffect(() => { history.replaceState({ brain: historyOwner, route: { section: 'notes' } }, ''); }, [historyOwner]);
   useEffect(() => {
@@ -114,12 +123,9 @@ function Workspace({ identity, onLogout, theme, toggleTheme }: { identity: Ident
     else setError('Связанная заметка недоступна на устройстве.');
   };
   const back = () => { void move(route.origin ?? { section }, 'replace'); };
-  const create = () => leave(async () => {
-    const id = crypto.randomUUID();
-    try {
-      await store.stash(id, writeOf(), crypto.randomUUID());
-      setView('all'); setQuery(''); commitRoute({ section: 'notes', id }, 'push');
-    } catch { setError('Не удалось создать черновик на устройстве.'); }
+  const create = () => leave(() => {
+    // Editor persists the first edit. Opening an empty form needs no IndexedDB row.
+    setView('all'); setQuery(''); commitRoute({ section: 'notes', id: crypto.randomUUID(), newNote: true }, 'push');
   });
   const taskActions = {
     entries: tasks, selected: taskId,
@@ -155,7 +161,7 @@ function Workspace({ identity, onLogout, theme, toggleTheme }: { identity: Ident
     if (view === 'favorite' && !note.favorite || view === 'private' && !note.privateNote) return false;
     return !query.trim() || [note.title, note.text, note.tags.join(' '), note.category, ...tasks.filter(e => e.task.noteId === item.id).map(e => e.task.title)].some(x => x?.toLocaleLowerCase('ru').includes(query.trim().toLocaleLowerCase('ru')));
   });
-  const item = selected ? items.find(entry => entry.id === selected) : undefined;
+  const item = selected ? items.find(entry => entry.id === selected) ?? (route.newNote ? { id: selected } : undefined) : undefined;
   const activeTask = taskId ? tasks.find(entry => entry.task.id === taskId) ?? route.seed ?? { task: { ...newTask().task, id: taskId } } : undefined;
   const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || /Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1;
   const switchView = (value: View) => { setView(value); if (selected) void move({ section: 'notes' }, 'replace'); };

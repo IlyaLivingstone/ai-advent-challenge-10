@@ -28,6 +28,7 @@ export function Label({ item, sending }: { item: Entry; sending: string | null }
   if (item.id === sending) return <span className="status" role="status">Отправляется</span>;
   if (item.op) return <span className="status" role="status">В очереди синхронизации</span>;
   if (item.draft) return <span className="status" role="status">На устройстве</span>;
+  if (!item.note) return <span className="status" role="status">Новая заметка</span>;
   return <span className="status saved" role="status">Сохранено</span>;
 }
 export function NoteList({ items, selected, open, onNew, sending }: {

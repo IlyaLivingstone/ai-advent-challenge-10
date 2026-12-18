@@ -245,8 +245,10 @@ def main():
     changed_web = source_tree_equal(old, new, storage_files)
     old_src, new_src = old / "web/src", new / "web/src"
     reviewed_ui = {
-        'chat.tsx': '2d9f46e5291b4a49686bc84b721cf06f9fbf1c466859322a3c9e77505fa68e3b',
-        'main.tsx': 'b710e8984951132075efb1c4c7eec1fa2329519dc4b4345d885476096be5db9f',
+        'chat.tsx': '1e99cce09a78acdbb856fd3c7b1bf3d1074043646b284f1c3776e639fe3c0cb9',
+        'main.tsx': '24baa61ae7a88bc79c257fdc1e0ec162215ab6be78d61a3d5d93f95c50592eb6',
+        'data.ts': '26c505ba3276a15a69a8854d216cd141225102b0ffadfce8a2a8995b25bcae44',
+        'library.tsx': '6fdaeee194b1283522e11ffbf34e3e3ed4c57016937c1330d055d9a0f261b5d4',
         'icons.tsx': 'de3eccef5143cc40bb46b86349a49504e2df994268af7e050e808f705d9e03cd',
         'agent.css': '2ecb72560b67e18352fca0dc48592a1ba2c1ac1aeb2c2cdeb39180f7acaabfdb',
         'tasks.css': '1560da067105d8dea3d4936993d042388b5f10e776f7bb365261fcf78169006d',
@@ -260,7 +262,7 @@ def main():
     if changed_web:
         incompatible("Web-хранилище/PWA изменено", ", ".join(changed_web[:8]))
     else:
-        pass_("Проверенные изменения UI чата; схема Dexie, sw.js и manifest прежние")
+        pass_("Проверенные изменения чата и очистки пустых черновиков; схема Dexie, sw.js и manifest прежние")
 
     # Day 33 adds a new APK package. That does not block the installed Day 32 app,
     # whose existing API fields and refresh token stay valid.

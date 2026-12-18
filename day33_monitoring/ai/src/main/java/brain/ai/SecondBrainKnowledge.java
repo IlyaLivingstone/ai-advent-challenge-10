@@ -55,12 +55,7 @@ final class SecondBrainKnowledge implements Knowledge {
     }
 
     @Override public List<Hit> related(UUID owner, UUID id) {
-        var seed = store.relatedSeed(owner, id);
-        if (seed.isEmpty()) return List.of();
-        var text = seed.getFirst();
-        // OR terms permit lexical related results even without the optional local model.
-        var lexemes = lexicalTerms(text);
-        return hits(store.retrieve(owner, lexemes, embed("query: " + text), null, id, 6, 0.23));
+        return hits(store.related(owner, id));
     }
 
     @Override public List<ChatMessage> history(UUID owner, UUID threadId) { return store.history(owner, threadId); }
