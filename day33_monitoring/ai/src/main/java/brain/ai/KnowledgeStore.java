@@ -14,6 +14,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
 
 final class KnowledgeStore {
+    // E5 cosine values can exceed 0.80 even for unrelated passages. A local sanity check
+    // gave 0.859 for a paraphrase, 0.840 for a homonym and 0.802 off-topic; favor precision.
+    // This is a per-pair heuristic, not a probability or a calibrated cutoff.
+    private static final double RELATED_MIN_COSINE = 0.85;
     record Passage(UUID id, long version, String title, String text, double rank) {}
     record Chunk(String text, float[] vector) {}
     private final JdbcTemplate db;
@@ -48,11 +52,58 @@ final class KnowledgeStore {
                 """, owner, id);
     }
 
-    List<String> relatedSeed(UUID owner, UUID id) {
+    List<Passage> related(UUID owner, UUID id) {
+        // Exact scan: O(seed vectors × eligible owner vectors × dimensions). Only qualifying
+        // pairs are materialized and shared by the two coverage calculations.
+        // A best pair lets short notes qualify; averaging best matches in both directions
+        // (including unmatched vectors as zero) rewards broad overlap rather than repeated hits.
         return db.query("""
-                SELECT left(text, 1200) FROM notes WHERE owner_id=? AND id=?
-                  AND NOT private_note AND NOT deleted AND NOT archived
-                """, (rs, row) -> rs.getString(1), owner, id);
+                WITH input AS (
+                    SELECT ?::uuid AS owner_id, ?::uuid AS seed_id, ?::float8 AS min_cosine
+                ), seed AS MATERIALIZED (
+                    SELECT c.ordinal, c.embedding FROM brain_chunks c
+                    JOIN notes n ON (n.owner_id,n.id,n.version)=(c.owner_id,c.note_id,c.version)
+                    JOIN input i ON (i.owner_id,i.seed_id)=(n.owner_id,n.id)
+                    WHERE NOT n.private_note AND NOT n.deleted AND NOT n.archived
+                      AND c.embedding IS NOT NULL AND vector_norm(c.embedding)>0
+                ), candidates AS (
+                    SELECT c.note_id, c.ordinal, c.embedding, count(*) OVER (PARTITION BY c.note_id) AS size
+                    FROM brain_chunks c
+                    JOIN notes n ON (n.owner_id,n.id,n.version)=(c.owner_id,c.note_id,c.version)
+                    JOIN input i ON i.owner_id=n.owner_id AND i.seed_id<>n.id
+                    WHERE NOT n.private_note AND NOT n.deleted AND NOT n.archived
+                      AND c.embedding IS NOT NULL AND vector_norm(c.embedding)>0
+                      AND EXISTS (SELECT FROM seed)
+                ), matches AS MATERIALIZED (
+                    SELECT c.note_id, s.ordinal AS seed_ordinal, c.ordinal, c.size,
+                           1 - (c.embedding <=> s.embedding) AS similarity
+                    FROM seed s CROSS JOIN candidates c CROSS JOIN input i
+                    WHERE 1 - (c.embedding <=> s.embedding) >= i.min_cosine
+                ), seed_coverage AS (
+                    SELECT note_id, sum(quality ORDER BY quality) / (SELECT count(*) FROM seed) AS coverage
+                    FROM (
+                        SELECT note_id, seed_ordinal, max(similarity) AS quality
+                        FROM matches GROUP BY note_id, seed_ordinal
+                    ) best GROUP BY note_id
+                ), candidate_coverage AS (
+                    SELECT note_id, sum(quality ORDER BY quality) / max(size) AS coverage, max(quality) AS peak,
+                           (array_agg(ordinal ORDER BY quality DESC, ordinal))[1] AS ordinal
+                    FROM (
+                        SELECT note_id, ordinal, max(size) AS size, max(similarity) AS quality
+                        FROM matches GROUP BY note_id, ordinal
+                    ) best GROUP BY note_id
+                ), ranked AS (
+                    SELECT c.note_id, c.ordinal, 0.50 * c.peak + 0.25 * s.coverage + 0.25 * c.coverage AS score
+                    FROM candidate_coverage c JOIN seed_coverage s USING (note_id)
+                    ORDER BY score DESC, c.note_id LIMIT 5
+                )
+                SELECT n.id, n.version, COALESCE(NULLIF(n.title,''), left(c.passage, 80)), c.passage, r.score
+                FROM ranked r JOIN input i ON true
+                JOIN notes n ON (n.owner_id,n.id)=(i.owner_id,r.note_id)
+                JOIN brain_chunks c ON (c.owner_id,c.note_id,c.version,c.ordinal)=(n.owner_id,n.id,n.version,r.ordinal)
+                ORDER BY r.score DESC, n.id
+                """, (rs, row) -> new Passage(rs.getObject(1, UUID.class), rs.getLong(2), rs.getString(3),
+                rs.getString(4), rs.getDouble(5)), owner, id, RELATED_MIN_COSINE);
     }
 
     List<Passage> retrieve(UUID owner, String query, float[] vector, Filters filters, UUID exclude,

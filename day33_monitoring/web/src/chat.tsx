@@ -200,12 +200,32 @@ export function Chat({ store, open, network, visible, labelNote }: {
       shell.classList.toggle('keyboard-open', window.innerHeight - viewport.height > 100);
       restorePage();
     };
+    // WebKit can deliver resize before the keyboard animation settles, without a final event.
+    // Re-read the visible area even if the user hasn't typed (or taps an already focused field).
+    let frame = 0;
+    const settle = (event: Event) => {
+      if (!mobile.matches || !viewport || !(event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement)) return;
+      cancelAnimationFrame(frame);
+      const until = performance.now() + 800;
+      const measure = () => {
+        update();
+        if (performance.now() < until) frame = requestAnimationFrame(measure);
+      };
+      frame = requestAnimationFrame(measure);
+    };
     update();
+    shell.addEventListener('focusin', settle);
+    shell.addEventListener('focusout', settle);
+    shell.addEventListener('click', settle);
     window.addEventListener('scroll', restorePage, { passive: true });
     window.addEventListener('resize', update);
     viewport?.addEventListener('resize', update);
     viewport?.addEventListener('scroll', update);
     return () => {
+      cancelAnimationFrame(frame);
+      shell.removeEventListener('focusin', settle);
+      shell.removeEventListener('focusout', settle);
+      shell.removeEventListener('click', settle);
       window.removeEventListener('scroll', restorePage);
       window.removeEventListener('resize', update);
       viewport?.removeEventListener('resize', update);

@@ -184,6 +184,51 @@ for (const width of [320, 390]) {
   });
 }
 
+test('мобильная библиотека: открытие редактора не создаёт пустых черновиков', async ({ context, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mock(context); await page.goto('/'); await login(page);
+  const nav = page.getByRole('navigation', { name: 'Навигация телефона' });
+  for (const name of ['Создать', 'Новая заметка']) {
+    await page.getByRole('button', { name, exact: true }).first().click();
+    await expect(page.getByLabel('Заголовок')).toHaveValue('');
+    await nav.getByRole('button', { name: 'Заметки' }).click();
+  }
+  const count = await page.evaluate(() => new Promise<number>((resolve, reject) => {
+    const request = indexedDB.open('second-brain-v1:one');
+    request.onsuccess = () => {
+      const tx = request.result.transaction('drafts', 'readwrite');
+      const drafts = tx.objectStore('drafts');
+      const before = drafts.count();
+      const body = { baseVersion: 0, title: '', text: '', category: '', tags: [], tasks: [], privateNote: false, favorite: false, archived: false };
+      for (const title of ['', 'Только заголовок']) drafts.put({ id: crypto.randomUUID(), revision: crypto.randomUUID(), updatedAt: new Date().toISOString(), body: { ...body, title } });
+      tx.oncomplete = () => { request.result.close(); resolve(before.result); };
+      tx.onabort = () => reject(tx.error);
+    };
+  }));
+  expect(count).toBe(0);
+  await page.reload();
+  await expect(page.getByText('Только заголовок', { exact: true })).toBeVisible();
+  await expect(page.getByText('Без названия', { exact: true })).toHaveCount(0);
+  const storedTitles = () => page.evaluate(() => new Promise<string[]>((resolve, reject) => {
+    const request = indexedDB.open('second-brain-v1:one');
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const read = request.result.transaction('drafts').objectStore('drafts').getAll();
+      read.onsuccess = () => resolve(read.result.map(draft => draft.body.title).sort());
+      read.onerror = () => reject(read.error);
+      request.result.close();
+    };
+  }));
+  await expect.poll(storedTitles).toEqual(['Только заголовок']);
+  await nav.getByRole('button', { name: 'Создать' }).click();
+  const text = page.getByLabel('Текст заметки');
+  await text.fill('Временный текст');
+  await expect.poll(storedTitles).toEqual(['', 'Только заголовок']);
+  await text.fill('');
+  await nav.getByRole('button', { name: 'Заметки' }).click();
+  await expect.poll(storedTitles).toEqual(['Только заголовок']);
+});
+
 test('iPhone viewport: shell offline, черновик, очередь, повтор с тем же ключом и новый аккаунт', async ({ context, page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const { state, data } = await mock(context); await page.goto('/'); await login(page);
@@ -961,7 +1006,6 @@ test('экранная клавиатура: поле ввода следует 
   const nav = page.getByRole('navigation', { name: 'Навигация телефона' });
   await nav.getByRole('button', { name: 'Чат' }).click();
   const field = page.getByLabel('Сообщение в чат');
-  await field.fill('Что запланировано на сегодня?');
   // Standalone iPhone: a 47px status bar discrepancy must not lift the bottom edge.
   await page.evaluate(() => {
     const vp = window.visualViewport!;
@@ -971,6 +1015,20 @@ test('экранная клавиатура: поле ввода следует 
   const shellBottom = () => nav.evaluate(el => el.getBoundingClientRect().bottom);
   expect(await shellBottom()).toBe(844);
   await expect(nav).toBeVisible();
+  await field.click();
+  // The last reported size is still the old one. No input and no final resize event.
+  await page.evaluate(async () => {
+    const vp = window.visualViewport!;
+    vp.dispatchEvent(new Event('resize'));
+    await new Promise(resolve => setTimeout(resolve, 220));
+    Object.defineProperty(vp, 'height', { configurable: true, value: 448 });
+  });
+  await expect(nav).toBeHidden();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('');
+  await expect.poll(() => field.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(448);
+  expect(await field.evaluate(el => el.getBoundingClientRect().bottom)).toBeGreaterThan(430);
+  await field.fill('Что запланировано на сегодня?');
   await page.evaluate(() => {
     const vp = window.visualViewport!;
     Object.defineProperty(vp, 'height', { configurable: true, value: 490 });

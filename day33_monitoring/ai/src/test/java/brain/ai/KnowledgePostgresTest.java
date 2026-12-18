@@ -2,7 +2,9 @@ package brain.ai;
 
 import static org.assertj.core.api.Assertions.*;
 
+import brain.Knowledge;
 import brain.api.Filters;
+import brain.api.Hit;
 import brain.api.Note;
 import brain.api.Processing;
 import brain.api.Question;
@@ -10,6 +12,7 @@ import brain.api.Search;
 import brain.api.StreamEvent;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -112,7 +115,6 @@ class KnowledgePostgresTest {
         knowledge.process(owner, otherFlower);
         assertThat(knowledge.search(owner, new Search("flower", null, null))).extracting(h -> h.id())
                 .containsExactlyInAnyOrder(flower.id(), otherFlower.id());
-        assertThat(knowledge.related(owner, flower.id())).extracting(h -> h.id()).containsExactly(otherFlower.id());
         var events = new ArrayList<StreamEvent>();
         var cancelled = new java.util.concurrent.atomic.AtomicBoolean();
         provider.onAnswer = () -> cancelled.set(true);
@@ -124,6 +126,137 @@ class KnowledgePostgresTest {
         knowledge.chat(owner, new Question(thread, "flower", null), events::add, () -> false);
         assertThat(events).singleElement().satisfies(e -> assertThat(e.text()).contains("недостаточно"));
         assertThat(knowledge.history(owner, thread)).isEmpty();
+    }
+
+    @Test void relatedRanksMeaningNotSharedWordsAndUsesLatePassages() {
+        String early = "Смета закупок канцелярских принадлежностей. ".repeat(36).strip();
+        String late = "Ключ от квартиры потерялся, пришлось вызвать слесаря для вскрытия двери.";
+        var source = add(owner, early + "\n\n" + late, false, false);
+        assertThat(source.text().indexOf(late)).isGreaterThan(1200);
+        index(owner, source, 0, early.substring(0, 750), vector(0, 0, 1));
+        index(owner, source, 1, early.substring(650, 1400), vector(0, 0, 1));
+        index(owner, source, 2, late, vector(1, 0, 0));
+
+        String intro = "Запись оставлена в четверг.";
+        String best = "Не могу попасть домой без отмычки: потребуется помощь мастера по замкам.";
+        var paraphrase = add(owner, intro + "\n\n" + best, false, false);
+        index(owner, paraphrase, 0, intro, vector(0, 1, 0));
+        index(owner, paraphrase, 1, best, vector(0.98, 0.20, 0));
+
+        var homonym = add(owner, "Из-под камней пробивается холодный ключ с чистой родниковой водой.", false, false);
+        index(owner, homonym, 0, homonym.text(), vector(0, 1, 0));
+        var weak = add(owner, "Контакты столярной мастерской.", false, false);
+        index(owner, weak, 0, weak.text(), vector(0.84, Math.sqrt(1 - 0.84 * 0.84), 0));
+
+        assertThat(relatedOnly().related(owner, source.id())).singleElement().satisfies(hit -> {
+            assertThat(hit.id()).isEqualTo(paraphrase.id());
+            assertThat(hit.excerpt()).isEqualTo(best);
+        });
+    }
+
+    @Test void relatedRanksCoverageAboveSinglePeakAndSupportsShortNotes() {
+        String first = "Оплата госпошлины.", second = "Продление загранпаспорта.";
+        var source = add(owner, first + "\n\n" + second, false, false);
+        index(owner, source, 0, first, vector(1, 0, 0));
+        index(owner, source, 1, second, vector(0, 1, 0));
+
+        String fee = "Перечисление обязательного сбора.", passport = "Обновление документа для поездок за границу.";
+        var broad = add(owner, fee + "\n\n" + passport, false, false);
+        index(owner, broad, 0, fee, vector(1, 0, 0));
+        index(owner, broad, 1, passport, vector(0, 1, 0));
+        var shortNote = add(owner, "Визит", false, false);
+        index(owner, shortNote, 0, shortNote.text(), vector(0, 1, 0));
+
+        var hits = relatedOnly().related(owner, source.id());
+        assertThat(hits).extracting(Hit::id).containsExactly(broad.id(), shortNote.id());
+        assertThat(hits.getFirst().score()).isGreaterThan(hits.getLast().score());
+
+        var anotherShort = add(owner, "Приём", false, false);
+        index(owner, anotherShort, 0, anotherShort.text(), vector(0, 1, 0));
+        assertThat(relatedOnly().related(owner, shortNote.id())).extracting(Hit::id).contains(anotherShort.id());
+    }
+
+    @Test void relatedHasNoLexicalFallbackWhenEitherSideLacksUsableVectors() {
+        var valid = add(owner, "Ремонт велосипеда.", false, false);
+        index(owner, valid, 0, valid.text(), vector(1, 0, 0));
+        var unindexed = add(owner, "Ремонт велосипеда в субботу.", false, false);
+        var nullVector = add(owner, "Ремонт велосипеда возле дома.", false, false);
+        index(owner, nullVector, 0, nullVector.text(), null);
+        var zeroVector = add(owner, "Ремонт велосипеда на даче.", false, false);
+        index(owner, zeroVector, 0, zeroVector.text(), vector(0, 0, 0));
+
+        var related = relatedOnly();
+        for (var note : List.of(valid, unindexed, nullVector, zeroVector)) {
+            assertThat(related.related(owner, note.id())).as("note %s", note.text()).isEmpty();
+        }
+    }
+
+    @Test void relatedLimitsDistinctNotesAfterRankingChunks() {
+        var source = add(owner, "Руководство по настройке звука.", false, false);
+        index(owner, source, 0, source.text(), vector(1, 0, 0));
+        var expected = new ArrayList<UUID>();
+        // Insert worst first and give the best note enough qualifying chunks to consume the whole limit.
+        for (int i = 7; i >= 1; i--) {
+            var candidate = add(owner, "Подключение аппаратуры. Шаг " + i, false, false);
+            double similarity = 1 - i * 0.02;
+            for (int j = 0; j < (i == 1 ? 8 : 1); j++) {
+                index(owner, candidate, j, candidate.text(), vector(similarity, Math.sqrt(1 - similarity * similarity), 0));
+            }
+            if (i <= 5) expected.addFirst(candidate.id());
+        }
+
+        assertThat(relatedOnly().related(owner, source.id())).extracting(Hit::id)
+                .containsExactlyElementsOf(expected);
+    }
+
+    @Test void relatedRequiresBothNotesToBeVisibleCurrentAndOwned() {
+        var source = add(owner, "План экспедиции.", false, false);
+        var current = add(owner, "Маршрут поездки.", false, false);
+        var privateNote = add(owner, "Личный маршрут.", true, false);
+        var archived = add(owner, "Архивный маршрут.", false, true);
+        var deleted = add(owner, "Удалённый маршрут.", false, false);
+        var stale = add(owner, "Старая версия маршрута.", false, false);
+        var foreign = add(other, "Чужой маршрут.", false, false);
+        var foreignPeer = add(other, "Маршрут второго пользователя.", false, false);
+        for (var note : List.of(source, current, privateNote, archived, deleted, stale)) {
+            index(owner, note, 0, note.text(), vector(1, 0, 0));
+        }
+        index(other, foreign, 0, foreign.text(), vector(1, 0, 0));
+        index(other, foreignPeer, 0, foreignPeer.text(), vector(1, 0, 0));
+        db.update("UPDATE notes SET deleted=true WHERE owner_id=? AND id=?", owner, deleted.id());
+        db.update("UPDATE notes SET version=2, text=? WHERE owner_id=? AND id=?", "Новый маршрут.", owner, stale.id());
+
+        var related = relatedOnly();
+        assertThat(related.related(owner, source.id())).extracting(Hit::id).containsExactly(current.id());
+        assertThat(related.related(other, foreign.id())).extracting(Hit::id).containsExactly(foreignPeer.id());
+        for (var note : List.of(privateNote, archived, deleted, stale, foreign)) {
+            assertThat(related.related(owner, note.id())).as("invisible source %s", note.text()).isEmpty();
+        }
+        assertThat(related.related(other, source.id())).isEmpty();
+
+        db.update("UPDATE notes SET version=2 WHERE owner_id=? AND id=?", owner, source.id());
+        assertThat(related.related(owner, source.id())).isEmpty();
+    }
+
+    private static Knowledge relatedOnly() {
+        return new SecondBrainKnowledge(new KnowledgeStore(db), tx, value -> {
+            throw new AssertionError("related must use stored vectors, not embed at request time");
+        }, null); // No provider of any kind is available to related.
+    }
+
+    private static double[] vector(double first, double second, double third) {
+        var vector = new double[384];
+        vector[0] = first;
+        vector[1] = second;
+        vector[2] = third;
+        return vector;
+    }
+
+    private static void index(UUID owner, Note note, int ordinal, String passage, double[] vector) {
+        db.update("""
+                INSERT INTO brain_chunks (owner_id,note_id,version,ordinal,passage,embedding)
+                VALUES (?,?,?,?,?,?::vector)
+                """, owner, note.id(), note.version(), ordinal, passage, vector == null ? null : Arrays.toString(vector));
     }
 
     @Test void editRacingWithCloudCallPurgesCommittedHistory() throws Exception {

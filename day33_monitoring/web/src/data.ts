@@ -53,6 +53,28 @@ export class Store extends Dexie {
   stash(id: string, body: NoteWrite, revision: string) {
     return tracked(this.drafts.put({ id, body, revision, updatedAt: new Date().toISOString() }));
   }
+  pruneBlankDrafts(id?: string) {
+    // Read the latest state under the same lock as deletion, including unsent task links.
+    const tables = [this.notes, this.drafts, this.outbox, this.tasks, this.taskDrafts, this.taskOutbox];
+    return tracked(this.transaction('rw', tables, async () => {
+      const drafts = id ? await this.drafts.bulkGet([id]) : await this.drafts.toArray();
+      const blank = new Set<string>();
+      for (const draft of drafts) {
+        if (!draft) continue;
+        const b = draft.body;
+        if (b.baseVersion === 0 && !b.title?.trim() && !b.text.trim() && !b.category?.trim() && !b.tags.length
+            && !b.tasks?.length && !b.favorite && !b.privateNote && !b.archived) blank.add(draft.id);
+      }
+      if (!blank.size) return;
+      const protect = (link?: string | null) => { if (link) blank.delete(link); };
+      await this.tasks.each(task => protect(task.noteId));
+      await this.taskDrafts.each(task => protect(task.body.noteId));
+      await this.taskOutbox.each(task => { protect(task.body.noteId); protect(task.next?.body.noteId); });
+      for (const key of blank) {
+        if (!await this.notes.get(key) && !await this.outbox.get(key)) await this.drafts.delete(key);
+      }
+    }));
+  }
   enqueue(id: string, body: NoteWrite, revision?: string, kind: Operation['kind'] = 'save') {
     return tracked(this.transaction('rw', this.drafts, this.outbox, async () => {
       if (await this.outbox.get(id)) return false;
