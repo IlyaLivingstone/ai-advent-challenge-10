@@ -1057,3 +1057,38 @@ test('экранная клавиатура: поле ввода следует 
   await expect.poll(shellBottom).toBe(844);
   await expect(field).toHaveValue('Что запланировано на сегодня?');
 });
+
+test('iPhone PWA: после закрытия клавиатуры даже 100dvh может потерять высоту строки состояния', async ({ context, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'standalone', { value: true });
+    Object.defineProperty(screen, 'height', { value: 844 });
+    Object.defineProperty(screen, 'width', { value: 390 });
+  });
+  await mock(context); await page.goto('/'); await login(page);
+  const nav = page.getByRole('navigation', { name: 'Навигация телефона' });
+  await nav.getByRole('button', { name: 'Чат' }).click();
+  await page.addStyleTag({ content: '.app-shell.chat-open { padding-top: 47px }' });
+  const bottom = () => nav.evaluate(el => el.getBoundingClientRect().bottom);
+  const field = page.getByLabel('Сообщение в чат');
+  for (let i = 0; i < 2; i++) {
+    await field.click();
+    await page.evaluate(() => {
+      const vp = window.visualViewport!;
+      Object.defineProperty(vp, 'height', { configurable: true, value: 448 });
+      vp.dispatchEvent(new Event('resize'));
+    });
+    await expect(nav).toBeHidden();
+    await field.blur();
+    await page.setViewportSize({ width: 390, height: 797 });
+    await page.evaluate(() => {
+      const vp = window.visualViewport!;
+      Reflect.deleteProperty(vp, 'height');
+      vp.dispatchEvent(new Event('resize'));
+    });
+    await expect(nav).toBeVisible();
+    await expect.poll(bottom, { timeout: 1500 }).toBe(844);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(bottom).toBe(844);
+  }
+});

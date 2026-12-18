@@ -50,11 +50,13 @@
 .agent-change .agent-fields dd small { font-weight: 400; }
 @media (max-width: 740px) {
   .app-shell.chat-open {
-    /* Share the normal 100dvh shell and navigation with notes and tasks. */
     padding-top: env(safe-area-inset-top);
     background: var(--panel);
   }
   .app-shell.chat-open .mobile-top, .app-shell.chat-open .app-bar, .chat-open.keyboard-open .bottom-nav { display: none; }
+  .app-shell.chat-open.ios-fullscreen:not(.keyboard-open) {
+    position: fixed; inset: 0 0 auto; height: var(--chat-screen-height);
+  }
   .app-shell.chat-open.keyboard-open {
     position: fixed; inset: var(--chat-offset, 0) 0 auto; height: var(--chat-height, 100dvh);
   }

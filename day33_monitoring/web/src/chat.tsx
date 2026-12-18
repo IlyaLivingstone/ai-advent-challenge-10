@@ -187,6 +187,7 @@ export function Chat({ store, open, network, visible, labelNote }: {
     if (!visible || !shell) return;
     const viewport = window.visualViewport;
     const mobile = matchMedia('(max-width: 740px)');
+    const standalone = (navigator as Navigator & { standalone?: boolean }).standalone;
     // iOS may leave the document scrolled even after visualViewport has recovered.
     // Only the message list, not the document, should scroll in mobile chat.
     const restorePage = () => {
@@ -197,7 +198,14 @@ export function Chat({ store, open, network, visible, labelNote }: {
       if (!viewport || viewport.scale !== 1) return;
       shell.style.setProperty('--chat-height', `${viewport.height}px`);
       shell.style.setProperty('--chat-offset', `${viewport.offsetTop}px`);
-      shell.classList.toggle('keyboard-open', window.innerHeight - viewport.height > 100);
+      // In a viewport-fit=cover iPhone PWA, even 100dvh can lose the status bar after blur.
+      // Only trust the portrait screen when the gap fits inside the top safe area.
+      const gap = screen.height - window.innerHeight;
+      const full = !!standalone && mobile.matches && screen.width === window.innerWidth
+        && screen.height > screen.width && gap >= 0 && (gap === 0 || gap <= parseFloat(getComputedStyle(shell).paddingTop) + 1);
+      if (full) shell.style.setProperty('--chat-screen-height', `${screen.height}px`);
+      shell.classList.toggle('ios-fullscreen', full);
+      shell.classList.toggle('keyboard-open', (full ? screen.height : window.innerHeight) - viewport.height > 100);
       restorePage();
     };
     // WebKit can deliver resize before the keyboard animation settles, without a final event.
@@ -231,7 +239,8 @@ export function Chat({ store, open, network, visible, labelNote }: {
       viewport?.removeEventListener('resize', update);
       viewport?.removeEventListener('scroll', update);
       shell.style.removeProperty('--chat-height'); shell.style.removeProperty('--chat-offset');
-      shell.classList.remove('keyboard-open');
+      shell.style.removeProperty('--chat-screen-height');
+      shell.classList.remove('keyboard-open', 'ios-fullscreen');
     };
   }, [visible]);
   useLayoutEffect(() => {
