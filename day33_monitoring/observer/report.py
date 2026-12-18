@@ -33,6 +33,8 @@ RESPONSE_REASONS = {
     'response_too_large': 'Ответ превысил допустимый размер',
     'invalid_answer': 'Ответ не прошёл проверку приложения',
 }
+SIZE_LIMITS = {'stream_bytes': ('Поток SSE', 'байт'), 'event_chars': ('Событие SSE', 'симв.'),
+               'body_bytes': ('Ответ JSON', 'байт'), 'body_chars': ('Ответ JSON', 'симв.')}
 TOOL_LABELS = {'list_tasks': 'Список задач', 'count_tasks': 'Подсчёт задач', 'search_notes': 'Поиск заметок',
                'create_task': 'Подготовка создания задачи', 'update_task': 'Подготовка изменения задачи'}
 OP_LABELS = {'agent_chat': 'Чат', 'agent_intent': 'Определение намерения',
@@ -271,6 +273,13 @@ def response_incident(data, start, end, zone):
     if tool := label('previous_tool', TOOL_LABELS):
         lines.append(f'✅ До ошибки: {tool}')
     lines.append('❌ ' + label('detail', RESPONSE_REASONS, 'Точная причина не записана'))
+    size = label('size_limit_kind', SIZE_LIMITS)
+    observed, limit = event.get('observed_size'), event.get('size_limit')
+    if (event.get('detail') == 'response_too_large' and size and type(observed) is int
+            and type(limit) is int and 0 < limit < observed < 2**63):
+        source, unit = size
+        # The reader stops at overflow, so this is not the final response length.
+        lines.append(f'{source}: получено {observed:_} {unit}, лимит {limit:_} {unit}'.replace('_', ' '))
     retry = label('retry_status', {'success': 'успешен', 'error': 'ошибка', 'cancelled': 'отменён'})
     if retry:
         lines.append(f'🔄 Повтор вызова модели: {retry}')

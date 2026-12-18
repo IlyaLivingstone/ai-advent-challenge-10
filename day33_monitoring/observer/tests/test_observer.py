@@ -184,6 +184,23 @@ class ObserverIntegrationTest(unittest.TestCase):
         incident.update(retry_count=1)
         self.assertIn('Ошибка на повторной попытке', self.question('/errors'))
 
+    def test_size_limit_scopes_and_legacy_event(self):
+        event = dict(started_at='2026-12-17T06:59:00Z', detail='response_too_large')
+        self.mock.payload = dict(metrics(errors=1), errors_by_type={'invalid_response': 1},
+                                 latest_invalid_response=event)
+        self.assertIn('Ответ превысил допустимый размер', self.question('/errors'))
+        self.assertNotIn('лимит', self.question('/errors'))
+        for kind, source, unit in [('stream_bytes', 'Поток SSE', 'байт'), ('event_chars', 'Событие SSE', 'симв.'),
+                                   ('body_bytes', 'Ответ JSON', 'байт'), ('body_chars', 'Ответ JSON', 'симв.')]:
+            event.update(size_limit_kind=kind, observed_size=64001, size_limit=64000)
+            self.assertIn(f'{source}: получено 64 001 {unit}, лимит 64 000 {unit}', self.question('/errors'))
+        for bad in ({'observed_size': 'private'}, {'observed_size': 64000}, {'size_limit_kind': ['private']},
+                    {'size_limit': True}, {'detail': 'invalid_json'}):
+            self.mock.payload['latest_invalid_response'] = {**event, **bad}
+            text = self.question('/errors')
+            self.assertNotIn('лимит', text)
+            self.assertNotIn('private', text)
+
     def test_incident_never_echoes_arbitrary_fields_or_stale_time(self):
         event = dict.fromkeys(('model', 'operation', 'http_status', 'duration_ms', 'previous_tool',
                                'detail', 'retry_status', 'retry_count'), 'private-data')

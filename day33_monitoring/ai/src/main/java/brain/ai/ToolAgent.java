@@ -240,6 +240,8 @@ final class ToolAgent implements Agent {
                     }
                 }
             }
+        } catch (ResponseSizeException limit) {
+            throw limit;
         } catch (RuntimeException invalid) {
             // Provider, parser and callback errors can contain private payloads. Do not propagate them.
             return FAILURE;

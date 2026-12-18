@@ -45,6 +45,8 @@ class ToolAgentTest {
         server.createContext("/chat/completions", exchange -> {
             requests.add(AiAnswers.object(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
             String result = responses.poll();
+            if (result != null && (result.startsWith("data:") || result.startsWith(":")))
+                exchange.getResponseHeaders().set("Content-Type", "text/event-stream; charset=UTF-8");
             byte[] bytes = result == null ? new byte[0] : result.getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(result == null ? 500 : 200, bytes.length);
             try (var body = exchange.getResponseBody()) { body.write(bytes); }
@@ -59,6 +61,86 @@ class ToolAgentTest {
     }
 
     @AfterEach void stop() { server.stop(0); }
+
+    private static String chunk(String text) {
+        return "data: " + AiAnswers.json(Map.of("choices", List.of(Map.of("delta", Map.of("content", text))))) + "\n\n";
+    }
+
+    private static final String END = "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
+
+    @Test void streamsLongRussianAnswerWithoutReplayingOrLosingText() {
+        String text = "Проверить задачи. ".repeat(75).strip();
+        var wire = new StringBuilder(chunk("{\"status\":\"ANSWER\",\"parts\":[\""));
+        for (char c : text.toCharArray()) wire.append(chunk(String.valueOf(c)));
+        wire.append(chunk("\"]}")).append(END);
+        assertThat(wire.toString().getBytes(StandardCharsets.UTF_8).length).isGreaterThan(48_000);
+        responses.add(wire.toString());
+        var deltas = new ArrayList<String>();
+        var answer = agent.run(List.of(), "План?", TODAY, new Agent.Tools() {
+            @Override public String call(String name, String args) { return fail("unexpected tool"); }
+            @Override public void delta(String text) { deltas.add(text); }
+        });
+        assertThat(answer.status()).isEqualTo(AgentStatus.ANSWER);
+        assertThat(answer.text()).isEqualTo(text);
+        assertThat(deltas).containsExactly(text);
+        assertThat(attempts).singleElement().satisfies(a -> {
+            assertThat(a.sizeLimitKind()).isNull();
+            assertThat(a.observedSize()).isNull();
+            assertThat(a.sizeLimit()).isNull();
+        });
+    }
+
+    @Test void streamByteLimitIncludesFramingButNotDecodedCharacterCount() {
+        String end = chunk("{\"status\":\"ANSWER\",\"text\":\"Да.\"}") + END;
+        int max = 2 * 1024 * 1024;
+        String padding = ":" + "x".repeat(max - end.getBytes(StandardCharsets.UTF_8).length - 2) + "\n";
+        responses.add(padding + end);
+        assertThat(agent.run(List.of(), "План?", TODAY, (name, args) -> fail()).text()).isEqualTo("Да.");
+        assertOverflow(":" + padding + end, "stream_bytes", max + 1, max);
+    }
+
+    @Test void eventLimitExcludesFramingCountsMultilineSeparatorAndBoundsUnterminatedInput() {
+        String value = "{\"choices\":[{\"delta\":{\"content\":\"{}\"}}],\"padding\":\"\"}";
+        String first = "data: {\r\ndata: " + value.substring(1, value.length() - 2) + "я".repeat(64_000 - value.length() - 1);
+        String last = "\"}\r\n\r\n" + END;
+        responses.add(first + last);
+        assertThat(client.complete(List.of(), List.of(), System.nanoTime() + TimeUnit.SECONDS.toNanos(5),
+                () -> false, ignored -> {}).message().path("content").asText()).isEqualTo("{}");
+        assertOverflow(first + "я" + last, "event_chars", 64_001, 64_000);
+        assertOverflow("data:" + "x".repeat(64_001), "event_chars", 64_001, 64_000);
+    }
+
+    @Test void bufferedLimitsAndAccumulatedDeltaLimitRemainIndependent() {
+        String ok = "{\"padding\":\"" + "中".repeat(12_000) + "\"," + result("ANSWER", "OK.").substring(1);
+        String exact = ok + " ".repeat(24_000 - ok.length());
+        assertThat(exact.getBytes(StandardCharsets.UTF_8)).hasSize(48_000);
+        responses.add(exact);
+        assertThat(agent.run(List.of(), "План?", TODAY, (name, args) -> fail()).text()).isEqualTo("OK.");
+        assertOverflow("x".repeat(24_001), "body_chars", 24_001, 24_000);
+        assertOverflow("x".repeat(48_001), "body_bytes", 48_001, 48_000);
+        assertOverflow(chunk(" ".repeat(12_000)) + chunk(" ".repeat(12_001)) + END, "body_chars", 24_001, 24_000);
+    }
+
+    private void assertOverflow(String response, String kind, long observed, long limit) {
+        responses.add(response);
+        int before = attempts.size();
+        assertThatThrownBy(() -> agent.run(List.of(), "План?", TODAY, (name, args) -> fail()))
+                .isInstanceOfSatisfying(ResponseSizeException.class, error -> {
+                    assertThat(error.sizeLimitKind()).isEqualTo(kind);
+                    assertThat(error.observedSize()).isEqualTo(observed);
+                    assertThat(error.sizeLimit()).isEqualTo(limit);
+                    assertThat(error.getCause()).isNull();
+                });
+        assertThat(attempts).hasSize(before + 1);
+        assertThat(requests).hasSize(before + 1);
+        var failure = attempts.getLast();
+        assertThat(failure.retryCount()).isZero();
+        assertThat(failure.errorType()).isEqualTo(LlmTelemetry.Error.invalid_response);
+        assertThat(failure.errorDetail()).isEqualTo("response_too_large");
+        assertThat(failure.sizeLimitKind()).isEqualTo(kind);
+        assertThat(failure.observedSize()).isEqualTo(observed);
+        assertThat(failure.sizeLimit()).isEqualTo(limit);
+    }
 
     @Test void retriesInvalidResponseAfterToolWithoutReplayingTheTool() {
         responses.add(calls(call("list", "list_tasks", "{}")));

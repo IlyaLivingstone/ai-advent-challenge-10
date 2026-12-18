@@ -252,10 +252,11 @@ class PostgresApiTest {
 
         var legacy = latestInvalid(start, at);
         assertEquals(start.toString(), legacy.path("started_at").asText());
-        for (String field : List.of("detail", "previous_tool", "retry_status")) assertTrue(legacy.path(field).isNull(), field);
+        for (String field : List.of("detail", "previous_tool", "retry_status", "size_limit_kind", "observed_size", "size_limit"))
+            assertTrue(legacy.path(field).isNull(), field);
         var latest = latestInvalid(start, start.plusSeconds(3));
         assertEquals(latest, latestInvalid(at, start.plusSeconds(2)));
-        assertEquals(9, latest.size());
+        assertEquals(12, latest.size());
         assertEquals(at.toString(), latest.path("started_at").asText());
         assertEquals("deepseek-chat", latest.path("model").asText());
         assertEquals("agent_chat", latest.path("operation").asText());
@@ -269,6 +270,36 @@ class PostgresApiTest {
                 () -> db.update("UPDATE llm_attempt SET error_detail='arbitrary text' WHERE request_id=?", failed));
         assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
                 () -> db.update("UPDATE llm_attempt SET error_detail='invalid_json' WHERE request_id=?", request));
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                () -> db.update("UPDATE llm_attempt SET size_limit_kind='body_chars', observed_size=2, size_limit=1 WHERE request_id=?", failed));
+    }
+
+    @Test void responseSizeMeasurementsAreBoundedToOversizeAttemptsAndOptionalForV7() throws Exception {
+        var start = Instant.parse("2086-01-03T00:00:00Z").plusSeconds(new java.util.Random().nextLong(100_000_000));
+        var at = start.plusSeconds(1);
+        var request = UUID.randomUUID();
+        // A V7 writer can still report response_too_large without measurements after a rollback.
+        db.update("""
+                INSERT INTO llm_attempt VALUES (?, ?, NULL, 0, ?, ?, 100, 'deepseek-chat', 'agent_chat',
+                    'error', 200, 'invalid_response', NULL, NULL, NULL, NULL, NULL, NULL, 'response_too_large')
+                """, UUID.randomUUID(), UUID.randomUUID(), start.atOffset(ZoneOffset.UTC), start.plusMillis(100).atOffset(ZoneOffset.UTC));
+        context.getBean(MonitoringRecorder.class).attempt(new LlmTelemetry.Attempt(request, UUID.randomUUID(),
+                UUID.randomUUID(), 0, at, at.plusMillis(100), 100, "deepseek-chat", "agent_chat", LlmTelemetry.Status.error,
+                200, LlmTelemetry.Error.invalid_response, new LlmTelemetry.Usage(null, null, null, null),
+                "response_too_large", "stream_bytes", 2097153L, 2097152L));
+        awaitMonitoringCount("SELECT count(*) FROM llm_attempt WHERE request_id=?", 1, request);
+        var legacy = latestInvalid(start, at);
+        assertEquals("response_too_large", legacy.path("detail").asText());
+        for (String field : List.of("size_limit_kind", "observed_size", "size_limit")) assertTrue(legacy.path(field).isNull(), field);
+        var latest = latestInvalid(start, at.plusSeconds(1));
+        assertEquals("stream_bytes", latest.path("size_limit_kind").asText());
+        assertEquals(2097153L, latest.path("observed_size").longValue());
+        assertEquals(2097152L, latest.path("size_limit").longValue());
+        for (String assignment : List.of("size_limit_kind='arbitrary text'", "size_limit_kind=NULL", "observed_size=NULL",
+                "size_limit=NULL", "size_limit=0", "observed_size=size_limit", "error_detail=NULL")) {
+            assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                    () -> db.update("UPDATE llm_attempt SET " + assignment + " WHERE request_id=?", request), assignment);
+        }
     }
 
     private JsonNode latestInvalid(Instant from, Instant to) throws Exception {
@@ -314,7 +345,8 @@ class PostgresApiTest {
 
         @Primary @Bean Agent testAgent(ObjectMapper json, @Qualifier("agent") Agent realAgent) {
             return (history, question, today, tools) -> {
-                if (RESCHEDULE.equals(question) || SECOND.equals(question)) return realAgent.run(history, question, today, tools);
+                if (RESCHEDULE.equals(question) || SECOND.equals(question) || "\"oversized\"".equals(question))
+                    return realAgent.run(history, question, today, tools);
                 try {
                     var script = json.readTree(question);
                     if (script.has("historySize")) assertEquals(script.path("historySize").asInt(), history.size());
@@ -370,6 +402,7 @@ class PostgresApiTest {
             // Deliberately show options in reverse tool order; "Вторую" means the second displayed option.
             return completion(json, Map.of("status", "CLARIFY", "text", OPTIONS));
         }
+        if ("\"oversized\"".equals(content)) return completion(json, Map.of("status", "ANSWER", "text", "private".repeat(8000)));
         if (RESCHEDULE.equals(content)) return invocation(json, "list_tasks", Map.of("query", "Проверить сборку"));
         if (SECOND.equals(content)) {
             if (messages.size() == 2) return completion(json, Map.of("status", "CLARIFY", "text", "Какую задачу?"));
@@ -962,6 +995,16 @@ class PostgresApiTest {
         assertEquals(0, db.queryForObject("SELECT count(*) FROM conversation_turns WHERE owner_id=?", Integer.class, ownerId));
         assertEquals("done", conversation(owner, thread, false, Map.of("historySize", 0)).getLast().path("type").asText());
         assertEquals("done", conversation(owner, UUID.randomUUID(), false, Map.of("historySize", 0)).getLast().path("type").asText());
+    }
+
+    @Test void oversizedReplyExplainsFailureWithoutSavingOrLeakingContent() throws Exception {
+        var owner = account(); var thread = UUID.randomUUID();
+        var events = conversation(owner, thread, false, "oversized");
+        assertEquals(1, events.size());
+        assertEquals("error", events.getFirst().path("type").asText());
+        assertTrue(events.getFirst().path("text").asText().contains("превысил допустимый размер"));
+        assertFalse(events.toString().contains("private"));
+        assertTrue(history(owner, thread).isEmpty());
     }
 
     @Test void conversationDecisionsRetainHistoryAndReadOnlyRevokesOutstandingDrafts() throws Exception {
