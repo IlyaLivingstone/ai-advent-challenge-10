@@ -1622,7 +1622,8 @@
         "type": "string",
         "enum": [
           "CREATE_TASK",
-          "UPDATE_TASK"
+          "UPDATE_TASK",
+          "CREATE_NOTE"
         ]
       },
       "AgentDecision": {
@@ -1658,6 +1659,25 @@
           }
         }
       },
+      "AgentNoteDraft": {
+        "type": "object",
+        "required": ["id", "title", "text"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "title": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "text": { "type": "string", "minLength": 1, "maxLength": 50000 }
+        }
+      },
+      "AgentNoteEdit": {
+        "type": "object",
+        "description": "Required only when confirming CREATE_NOTE. Task titles correspond to selectedTaskIds in request order.",
+        "required": ["title", "text", "taskTitles"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "text": { "type": "string", "minLength": 1, "maxLength": 50000 },
+          "taskTitles": { "type": "array", "maxItems": 10, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 2000 } }
+        }
+      },
       "AgentDecisionRequest": {
         "type": "object",
         "required": [
@@ -1678,13 +1698,14 @@
             "$ref": "#/components/schemas/AgentDecision"
           },
           "selectedTaskIds": {
-            "description": "Required for CONFIRM of a group: the explicit non-empty subset of proposed task IDs to apply atomically.",
+            "description": "Required for group and CREATE_NOTE confirmations. Only CREATE_NOTE permits an empty selection.",
             "type": "array",
             "nullable": true,
-            "minItems": 1,
+            "maxItems": 10,
             "uniqueItems": true,
             "items": { "type": "string", "format": "uuid" }
-          }
+          },
+          "noteEdit": { "$ref": "#/components/schemas/AgentNoteEdit" }
         }
       },
       "AgentStep": {
@@ -1718,11 +1739,10 @@
       },
       "AgentProposal": {
         "type": "object",
+        "description": "CREATE_NOTE requires note and changes. Task actions require taskId and after instead of note.",
         "required": [
           "id",
           "action",
-          "taskId",
-          "after",
           "expiresAt"
         ],
         "properties": {
@@ -1748,12 +1768,13 @@
             "$ref": "#/components/schemas/UserTask"
           },
           "changes": {
-            "description": "All changes in a group, including the first change represented by the legacy fields. Null for a single task.",
+            "description": "All group changes (2–10), or linked tasks for CREATE_NOTE (0–10). Null for a single task.",
             "type": "array",
             "nullable": true,
-            "minItems": 2,
+            "maxItems": 10,
             "items": { "$ref": "#/components/schemas/AgentChange" }
-          }
+          },
+          "note": { "$ref": "#/components/schemas/AgentNoteDraft" }
         }
       },
       "AgentReply": {
@@ -1795,12 +1816,13 @@
             "$ref": "#/components/schemas/UserTask"
           },
           "tasks": {
-            "description": "Tasks saved by a group confirmation, including when only one task was selected.",
+            "description": "Tasks saved by a group or note confirmation.",
             "type": "array",
             "nullable": true,
-            "minItems": 1,
+            "maxItems": 10,
             "items": { "$ref": "#/components/schemas/UserTask" }
-          }
+          },
+          "note": { "$ref": "#/components/schemas/Note" }
         }
       }
     }

@@ -12,9 +12,14 @@ public record AgentReply(
     @NotNull List<Citation> citations,
     AgentProposal proposal,
     UserTask task,
-    List<UserTask> tasks
+    List<UserTask> tasks,
+    Note note
 ) {
     public AgentReply(UUID threadId, AgentStatus status, String text, List<AgentStep> steps, List<Citation> citations, AgentProposal proposal, UserTask task) {
         this(threadId, status, text, steps, citations, proposal, task, null);
+    }
+
+    public AgentReply(UUID threadId, AgentStatus status, String text, List<AgentStep> steps, List<Citation> citations, AgentProposal proposal, UserTask task, List<UserTask> tasks) {
+        this(threadId, status, text, steps, citations, proposal, task, tasks, null);
     }
 }

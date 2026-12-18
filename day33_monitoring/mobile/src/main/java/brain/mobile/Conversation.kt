@@ -23,7 +23,8 @@ internal data class ChatDraft(
     val readOnly: Boolean = false,
     val blockedProposal: String? = null,
     val selectionProposal: String? = null,
-    val selectedIds: List<String>? = null
+    val selectedIds: List<String>? = null,
+    val noteEdit: AgentNoteEdit? = null
 )
 
 internal interface ChatStorage {
@@ -95,8 +96,33 @@ internal class ChatState(private val storage: ChatStorage, private val clock: ()
     fun localDrafts() = storage.drafts()
 
     fun selectedTasks(proposal: AgentProposal): List<String>? {
-        val ids = proposal.changes?.map { it.taskId } ?: return null
+        val ids = proposal.changes?.map { it.taskId } ?: return if (proposal.action == AgentAction.CREATE_NOTE) emptyList() else null
         return if (draft.selectionProposal == proposal.id) ids.filter { it in draft.selectedIds.orEmpty() } else ids
+    }
+
+    // Keep all titles while editing; unchecked rows must survive re-selection and rotation.
+    fun noteFields(proposal: AgentProposal): AgentNoteEdit {
+        val note = requireNotNull(proposal.note)
+        val changes = proposal.changes.orEmpty()
+        return draft.noteEdit?.takeIf { draft.selectionProposal == proposal.id && it.taskTitles.size == changes.size }
+            ?: AgentNoteEdit(note.title, note.text, changes.map { it.after.title })
+    }
+
+    fun editNote(proposalId: String, fields: AgentNoteEdit) {
+        if (busy || needsHistory || draft.readOnly) return
+        val pending = proposal()?.takeIf { it.id == proposalId && it.action == AgentAction.CREATE_NOTE } ?: return
+        if (fields.taskTitles.size != pending.changes.orEmpty().size) return
+        val ids = selectedTasks(pending)
+        edit { copy(selectionProposal = pending.id, selectedIds = ids, noteEdit = fields) }
+    }
+
+    fun checkedNote(proposal: AgentProposal): AgentNoteEdit? {
+        val fields = noteFields(proposal)
+        val selected = selectedTasks(proposal).orEmpty()
+        val titles = fields.taskTitles.filterIndexed { index, _ -> proposal.changes.orEmpty()[index].taskId in selected }
+        if (!validField(fields.title, 500) || !validField(fields.text, 50000) ||
+            titles.any { !validField(it, 2000) } || titles.map { it.trim { c -> Character.isWhitespace(c) } }.distinct().size != titles.size) return null
+        return fields.copy(taskTitles = titles)
     }
 
     fun selectTask(proposalId: String, taskId: String, checked: Boolean) {
@@ -106,7 +132,7 @@ internal class ChatState(private val storage: ChatStorage, private val clock: ()
         if (taskId !in ids) return
         val current = selectedTasks(pending).orEmpty()
         val selected = ids.filter { if (it == taskId) checked else it in current }
-        edit { copy(selectionProposal = pending.id, selectedIds = selected) }
+        edit { copy(selectionProposal = pending.id, selectedIds = selected, noteEdit = noteEdit.takeIf { selectionProposal == pending.id }) }
     }
 
     fun newThread() {
@@ -182,7 +208,7 @@ internal class ChatState(private val storage: ChatStorage, private val clock: ()
             if (result?.type == ConversationEventType.done && reply.matches(request.threadId, start.readOnly, turnStatuses)) {
                 turns += ConversationTurn(request.question, requireNotNull(reply), clock().toString(), start.readOnly)
                 emptyThreads -= thread
-                edit { copy(question = if (question == start.question) "" else question, selectionProposal = null, selectedIds = null) }
+                edit { copy(question = if (question == start.question) "" else question, selectionProposal = null, selectedIds = null, noteEdit = null) }
                 scrollRevision++
             } else warning = failure ?: if (result?.type == ConversationEventType.error) {
                 result.text.orEmpty().ifBlank { "Не удалось завершить ответ." }
@@ -201,7 +227,10 @@ internal class ChatState(private val storage: ChatStorage, private val clock: ()
         val pending = proposal()?.takeIf { it.id == proposalId } ?: return
         if (busy || needsHistory || (draft.readOnly && choice == AgentDecision.CONFIRM)) return
         val selected = if (choice == AgentDecision.CONFIRM) selectedTasks(pending) else null
-        if (selected != null && selected.isEmpty()) return
+        val noteEdit = if (choice == AgentDecision.CONFIRM && pending.action == AgentAction.CREATE_NOTE) {
+            checkedNote(pending) ?: return
+        } else null
+        if (selected != null && selected.isEmpty() && noteEdit == null) return
         deciding = true
         warning = null
         // If Android is killed during the request, never offer an automatic replay on restart.
@@ -209,7 +238,7 @@ internal class ChatState(private val storage: ChatStorage, private val clock: ()
         try {
             var rejected = false
             val reply = safely({}) {
-                try { send(AgentDecisionRequest(thread, pending.id, choice, selected)) }
+                try { send(AgentDecisionRequest(thread, pending.id, choice, selected, noteEdit)) }
                 catch (e: ApiError) { rejected = e.status == 404 || e.status == 409; throw e }
             }
             val expected = if (choice == AgentDecision.CONFIRM) AgentStatus.CONFIRMED else AgentStatus.CANCELLED
@@ -230,7 +259,10 @@ internal class ChatState(private val storage: ChatStorage, private val clock: ()
                     else -> "Ответ на решение не получен. История и задачи обновлены; повтор не отправлен."
                 }
             }
-        } finally { deciding = false }
+        } finally {
+            deciding = false
+            if (draft.noteEdit != null) edit { copy(noteEdit = null) }
+        }
     }
 
     private companion object {
@@ -246,22 +278,48 @@ private fun AgentReply?.matches(thread: String, readOnly: Boolean, statuses: Set
 internal fun AgentProposal.expiration(): Instant? = runCatching { Instant.parse(expiresAt) }.getOrNull()
 
 private fun AgentReply.matchesSelection(pending: AgentProposal, selected: List<String>?): Boolean {
+    if (pending.action == AgentAction.CREATE_NOTE) {
+        val id = pending.note?.id ?: return false
+        val saved: List<UserTask?> = tasks.orEmpty()
+        return note?.id == id && selected != null && saved.size == selected.size &&
+            saved.all { it?.noteId == id } && saved.map { it?.id }.toSet() == selected.toSet()
+    }
+    if (note != null) return false
     if (selected == null) return task?.id == pending.taskId && tasks == null
     val saved: List<UserTask?> = tasks ?: return false
     return saved.size == selected.size && saved.map { it?.id }.toSet() == selected.toSet()
 }
 
+internal fun AgentReply.savedLabel() = when {
+    note != null && tasks.isNullOrEmpty() -> "Заметка сохранена"
+    note != null -> "Заметка сохранена. Создано задач: ${tasks.orEmpty().size}"
+    else -> tasks?.let { "Сохранено задач: ${it.size}" } ?: "Задача сохранена"
+}
+
 internal fun AgentReply.displaySteps(): List<AgentStep> = steps.orEmpty().map { step ->
     if (!step.success || !step.summary.orEmpty().contains("Требуется подтверждение")) step
     else when (status) {
-        AgentStatus.CONFIRMED -> step.copy(summary = tasks?.let { "Сохранено задач: ${it.size}." } ?: "Задача сохранена.")
+        AgentStatus.CONFIRMED -> step.copy(summary = "${savedLabel()}.")
         AgentStatus.CANCELLED -> step.copy(summary = "Предложение отменено. Изменения не применены.")
         else -> step
     }
 }
 
+private fun validField(value: String?, max: Int) = !value.isNullOrBlank() && value.length <= max &&
+    '\u0000' !in value && value.codePoints().noneMatch { it in 0xD800..0xDFFF }
+
 private fun AgentProposal.previewIsComplete(): Boolean {
-    if (id.isNullOrBlank() || expiration() == null || !validChange(action, taskId, after, before)) return false
+    if (id.isNullOrBlank() || expiration() == null) return false
+    if (action == AgentAction.CREATE_NOTE) {
+        val draft = note ?: return false
+        val rows: List<AgentChange?> = changes.orEmpty()
+        return taskId == null && after == null && before == null && !draft.id.isNullOrBlank() &&
+            validField(draft.title, 500) && validField(draft.text, 50000) && rows.size <= 10 &&
+            rows.all { it != null && it.action == AgentAction.CREATE_TASK && validChange(it.action, it.taskId, it.after, it.before) &&
+                it.after == blankTask(draft.id).copy(title = it.after.title) && validField(it.after.title, 2000) } &&
+            rows.map { it?.taskId }.distinct().size == rows.size
+    }
+    if (note != null || taskId == null || after == null || !validChange(action, taskId, after, before)) return false
     val group: List<AgentChange?> = changes ?: return true
     return group.size in 2..10 && group.all { it != null && validChange(it.action, it.taskId, it.after, it.before) } &&
         group.first() == AgentChange(action, taskId, after, before) && group.map { it?.taskId }.distinct().size == group.size
@@ -272,7 +330,7 @@ private fun validChange(operation: AgentAction?, taskId: String?, proposed: Task
         proposed != null && previewFieldsPresent(proposed.title, proposed.priority) && when (operation) {
             AgentAction.CREATE_TASK -> before == null
             AgentAction.UPDATE_TASK -> before?.let { it.id == taskId && previewFieldsPresent(it.title, it.priority) } == true
-            null -> false
+            AgentAction.CREATE_NOTE, null -> false
         }
 }
 

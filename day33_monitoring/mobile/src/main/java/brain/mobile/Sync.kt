@@ -43,8 +43,19 @@ class BrainApplication : Application() {
             .addMigrations(taskMigration, taskDraftMigration).build())
     }
     @Synchronized internal fun syncLock(account: Identity): Mutex = mutexes.getOrPut(account.key()) { Mutex() }
-    internal suspend fun refreshTasks(account: Identity) = syncLock(account).withLock {
+    internal suspend fun refreshTasks(account: Identity, includeNotes: Boolean = false) = syncLock(account).withLock {
+        if (includeNotes) pullNotes(account)
         local(account).tasks.refresh(remote, account)
+    }
+    // Caller holds the account sync lock. Apply pages without submitting pending local edits.
+    internal suspend fun pullNotes(account: Identity) {
+        val local = local(account)
+        do {
+            val cursor = local.cursor()
+            val page = remote.request(account) { it.sync(cursor) }
+            if (page.hasMore && page.cursor <= cursor) throw IOException("Курсор не продвинулся")
+            local.apply(page)
+        } while (page.hasMore)
     }
     internal fun schedule(account: Identity, periodic: Boolean = true) {
         if (remote.identity.value != account) return
@@ -87,12 +98,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                         }
                     } finally { local.sending.value = null }
                 }
-                do {
-                    val cursor = local.cursor()
-                    val page = app.remote.request(account) { it.sync(cursor) }
-                    if (page.hasMore && page.cursor <= cursor) throw IOException("Курсор не продвинулся")
-                    local.apply(page)
-                } while (page.hasMore)
+                app.pullNotes(account)
                 local.tasks.sync(app.remote, account)
                 Result.success()
             } catch (_: NoSession) { Result.success() }

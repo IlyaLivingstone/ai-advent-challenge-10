@@ -18,7 +18,7 @@ PERIOD_HELP = "Не удалось определить период. Приме
 PERIOD = re.compile(r"(?<!\d)([0-9]{4}-[0-9]{2}-[0-9]{2})(?:\s+(?:по|до|\.\.)\s+([0-9]{4}-[0-9]{2}-[0-9]{2}))?(?!\d)")
 RELATIVE = re.compile(r"(?:за\s+)?(?:последни\w+\s+)?([0-9]{1,6})\s*(минут\w*|час\w*|день|дня|дней|сут\w*|недел\w*|[mhdw]\b)")
 DIAGNOSTIC = re.compile(r"^[\W_]*что[\W_]+происходит\b(?:[\W_]+с[\W_]+сервисом\b)?")
-TOOL_NAMES = ("search_notes", "list_tasks", "count_tasks", "create_task", "update_task", "batch_tasks")
+TOOL_NAMES = ("search_notes", "list_tasks", "count_tasks", "create_task", "update_task", "batch_tasks", "create_note")
 ERROR_TYPES = ("http_429", "http_5xx", "http_4xx", "http_other", "timeout", "transport",
                "invalid_response", "refused", "other")
 OPERATIONS = ("agent_intent", "agent_chat", "rag_answer", "note_enrich")
@@ -37,7 +37,7 @@ SIZE_LIMITS = {'stream_bytes': ('Поток SSE', 'байт'), 'event_chars': ('
                'body_bytes': ('Ответ JSON', 'байт'), 'body_chars': ('Ответ JSON', 'симв.')}
 TOOL_LABELS = {'list_tasks': 'Список задач', 'count_tasks': 'Подсчёт задач', 'search_notes': 'Поиск заметок',
                'create_task': 'Подготовка создания задачи', 'update_task': 'Подготовка изменения задачи',
-               'batch_tasks': 'Подготовка группы задач'}
+               'batch_tasks': 'Подготовка группы задач', 'create_note': 'Подготовка заметки и связанных задач'}
 OP_LABELS = {'agent_chat': 'Чат', 'agent_intent': 'Определение намерения',
              'rag_answer': 'Ответ по базе знаний', 'note_enrich': 'Обработка заметки'}
 UUID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")

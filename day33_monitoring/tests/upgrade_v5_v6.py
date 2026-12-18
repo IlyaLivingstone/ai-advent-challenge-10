@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-"""Disposable Day 32 V5 (eaad6c88) -> Day 33 V9 -> rollback -> V9 check.
+"""Disposable Day 32 V5 (eaad6c88) -> Day 33 V10 -> rollback -> V10 check.
 
 The stand uses one uniquely named pgvector/Postgres container on the chosen
 Docker context (default: the isolated NAS) and two existing API jars:
-Day 32 (V1-V5) and Day 33 (V1-V9). All data, accounts, passwords, tokens and
+Day 32 (V1-V5) and Day 33 (V1-V10). All data, accounts, passwords, tokens and
 notes are synthetic. No VPS, Telegram, provider, Day 32 container or production
 volume is contacted. The test container is removed on exit; Day 32 sources are
 never edited.
 
 Before running, build the jars without changing tracked files:
     (cd day32_product_agent && ./gradlew --no-daemon :backend:bootJar)   # V5 baseline at eaad6c88
-    (cd day33_monitoring && ./gradlew --no-daemon :backend:bootJar)      # V9 candidate
+    (cd day33_monitoring && ./gradlew --no-daemon :backend:bootJar)      # V10 candidate
 
 Usage:
     python3 tests/upgrade_v5_v6.py [--context nas] [--old-jar PATH] [--new-jar PATH]
         [--observe-current-build]
 
 Default mode is the final contract: the Web refresh cookie must keep working
-in both directions (old cookie -> V9, V9 cookie -> V5), so t12's compatible
+in both directions (old cookie -> V10, V10 cookie -> V5), so t12's compatible
 cookie name is required. `--observe-current-build` only records that known
 pre-t12 cookie break and still verifies Flyway/data/session/history.
 """
@@ -344,10 +344,10 @@ def main():
         require(jar.is_file(), f"нет jar: {jar}")
     old_migrations, new_migrations = jar_migrations(old_jar), jar_migrations(new_jar)
     require("V6" not in old_migrations, "old jar не должен содержать V6")
-    require({'V6', 'V7', 'V8', 'V9'} <= set(new_migrations), 'new jar должен содержать V6, V7, V8 и V9')
+    require({'V6', 'V7', 'V8', 'V9', 'V10'} <= set(new_migrations), 'new jar должен содержать V6, V7, V8, V9 и V10')
     require(all(old_migrations[v] == new_migrations[v] for v in ("V1", "V3", "V4", "V5")),
             "V1/V3/V4/V5 в jar различаются")
-    log("PASS: baseline jar V5 без V6, candidate jar V9; V1/V3/V4/V5 совпадают")
+    log("PASS: baseline jar V5 без V6, candidate jar V10; V1/V3/V4/V5 совпадают")
 
     docker = Docker(args.context)
     cookie = CookieChecker(args.observe_current_build)
@@ -436,24 +436,24 @@ def main():
         old.stop()
         processes.remove(old)
 
-        # ---------- Upgrade to V9 (Day 33) ----------
+        # ---------- Upgrade to V10 (Day 33) ----------
         new = ApiProcess(docker, new_jar, "day33-upgrade-qa", port, password, workdir, invite, monitor_token)
         processes.append(new)
         check_health(new, "day33-upgrade-qa")
-        require(flyway_version(docker, container) == "9", "Day33 не применил V9")
+        require(flyway_version(docker, container) == "10", "Day33 не применил V10")
         require(v6_present(docker, container), "V6-таблицы отсутствуют")
-        require("now at version v9" in new.log_text() or "now at version 9" in new.log_text(),
-                "в логе Day33 нет применения V9")
-        require(data_counts(docker, container) == counts_v5, "V9 изменил число строк V5")
+        require("now at version v10" in new.log_text() or "now at version 10" in new.log_text(),
+                "в логе Day33 нет применения V10")
+        require(data_counts(docker, container) == counts_v5, "V10 изменил число строк V5")
         api_new = Api(new.base)
         status, _, android_rotated = refresh_android(new.base, android_refresh)
         require(status == 200 and android_rotated.get("refreshToken"),
-                "Android refresh token Day32 не принят после V9")
+                "Android refresh token Day32 не принят после V10")
         android_refresh = android_rotated["refreshToken"]
         token = android_rotated["accessToken"]
         verify_data(api_new, token, state)
         monitoring_api(new, monitor_token)
-        log("PASS: Day33 применил V9 без потери строк; Android-сессия Day32 и история продолжились")
+        log("PASS: Day33 применил V10 без потери строк; Android-сессия Day32 и история продолжились")
         log("PASS: internal monitoring отвечает только с BRAIN_MONITOR_TOKEN (без/неверный — 401)")
 
         # Web cookie in the upgrade direction.
@@ -461,32 +461,32 @@ def main():
         new_name = cookie_name(login_pair)
         cookie.attrs(login_set_cookie, "Day33 login")
         cookie.require_final(new_name == cookie_name(old_cookie),
-                             f"cookie name {cookie_name(old_cookie)!r} → {new_name!r} после V9")
+                             f"cookie name {cookie_name(old_cookie)!r} → {new_name!r} после V10")
         status, rotated, set_cookie, _ = refresh_web(new.base, old_cookie)
         if status == 200:
-            require(rotated is not None and rotated != old_cookie, "cookie не ротирован после V9")
+            require(rotated is not None and rotated != old_cookie, "cookie не ротирован после V10")
             cookie.attrs(set_cookie, "Day33 refresh")
             cookie_for_v6 = rotated
         else:
-            cookie.require_final(False, f"старый Web cookie получил HTTP {status} после V9")
+            cookie.require_final(False, f"старый Web cookie получил HTTP {status} после V10")
             cookie_for_v6 = login_pair
         # Also check the newly logged-in cookie can be refreshed.
         status, rotated2, set_cookie2, _ = refresh_web(new.base, cookie_for_v6)
-        require(status == 200 and rotated2 and rotated2 != cookie_for_v6, "новый cookie V9 не обновился")
+        require(status == 200 and rotated2 and rotated2 != cookie_for_v6, "новый cookie V10 не обновился")
         cookie.attrs(set_cookie2, "Day33 second refresh")
         cookie_for_v6 = rotated2
         new.stop()
         processes.remove(new)
 
-        # ---------- Rollback to Day 32 on the V9 database ----------
+        # ---------- Rollback to Day 32 on the V10 database ----------
         rollback = ApiProcess(docker, old_jar, "eaad6c88-rollback", port, password, workdir, invite, monitor_token)
         processes.append(rollback)
         check_health(rollback, "eaad6c88-rollback")
         text = rollback.log_text()
-        require("Started BrainApplication" in text, "Day32 после V9 не стартовал")
+        require("Started BrainApplication" in text, "Day32 после V10 не стартовал")
         require("newer than the latest available migration" in text or "up to date" in text,
                 "в логе отката нет ожидаемого Flyway-предупреждения/проверки")
-        require(flyway_version(docker, container) == "9", "откат изменил историю Flyway")
+        require(flyway_version(docker, container) == "10", "откат изменил историю Flyway")
         require(v6_present(docker, container), "откат удалил V6-таблицы")
         require(data_counts(docker, container) == counts_v5, "откат изменил число строк V5")
         api_rollback = Api(rollback.base)
@@ -495,9 +495,9 @@ def main():
         android_refresh = android_rotated["refreshToken"]
         token = android_rotated["accessToken"]
         verify_data(api_rollback, token, state)
-        log("PASS: Day32 стартует на V9-БД (Flyway: version newer than latest, up to date), V6-таблицы сохранены")
+        log("PASS: Day32 стартует на V10-БД (Flyway: version newer than latest, up to date), V6-таблицы сохранены")
 
-        # V5 write after rollback must still work and survive the next V9.
+        # V5 write after rollback must still work and survive the next V10.
         state["note_text"] = "Синтетическая правка после отката V5"
         body = dict(note_body, text=state["note_text"], baseVersion=1)
         updated = api_rollback.call("PUT", "/notes/" + note_id, token=token, key=str(uuid4()), body=body)
@@ -511,7 +511,7 @@ def main():
             cookie.attrs(set_cookie, "Day32 rollback refresh")
             cookie_for_v5 = rotated
         else:
-            cookie.require_final(False, f"Web cookie V9 получил HTTP {status} после отката")
+            cookie.require_final(False, f"Web cookie V10 получил HTTP {status} после отката")
             # In the pre-t12 build the original Day 32 cookie is still valid in the old app.
             status_old, old_rotated, old_set, _ = refresh_web(rollback.base, old_cookie)
             if status_old == 200:
@@ -526,35 +526,35 @@ def main():
         rollback.stop()
         processes.remove(rollback)
 
-        # ---------- Re-upgrade to V9, including the write made during rollback ----------
+        # ---------- Re-upgrade to V10, including the write made during rollback ----------
         final = ApiProcess(docker, new_jar, "day33-upgrade-qa-final", port, password, workdir, invite, monitor_token)
         processes.append(final)
         check_health(final, "day33-upgrade-qa-final")
-        require(flyway_version(docker, container) == "9", "повторный V9 не видит историю 9")
+        require(flyway_version(docker, container) == "10", "повторный V10 не видит историю 10")
         require(v6_present(docker, container), "V6-таблицы исчезли")
-        require(data_counts(docker, container) == counts_v5, "повторный V9 изменил число строк V5")
+        require(data_counts(docker, container) == counts_v5, "повторный V10 изменил число строк V5")
         api_final = Api(final.base)
         status, _, android_rotated = refresh_android(final.base, android_refresh)
-        require(status == 200 and android_rotated.get("refreshToken"), "Android refresh после повторного V9 не принят")
+        require(status == 200 and android_rotated.get("refreshToken"), "Android refresh после повторного V10 не принят")
         token = android_rotated["accessToken"]
         verify_data(api_final, token, state)
         status, rotated, set_cookie, _ = refresh_web(final.base, cookie_for_v5)
         if status == 200:
-            require(rotated and rotated != cookie_for_v5, "cookie не ротирован после повторного V9")
+            require(rotated and rotated != cookie_for_v5, "cookie не ротирован после повторного V10")
             cookie.attrs(set_cookie, "Day33 re-upgrade refresh")
         else:
-            cookie.require_final(False, f"cookie отката получил HTTP {status} после повторного V9")
-        log("PASS: повторный V9 сохранил данные, включая запись после отката, и сессии")
+            cookie.require_final(False, f"cookie отката получил HTTP {status} после повторного V10")
+        log("PASS: повторный V10 сохранил данные, включая запись после отката, и сессии")
         final.stop()
         processes.remove(final)
 
         require(not cookie.issues, "cookie-совместимость не выполнена: " + "; ".join(cookie.issues))
         if cookie.notes:
             log("OBSERVED (ожидаемо до t12): " + "; ".join(cookie.notes))
-            log("PASS (observe mode): V5 → V9 → откат → V9: Flyway, данные, история, сессии; "
+            log("PASS (observe mode): V5 → V10 → откат → V10: Flyway, данные, история, сессии; "
                 "Web-cookie требует совместимого имени")
         else:
-            log("PASS: V5 → V9 → откат → V9: Flyway, данные, история, сессии и Web-cookie")
+            log("PASS: V5 → V10 → откат → V10: Flyway, данные, история, сессии и Web-cookie")
         return 0
     finally:
         for process in processes:

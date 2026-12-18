@@ -671,7 +671,7 @@ test('уточнение, отмена, однократное подтверж�
     decisions.push(body);
     if (body.decision === 'CANCEL') return route.fulfill({ json: agentReply(body.threadId, 'CANCELLED', 'Задача не изменена.') });
     await acknowledge;
-    const task = { ...proposal(true).after, id: agentId, version: 1, updatedAt: stamp };
+    const task = { ...proposal(true).after!, id: agentId, version: 1, updatedAt: stamp };
     state.tasks.set(task.id, task);
     return route.fulfill({ json: agentReply(body.threadId, 'CONFIRMED', 'Новая задача сохранена.', { task }) });
   });
@@ -835,6 +835,107 @@ for (const mode of ['all', 'subset', 'cancel'] as const) {
   });
 }
 
+for (const mode of ['subset', 'uncheck', 'empty', 'cancel', 'history'] as const) {
+  test(`эковата: создание заметки с телефона — ${mode}`, async ({ context, page }, testInfo) => {
+    const width = mode === 'subset' ? 320 : 390;
+    await page.setViewportSize({ width, height: 844 });
+    const { state, update } = await mock(context, []);
+    const decisions: AgentDecisionRequest[] = [];
+    const question = 'Создай заметку об утеплении бревенчатого дома 9 × 9 с мансардой эковатой и список задач.';
+    const draft = { id: agentId, title: 'Утепление эковатой', text: 'Бревенчатый дом 9 × 9 с мансардой.' };
+    const changes = (mode === 'empty' ? [] : ['Обследовать стены', 'Замерить площадь', 'Сравнить сметы']).map((title, i) => ({
+      action: 'CREATE_TASK' as const, taskId: `00000000-0000-4000-8000-00000000000${i + 1}`,
+      after: { title, baseVersion: 0, priority: 'NORMAL' as const, done: false, noteId: draft.id },
+    }));
+    const proposal: AgentProposal = { id: proposalId, action: 'CREATE_NOTE', changes, note: draft, taskId: null, after: null,
+      expiresAt: new Date(Date.now() + 120_000).toISOString() };
+    await context.route('**/api/v1/conversations/stream', route => {
+      const { threadId } = route.request().postDataJSON();
+      return route.fulfill(done(agentReply(threadId, 'PROPOSAL', 'Проверьте заметку.', { proposal })));
+    });
+    await context.route('**/api/v1/agent/decision', async route => {
+      const body = route.request().postDataJSON() as AgentDecisionRequest;
+      decisions.push(body);
+      if (body.decision === 'CANCEL') return route.fulfill({ json: agentReply(body.threadId, 'CANCELLED', 'Ничего не создано.') });
+      if (mode === 'subset' && decisions.length === 1) return route.abort('failed');
+      const { title, text, taskTitles } = body.noteEdit!;
+      const note = { ...fixture(), id: draft.id, title, text, tasks: [] };
+      const tasks = body.selectedTaskIds!.map((id, i) => ({ ...changes.find(item => item.taskId === id)!.after,
+        id, title: taskTitles[i], version: 1, updatedAt: stamp }));
+      update('one', note);
+      for (const task of tasks) state.tasks.set(task.id, task);
+      const reply = agentReply(body.threadId, 'CONFIRMED', 'Готово.', { note, tasks });
+      if (mode === 'history') {
+        await context.route(`**/api/v1/conversations/${body.threadId}`, history => history.fulfill({ json: [{ question, reply, createdAt: stamp, readOnly: false }] }));
+        return route.abort('failed');
+      }
+      return route.fulfill({ json: reply });
+    });
+    await page.goto('/'); await login(page);
+    const nav = page.getByRole('navigation', { name: 'Навигация телефона' });
+    await nav.getByRole('button', { name: 'Чат' }).click();
+    await page.getByLabel('Сообщение в чат').fill(question);
+    await page.getByRole('button', { name: 'Отправить' }).click();
+    const card = page.getByRole('region', { name: 'Предложение агента' });
+    const title = card.getByLabel('Название заметки'), text = card.getByLabel('Текст заметки');
+    const confirm = card.getByRole('button', { name: /Создать заметку/ });
+    const boxes = card.getByRole('checkbox');
+    await expect(title).toHaveValue(draft.title); await expect(text).toHaveValue(draft.text);
+    await expect(title).toHaveCSS('font-size', '16px'); await expect(boxes).toHaveCount(changes.length);
+    expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    if (mode === 'history') await page.screenshot({ path: testInfo.outputPath('note-390.png') });
+    const editedTitle = 'Утепление дома эковатой', editedText = `${draft.text}\nПроверить и перекрытия.`;
+    await title.fill('  '); await expect(confirm).toBeDisabled(); await title.fill(editedTitle);
+    await text.fill(''); await expect(confirm).toBeDisabled(); await text.fill(editedText);
+    const first = card.getByLabel('Название задачи 1');
+    if (mode === 'subset') {
+      await first.focus();
+      await page.evaluate(() => {
+        const vp = window.visualViewport!;
+        Object.defineProperty(vp, 'height', { configurable: true, value: 380 });
+        vp.dispatchEvent(new Event('resize'));
+      });
+      await expect(nav).toBeHidden(); await expect(first).toBeInViewport({ ratio: 1 });
+      await page.evaluate(() => {
+        const vp = window.visualViewport!;
+        Reflect.deleteProperty(vp, 'height'); vp.dispatchEvent(new Event('resize'));
+      });
+      await expect(nav).toBeVisible();
+      await first.fill('  Замерить площадь  '); await expect(confirm).toBeDisabled();
+      await boxes.nth(1).uncheck(); await expect(confirm).toBeEnabled();
+      await first.fill('Проверить стены и перекрытия'); await boxes.first().uncheck(); await expect(first).toBeDisabled();
+      await boxes.first().check(); await expect(first).toHaveValue('Проверить стены и перекрытия');
+    }
+    if (mode === 'uncheck') for (const box of await boxes.all()) await box.uncheck();
+    expect(decisions).toHaveLength(0);
+    if (mode === 'cancel') {
+      await card.getByRole('button', { name: 'Отменить' }).click();
+      await expect(card).toHaveCount(0);
+      expect(decisions).toEqual([{ decision: 'CANCEL', proposalId, threadId: expect.any(String) }]);
+      return;
+    }
+    await confirm.click();
+    if (mode === 'subset') {
+      await expect(title).toBeDisabled(); await expect(text).toBeDisabled(); await expect(first).toBeDisabled();
+      await expect(boxes.first()).toBeDisabled();
+      await card.getByRole('button', { name: 'Повторить подтверждение' }).click();
+    }
+    await expect(card).toHaveCount(0);
+    const chosen = mode === 'subset' ? [changes[0], changes[2]] : mode === 'uncheck' ? [] : changes;
+    const names = mode === 'subset' ? ['Проверить стены и перекрытия', 'Сравнить сметы'] : chosen.map(change => change.after.title);
+    expect(decisions).toHaveLength(mode === 'subset' ? 2 : 1);
+    expect(decisions[0]).toMatchObject({ decision: 'CONFIRM', proposalId, selectedTaskIds: chosen.map(change => change.taskId),
+      noteEdit: { title: editedTitle, text: editedText, taskTitles: names } });
+    if (mode === 'subset') expect(decisions[1]).toEqual(decisions[0]);
+    await expect(page.locator('.agent-saved li')).toHaveText(names);
+    await page.getByRole('button', { name: /Открыть заметку/ }).click();
+    await expect(page.getByLabel('Заголовок')).toHaveValue(editedTitle);
+    await expect(page.getByLabel('Текст заметки')).toHaveValue(editedText);
+    await nav.getByRole('button', { name: 'Задачи' }).click();
+    await expect(page.locator('.task-row-open')).toHaveCount(chosen.length);
+  });
+}
+
 test('навигация одинакова во всех разделах и доходит до края экрана', async ({ context, page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mock(context); await page.goto('/'); await login(page);
@@ -880,12 +981,21 @@ test('экранная клавиатура: поле ввода следует 
   const bounds = (await field.boundingBox())!;
   expect(bounds.y + bounds.height).toBeLessThanOrEqual(523);
   expect(bounds.y + bounds.height).toBeGreaterThan(510);
+  // Model Safari scrolling the page itself when focusing the input.
+  await page.evaluate(() => {
+    document.body.style.minHeight = 'calc(100vh + 47px)';
+    window.scrollTo(0, 47);
+  });
+  expect(await page.evaluate(() => window.scrollY)).toBe(47);
   await page.evaluate(() => {
     const vp = window.visualViewport!;
     Reflect.deleteProperty(vp, 'height'); Reflect.deleteProperty(vp, 'offsetTop');
     vp.dispatchEvent(new Event('resize'));
   });
   await expect(nav).toBeVisible();
-  expect(await shellBottom()).toBe(844);
+  await expect.poll(shellBottom).toBe(844);
+  // Safari may apply one last scroll after the resize event.
+  await page.evaluate(() => window.scrollTo(0, 47));
+  await expect.poll(shellBottom).toBe(844);
   await expect(field).toHaveValue('Что запланировано на сегодня?');
 });

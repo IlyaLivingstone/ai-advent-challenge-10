@@ -5,6 +5,8 @@ import brain.client.AgentAction
 import brain.client.AgentChange
 import brain.client.AgentDecision
 import brain.client.AgentDecisionRequest
+import brain.client.AgentNoteDraft
+import brain.client.AgentNoteEdit
 import brain.client.AgentProposal
 import brain.client.AgentReply
 import brain.client.AgentStatus
@@ -16,7 +18,9 @@ import brain.client.ConversationRequest
 import brain.client.ConversationSummary
 import brain.client.ConversationTurn
 import brain.client.EventType
+import brain.client.Note
 import brain.client.NoteWrite
+import brain.client.Processing
 import brain.client.TaskPriority
 import brain.client.TaskWrite
 import brain.client.UserTask
@@ -401,6 +405,71 @@ class MobileTest {
         edit { copy(question = "Назначь обеим срок 19 января") }
         val steps = listOf(AgentStep("update_task", "Подготовлено изменений: 2. Требуется подтверждение.", true))
         ask { flowOf(done(AgentReply(thread, AgentStatus.PROPOSAL, "Изменить срок?", steps, emptyList(), proposal))) }
+    }
+
+    private fun noteProposal(): AgentProposal {
+        val note = AgentNoteDraft(newId(), "Дом", "Утепление")
+        val changes = listOf(stored, second).map {
+            AgentChange(AgentAction.CREATE_TASK, it.id, blankTask(note.id).copy(title = it.title))
+        }
+        return AgentProposal(newId(), AgentAction.CREATE_NOTE, expiresAt = "2099-01-02T00:00:00Z", changes = changes, note = note)
+    }
+
+    private fun savedNote(id: String, edit: AgentNoteEdit) = Note(id, 1L, stored.updatedAt, stored.updatedAt,
+        edit.text, edit.title, emptyList(), favorite = false, archived = false, privateNote = false,
+        tasks = emptyList(), status = Processing.PENDING)
+
+    @Test fun noteEditRestoresAndOnlySendsTitlesMatchingCheckedIds() = runBlocking {
+        val storage = MemoryChatStorage()
+        val chat = ChatState(storage)
+        val proposal = noteProposal()
+        val id = requireNotNull(proposal.note).id
+        chat.offer(proposal)
+        val fields = AgentNoteEdit("Проект", "Утепление дома", listOf("Расчёт", " Расчёт "))
+        chat.editNote(proposal.id, fields)
+        chat.decide(proposal.id, AgentDecision.CONFIRM, { error("duplicates") }, { error("history") }, { error("sync") })
+        assertNull(chat.draft.blockedProposal)
+        chat.selectTask(proposal.id, stored.id, false)
+        val restored = ChatState(storage)
+        restored.loadHistory { chat.turns }
+        assertEquals(fields, restored.noteFields(proposal))
+        val edit = fields.copy(taskTitles = listOf(fields.taskTitles.last()))
+        val note = savedNote(id, edit)
+        var refresh = 0
+        restored.decide(proposal.id, AgentDecision.CONFIRM, {
+            assertEquals(AgentDecisionRequest(chat.thread, proposal.id, AgentDecision.CONFIRM, listOf(second.id), edit), it)
+            AgentReply(chat.thread, AgentStatus.CONFIRMED, "Сохранено", emptyList(), emptyList(),
+                tasks = listOf(second.copy(noteId = id, title = edit.taskTitles.single())), note = note)
+        }, { error("history") }, { refresh++ })
+        assertEquals(1, refresh)
+        assertEquals(note, restored.turns.single().reply.note)
+        assertNull(restored.draft.noteEdit)
+        assertNull(restored.proposal())
+    }
+
+    @Test fun noteWithoutTasksRequiresExplicitEmptyListsAndCancelSendsNeither() = runBlocking {
+        val proposal = noteProposal()
+        for (changes in listOf<List<AgentChange>?>(proposal.changes, emptyList(), null)) {
+            val chat = ChatState(MemoryChatStorage())
+            chat.offer(proposal.copy(changes = changes))
+            changes.orEmpty().forEach { chat.selectTask(proposal.id, it.taskId, false) }
+            val edit = AgentNoteEdit("Дом", "Утепление", emptyList())
+            chat.decide(proposal.id, AgentDecision.CONFIRM, {
+                assertEquals(AgentDecisionRequest(chat.thread, proposal.id, AgentDecision.CONFIRM, emptyList(), edit), it)
+                AgentReply(chat.thread, AgentStatus.CONFIRMED, "Сохранено", emptyList(), emptyList(),
+                    note = savedNote(requireNotNull(proposal.note).id, edit), tasks = emptyList())
+            }, { error("history") }, {})
+            assertEquals("Заметка сохранена", chat.turns.single().reply.savedLabel())
+        }
+        val chat = ChatState(MemoryChatStorage())
+        chat.offer(proposal)
+        chat.editNote(proposal.id, chat.noteFields(proposal).copy(text = " "))
+        assertNull(chat.checkedNote(proposal))
+        chat.decide(proposal.id, AgentDecision.CANCEL, {
+            assertEquals(AgentDecisionRequest(chat.thread, proposal.id, AgentDecision.CANCEL), it)
+            AgentReply(chat.thread, AgentStatus.CANCELLED, "Отменено", emptyList(), emptyList())
+        }, { error("history") }, { error("sync") })
+        assertEquals(AgentStatus.CANCELLED, chat.turns.single().reply.status)
     }
 
     @Test fun groupSelectionSurvivesHistoryAndSendsOnlyCheckedTasksOnce() = runBlocking {

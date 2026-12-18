@@ -5,10 +5,10 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -131,28 +131,40 @@ class ConversationStore {
                 : decision.task() == null ? List.<UserTask>of() : List.of(decision.task());
         var versions = new HashMap<UUID, Long>();
         for (var task : saved) versions.put(task.id(), task.version());
-        var candidates = saved.stream().map(t -> new AgentTurnTools.Candidate(t.id(), "task",
-                AgentTurnTools.clip(t.title(), 100))).toList();
+        var candidates = new ArrayList<AgentTurnTools.Candidate>();
+        var noteVersions = new HashMap<UUID, Long>();
+        var note = decision.note();
+        if (note != null) {
+            noteVersions.put(note.id(), note.version());
+            candidates.add(new AgentTurnTools.Candidate(note.id(), "note", AgentTurnTools.clip(note.title(), 100)));
+        }
+        for (var t : saved) candidates.add(new AgentTurnTools.Candidate(t.id(), "task", AgentTurnTools.clip(t.title(), 100)));
         // Advance all selected dependencies before the BEFORE_COMMIT invalidation listeners run.
         // Unselected tasks remain sources at their original versions.
         db.update("""
                 UPDATE conversation_turns SET reply=?::jsonb - 'proposal', assistant_context=?,
-                       task_versions=task_versions || ?::jsonb
+                       task_versions=task_versions || ?::jsonb, note_versions=note_versions || ?::jsonb
                 WHERE owner_id=? AND thread_id=? AND proposal_id=? AND NOT read_only
                 """, encode(reply), assistant(reply.status(), reply.text(), candidates, false),
-                encode(versions), owner, thread, proposal);
+                encode(versions), encode(noteVersions), owner, thread, proposal);
         return reply;
     }
 
-    AgentReply replayGroup(UUID owner, UUID thread, UUID proposal, Set<UUID> selected) {
+    AgentReply replayGroup(UUID owner, AgentDecisionRequest request) {
         // Return the original result, never reconstruct a new approval from client-supplied task IDs.
         var reply = db.query("""
                 SELECT reply FROM visible_conversation_turns
                 WHERE owner_id=? AND thread_id=? AND proposal_id=? AND NOT read_only
-                """, (rs, i) -> decode(rs.getString(1)), owner, thread, proposal).stream().findFirst()
+                """, (rs, i) -> decode(rs.getString(1)), owner, request.threadId(), request.proposalId()).stream().findFirst()
                 .orElseThrow(() -> ApiFailure.conflict(null));
+        var selected = request.selectedTaskIds();
         if (reply.status() != AgentStatus.CONFIRMED || reply.tasks() == null || reply.tasks().size() != selected.size()
                 || !reply.tasks().stream().allMatch(task -> selected.contains(task.id()))) throw ApiFailure.conflict(null);
+        var edit = request.noteEdit();
+        if ((reply.note() == null) != (edit == null)) throw ApiFailure.invalid();
+        if (edit != null && (!reply.note().title().equals(edit.title()) || !reply.note().text().equals(edit.text())
+                || !reply.tasks().stream().allMatch(t -> t.title().equals(edit.taskTitles().get(selected.indexOf(t.id()))))))
+            throw ApiFailure.conflict(null);
         return reply;
     }
 
@@ -188,11 +200,11 @@ class ConversationStore {
 
     private static AgentReply resolved(AgentReply original, AgentReply decision) {
         var steps = original.steps().stream().map(step -> switch (step.tool()) {
-            case "create_task", "update_task", "batch_tasks" -> new AgentStep(step.tool(), decision.text(), step.success());
+            case "create_task", "update_task", "batch_tasks", "create_note" -> new AgentStep(step.tool(), decision.text(), step.success());
             default -> step;
         }).toList();
         return new AgentReply(original.threadId(), decision.status(), decision.text(), steps, original.citations(),
-                null, decision.task(), decision.tasks());
+                null, decision.task(), decision.tasks(), decision.note());
     }
 
     String assistant(AgentStatus status, String text, List<AgentTurnTools.Candidate> candidates, boolean readOnly) {

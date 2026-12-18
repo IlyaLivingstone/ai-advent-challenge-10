@@ -73,21 +73,36 @@ internal fun ChatScreen(app: BrainApplication, account: Identity, chat: ChatStat
                         val active = i == chat.turns.lastIndex && proposal?.id == shown.id
                         val selectable = active && !chat.busy && !chat.needsHistory && !chat.draft.readOnly
                         val selected = chat.selectedTasks(shown)
-                        TaskPreview(shown, open, selected, selectable) { taskId, checked ->
+                        val creatingNote = shown.action == AgentAction.CREATE_NOTE
+                        val valid = if (creatingNote) chat.checkedNote(shown) != null else selected?.isEmpty() != true
+                        if (creatingNote) NotePreview(shown, chat, selected.orEmpty(), selectable)
+                        else TaskPreview(shown, open, selected, selectable) { taskId, checked ->
                             chat.selectTask(shown.id, taskId, checked)
                         }
+                        Expiration(shown)
                         if (active || chat.deciding && i == chat.turns.lastIndex) {
+                            if (creatingNote && !valid) Warning("Заполните заголовок, текст и названия выбранных задач. Названия задач не должны повторяться.")
                             Text(when {
                                 chat.deciding -> "Отправляем решение…"
                                 chat.draft.readOnly -> "Подтверждение недоступно в режиме чтения."
                                 else -> "Изменения применяются только после подтверждения."
                             })
-                            val decide: (AgentDecision) -> Unit = { choice -> scope.launch {
-                                chat.decide(shown.id, choice, { app.remote.agentDecision(account, it) }, fetchHistory) { app.refreshTasks(account) }
-                            } }
+                            val decide: (AgentDecision) -> Unit = { choice ->
+                                focus.clearFocus()
+                                scope.launch {
+                                    chat.decide(shown.id, choice, { app.remote.agentDecision(account, it) }, fetchHistory) {
+                                        app.refreshTasks(account, includeNotes = creatingNote)
+                                    }
+                                }
+                            }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(enabled = selectable && selected?.isEmpty() != true, onClick = { decide(AgentDecision.CONFIRM) }) {
-                                    Text(if (selected == null) "Подтвердить" else "Подтвердить (${selected.size} из ${shown.changes.orEmpty().size})")
+                                Button(enabled = selectable && valid, onClick = { decide(AgentDecision.CONFIRM) }) {
+                                    Text(when {
+                                        creatingNote && selected.isNullOrEmpty() -> "Создать только заметку"
+                                        creatingNote -> "Создать заметку и задачи (${selected.orEmpty().size})"
+                                        selected == null -> "Подтвердить"
+                                        else -> "Подтвердить (${selected.size} из ${shown.changes.orEmpty().size})"
+                                    })
                                 }
                                 OutlinedButton(enabled = active && !chat.busy, onClick = { decide(AgentDecision.CANCEL) }) {
                                     Text(if (selected == null) "Отменить" else "Отменить всё")
@@ -207,13 +222,18 @@ private fun ReplyDetails(reply: AgentReply, open: (String) -> Unit) {
         else -> {
             val label = when (reply.status) {
                 AgentStatus.CLARIFY -> "Нужно уточнение"
-                AgentStatus.CONFIRMED -> reply.tasks?.let { "Сохранено задач: ${it.size}" } ?: "Задача сохранена"
+                AgentStatus.CONFIRMED -> reply.savedLabel()
                 AgentStatus.CANCELLED -> "Предложение отменено"
                 else -> null
             }
             label?.let { Text(it, style = MaterialTheme.typography.labelLarge) }
             if (!reply.text.isNullOrBlank()) Text(reply.text)
-            if (reply.status == AgentStatus.CONFIRMED) reply.tasks.orEmpty().forEach { task -> Text("• ${task.title}") }
+            if (reply.status == AgentStatus.CONFIRMED) {
+                reply.note?.let { note ->
+                    TextButton(onClick = { open(note.id) }) { Text("Открыть заметку: ${note.title.orEmpty()}") }
+                }
+                reply.tasks.orEmpty().forEach { task -> Text("• ${task.title}") }
+            }
         }
     }
     Steps(reply.displaySteps())
@@ -241,9 +261,36 @@ private fun Sources(citations: List<Citation>, open: (String) -> Unit) {
 }
 
 @Composable
+private fun NotePreview(proposal: AgentProposal, chat: ChatState, selected: List<String>, enabled: Boolean) {
+    val fields = chat.noteFields(proposal)
+    Text("Новая заметка", style = MaterialTheme.typography.titleMedium)
+    OutlinedTextField(fields.title, { if (it.length <= 500) chat.editNote(proposal.id, fields.copy(title = it)) },
+        label = { Text("Заголовок") }, modifier = Modifier.fillMaxWidth(), enabled = enabled, singleLine = true)
+    OutlinedTextField(fields.text, { if (it.length <= 50000) chat.editNote(proposal.id, fields.copy(text = it)) },
+        label = { Text("Текст заметки") }, modifier = Modifier.fillMaxWidth(), enabled = enabled, minLines = 3, maxLines = 8)
+    if (!proposal.changes.isNullOrEmpty()) Text("Выберите задачи для этой заметки. Можно снять все отметки.")
+    proposal.changes.orEmpty().forEachIndexed { index, change ->
+        val checked = change.taskId in selected
+        Row(Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, role = Role.Checkbox,
+            onValueChange = { chat.selectTask(proposal.id, change.taskId, it) }).heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Checkbox(checked, onCheckedChange = null, enabled = enabled)
+            Text("Создать задачу ${index + 1}")
+        }
+        OutlinedTextField(fields.taskTitles[index], { title ->
+            if (title.length <= 2000) {
+                val titles = fields.taskTitles.toMutableList().apply { this[index] = title }
+                chat.editNote(proposal.id, fields.copy(taskTitles = titles))
+            }
+        }, label = { Text("Название задачи ${index + 1}") }, modifier = Modifier.fillMaxWidth(),
+            enabled = enabled && checked, maxLines = 4)
+    }
+}
+
+@Composable
 private fun TaskPreview(proposal: AgentProposal, open: (String) -> Unit, selected: List<String>?,
                         enabled: Boolean, select: (String, Boolean) -> Unit) {
-    val changes = proposal.changes ?: listOf(AgentChange(proposal.action, proposal.taskId, proposal.after, proposal.before))
+    val changes = proposal.changes ?: listOf(AgentChange(proposal.action, proposal.taskId ?: return, proposal.after ?: return, proposal.before))
     if (selected != null && enabled) Text("Отметьте задачи, которые хотите сохранить. Остальные останутся без изменений.")
     changes.forEachIndexed { index, change ->
         HorizontalDivider()
@@ -262,6 +309,10 @@ private fun TaskPreview(proposal: AgentProposal, open: (String) -> Unit, selecte
         if (before == null) Text("До: задачи ещё нет") else TaskPreviewFields("До", before.write(), open)
         TaskPreviewFields("После", change.after, open)
     }
+}
+
+@Composable
+private fun Expiration(proposal: AgentProposal) {
     val expires = remember(proposal.expiresAt) {
         runCatching { DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss z", Locale.getDefault())
             .withZone(ZoneId.systemDefault()).format(Instant.parse(proposal.expiresAt)) }.getOrDefault(proposal.expiresAt)
