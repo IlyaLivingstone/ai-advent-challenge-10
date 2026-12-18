@@ -757,3 +757,105 @@ test('агент: сбой инструмента, потеря ответа, р
   await expect(page.getByRole('button', { name: 'Подтвердить' })).toBeDisabled();
   expect(decisions).toHaveLength(2);
 });
+
+for (const mode of ['all', 'subset', 'cancel'] as const) {
+  test(`мобильный чат: групповое подтверждение ${mode}`, async ({ context, page }, testInfo) => {
+    const width = mode === 'subset' ? 320 : 390;
+    await page.setViewportSize({ width, height: 844 });
+    await page.addInitScript(() => localStorage.setItem('second-brain:theme', 'dark'));
+    const { state } = await mock(context);
+    const first = [...state.tasks.values()][0];
+    const second = { ...first, title: 'Согласовать палитру', id: agentId, dueDate: '2026-12-21' };
+    state.tasks.set(second.id, second);
+    const decisions: AgentDecisionRequest[] = [];
+    const changes = [first, second].map(before => ({ before, taskId: before.id, action: 'UPDATE_TASK' as const,
+      after: { ...before, baseVersion: before.version, dueDate: '2026-12-19' } }));
+    const proposal = { ...changes[0], changes, id: proposalId, expiresAt: new Date(Date.now() + 120_000).toISOString() };
+    await context.route('**/api/v1/conversations/stream', route => {
+      const { threadId } = route.request().postDataJSON() as ConversationRequest;
+      return route.fulfill(done(agentReply(threadId, 'PROPOSAL', 'Проверьте новые сроки двух задач.', {
+        proposal, steps: [{ tool: 'batch_tasks', success: true, summary: 'Требуется подтверждение.' }],
+      })));
+    });
+    await context.route('**/api/v1/agent/decision', route => {
+      const body = route.request().postDataJSON() as AgentDecisionRequest;
+      decisions.push(body);
+      if (mode === 'cancel') return route.fulfill({ json: agentReply(body.threadId, 'CANCELLED', 'Задачи не изменены.') });
+      if (mode === 'subset' && decisions.length === 1) return route.abort('failed');
+      const tasks = changes.filter(item => body.selectedTaskIds?.includes(item.taskId)).map(({ after }) => ({ ...after, version: 2 }));
+      for (const task of tasks) state.tasks.set(task.id, task);
+      return route.fulfill({ json: agentReply(body.threadId, 'CONFIRMED', 'Срок установлен на 19 декабря.', { tasks }) });
+    });
+    await page.goto('/'); await login(page);
+    const nav = page.getByRole('navigation', { name: 'Навигация телефона' });
+    await nav.getByRole('button', { name: 'Чат' }).click();
+    const question = page.getByLabel('Сообщение в чат');
+    await expect(question).toHaveCSS('font-size', '16px');
+    expect((await page.getByRole('log').boundingBox())!.height).toBeGreaterThan(650);
+    await question.fill('Первая строка\nВторая строка\nТретья строка');
+    expect((await question.boundingBox())!.height).toBeGreaterThan(70);
+    await question.fill('Сделай им срок 19 декабря');
+    await page.getByRole('button', { name: 'Отправить' }).click();
+    const card = page.getByRole('region', { name: 'Предложение агента' });
+    const choices = card.getByRole('checkbox');
+    await expect(choices).toHaveCount(2);
+    await expect(choices.first()).toBeChecked(); await expect(choices.last()).toBeChecked();
+    await expect(card).toContainText('ДоБез срока'); await expect(card).toContainText('До21.12.2026');
+    await expect(card.getByText('После19.12.2026', { exact: true })).toHaveCount(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const confirm = card.getByRole('button', { name: /Подтвердить/ });
+    if (mode === 'all') {
+      await expect(confirm).toBeInViewport();
+      await page.screenshot({ path: testInfo.outputPath('group-390.png') });
+      const readOnly = page.getByRole('checkbox', { name: 'Только чтение' });
+      await readOnly.check(); await expect(confirm).toBeDisabled(); await readOnly.uncheck();
+    }
+    if (mode === 'subset') {
+      await choices.first().uncheck(); await choices.last().uncheck(); await expect(confirm).toBeDisabled();
+      await choices.last().check(); await expect(confirm).toHaveText('Подтвердить (1)');
+    }
+    expect(decisions).toHaveLength(0);
+    if (mode === 'cancel') await card.getByRole('button', { name: 'Отменить' }).click();
+    else await confirm.click();
+    if (mode === 'subset') {
+      await expect(choices.first()).toBeDisabled(); await expect(choices.first()).not.toBeChecked();
+      await card.getByRole('button', { name: 'Повторить подтверждение' }).click();
+    }
+    await expect(card).toHaveCount(0);
+    await page.getByText('Шаги · 1', { exact: true }).click();
+    await expect(page.getByText('Требуется подтверждение.')).toHaveCount(0);
+    await expect(page.getByText(mode === 'cancel' ? 'Изменения отменены.' : 'Подтверждённые изменения сохранены.')).toBeVisible();
+    if (mode === 'all') await page.screenshot({ path: testInfo.outputPath('saved-390.png') });
+    expect(decisions).toHaveLength(mode === 'subset' ? 2 : 1);
+    expect(decisions[0].selectedTaskIds).toEqual(mode === 'cancel' ? undefined : mode === 'all' ? [first.id, second.id] : [second.id]);
+    if (mode === 'subset') expect(decisions[0]).toEqual(decisions[1]);
+    await nav.getByRole('button', { name: 'Задачи' }).click();
+    await expect(page.locator('.task-row-open time[datetime="2026-12-19"]')).toHaveCount(mode === 'all' ? 2 : mode === 'subset' ? 1 : 0);
+  });
+}
+
+test('экранная клавиатура: поле ввода следует за visualViewport, закрытие возвращает навигацию', async ({ context, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mock(context); await page.goto('/'); await login(page);
+  const nav = page.getByRole('navigation', { name: 'Навигация телефона' });
+  await nav.getByRole('button', { name: 'Чат' }).click();
+  const field = page.getByLabel('Сообщение в чат');
+  await field.fill('Что запланировано на сегодня?');
+  await page.evaluate(() => {
+    const vp = window.visualViewport!;
+    Object.defineProperty(vp, 'height', { configurable: true, value: 490 });
+    Object.defineProperty(vp, 'offsetTop', { configurable: true, value: 33 });
+    vp.dispatchEvent(new Event('resize'));
+  });
+  await expect(nav).toBeHidden();
+  const bounds = (await field.boundingBox())!;
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(523);
+  expect(bounds.y + bounds.height).toBeGreaterThan(510);
+  await page.evaluate(() => {
+    const vp = window.visualViewport!;
+    Reflect.deleteProperty(vp, 'height'); Reflect.deleteProperty(vp, 'offsetTop');
+    vp.dispatchEvent(new Event('resize'));
+  });
+  await expect(nav).toBeVisible();
+  await expect(field).toHaveValue('Что запланировано на сегодня?');
+});

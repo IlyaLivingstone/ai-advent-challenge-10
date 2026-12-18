@@ -26,7 +26,7 @@ import java.util.function.Supplier;
 /** One synchronous callback bound to a single authenticated turn. Callbacks never write. */
 final class AgentTurnTools implements Agent.Tools {
     record Candidate(UUID id, String kind, String title) {}
-    private static final Set<String> TOOLS = Set.of("search_notes", "list_tasks", "count_tasks", "create_task", "update_task");
+    private static final Set<String> WRITES = Set.of("create_task", "update_task", "batch_tasks");
     private static final Set<String> TASK_FILTERS = Set.of("query", "noteId", "done", "dueDate", "priority");
     private static final int MAX_CALLS = 6, MAX_RESULT = 19_000;
     private static final String FAILED_TOOL = "Не удалось выполнить инструмент. Проверьте параметры или уточните запрос.";
@@ -91,8 +91,8 @@ final class AgentTurnTools implements Agent.Tools {
         checkCancelled();
         var oldCitations = emit == null ? Set.<UUID>of() : Set.copyOf(citations.keySet());
         try {
-            if (failed || steps.size() >= MAX_CALLS || proposal != null || name == null || !TOOLS.contains(name)
-                    || (readOnly && (name.equals("create_task") || name.equals("update_task")))
+            if (failed || steps.size() >= MAX_CALLS || proposal != null || name == null || !knownTool(name)
+                    || (readOnly && WRITES.contains(name))
                     || raw == null || raw.length() > 16_000 || !sources.current(owner, versions())) throw ApiFailure.invalid();
             JsonNode args = json.readerFor(JsonNode.class).with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                     .with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION).readValue(raw);
@@ -100,7 +100,7 @@ final class AgentTurnTools implements Agent.Tools {
             var result = LlmTelemetry.executeTool(LlmTelemetry.Tool.valueOf(name), () -> switch (name) {
                 case "search_notes" -> search(args);
                 case "list_tasks", "count_tasks" -> tasks(name, args);
-                case "create_task", "update_task" -> draft(name, args);
+                case "create_task", "update_task", "batch_tasks" -> draft(name, args);
                 default -> throw ApiFailure.invalid();
             });
             if (!sources.current(owner, versions())) {
@@ -122,7 +122,7 @@ final class AgentTurnTools implements Agent.Tools {
         } catch (RuntimeException | JsonProcessingException invalid) {
             failed = true;
             if (steps.size() < MAX_CALLS) {
-                var safeName = name != null && TOOLS.contains(name) ? name : "unknown";
+                var safeName = name != null && knownTool(name) ? name : "unknown";
                 var step = new AgentStep(safeName, FAILED_TOOL, false);
                 steps.add(step);
                 if (emit != null) emit.accept(new ConversationEvent(ConversationEventType.step, null, step, null, null));
@@ -193,7 +193,38 @@ final class AgentTurnTools implements Agent.Tools {
         return encode(Map.of("ok", true, "count", result.count(), "tasks", found));
     }
 
+    private static boolean knownTool(String name) {
+        return WRITES.contains(name) || name.equals("list_tasks") || name.equals("count_tasks") || name.equals("search_notes");
+    }
+
     private String draft(String name, JsonNode args) {
+        var changes = new ArrayList<AgentChange>();
+        if (name.equals("batch_tasks")) {
+            fields(args, Set.of("action", "items"));
+            var action = required(text(args, "action", 20, false));
+            var items = args.path("items");
+            if (!(action.equals("create_task") || action.equals("update_task")) || !items.isArray()
+                    || items.size() < 2 || items.size() > 10) throw ApiFailure.invalid();
+            for (var item : items) {
+                checkCancelled();
+                if (!item.isObject()) throw ApiFailure.invalid();
+                var next = change(action, item);
+                if (changes.stream().anyMatch(c -> c.taskId().equals(next.taskId())
+                        || next.before() == null && c.after().equals(next.after()))) throw ApiFailure.invalid();
+                changes.add(next);
+            }
+        } else changes.add(change(name, args));
+
+        // Publish only after validating every member. A group has one expiry and one decision.
+        var first = changes.getFirst();
+        proposal = new AgentProposal(UUID.randomUUID(), first.action(), first.taskId(), first.after(),
+                Instant.now().plus(AgentProposals.TTL), first.before(), changes.size() == 1 ? null : List.copyOf(changes));
+        steps.add(new AgentStep(name, changes.size() == 1 ? "Подготовлено изменение. Требуется подтверждение."
+                : "Подготовлено изменений: " + changes.size() + ". Требуется подтверждение.", true));
+        return encode(Map.of("ok", true, "pending", true));
+    }
+
+    private AgentChange change(String name, JsonNode args) {
         boolean create = name.equals("create_task");
         fields(args, create ? Set.of("title", "description", "dueDate", "priority", "noteId")
                 : Set.of("taskId", "title", "description", "dueDate", "priority", "done"));
@@ -222,10 +253,7 @@ final class AgentTurnTools implements Agent.Tools {
                     valueOr(due, before.dueDate()), valueOr(priority, before.priority()), valueOr(done, before.done()), before.noteId());
         }
         TaskStore.validate(after);
-        proposal = new AgentProposal(UUID.randomUUID(), create ? AgentAction.CREATE_TASK : AgentAction.UPDATE_TASK,
-                taskId, after, Instant.now().plus(AgentProposals.TTL), before);
-        steps.add(new AgentStep(name, "Подготовлено изменение. Требуется подтверждение.", true));
-        return encode(Map.of("ok", true, "pending", true));
+        return new AgentChange(create ? AgentAction.CREATE_TASK : AgentAction.UPDATE_TASK, taskId, after, before);
     }
 
     private void linked(UUID noteId) {

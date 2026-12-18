@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Test;
 class ToolAgentTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 16);
     private static final String TASK_ID = "a0da53d4-8ad4-46da-85d5-f54b004806a7";
+    private static final String OTHER_ID = "36bd622e-ae5a-4a56-b859-7f6d47aa475f";
     private final ConcurrentLinkedQueue<String> responses = new ConcurrentLinkedQueue<>();
     private final List<JsonNode> requests = new CopyOnWriteArrayList<>();
     private final List<String> operations = new ArrayList<>();
@@ -275,14 +276,118 @@ class ToolAgentTest {
         assertThat(operations).containsExactly("search_notes:" + searchArgs, "list_tasks:" + listArgs, "count_tasks:" + listArgs);
         var schemas = requests.getFirst().path("tools");
         assertThat(schemas).extracting(tool -> tool.path("function").path("name").asText())
-                .containsExactly("search_notes", "list_tasks", "count_tasks", "create_task", "update_task");
+                .containsExactly("search_notes", "list_tasks", "count_tasks", "create_task", "update_task", "batch_tasks");
         assertThat(schemas.get(0).at("/function/parameters/required/0").asText()).isEqualTo("query");
         assertThat(schemas.get(1).at("/function/parameters/properties/done/type").asText()).isEqualTo("boolean");
         assertThat(schemas.get(4).at("/function/parameters/required/0").asText()).isEqualTo("taskId");
+        var group = schemas.get(5).at("/function/parameters/properties/items");
+        assertThat(group.path("minItems").asInt()).isEqualTo(2);
+        assertThat(group.path("maxItems").asInt()).isEqualTo(10);
+        assertThat(group.at("/items/oneOf/0")).isEqualTo(schemas.get(3).at("/function/parameters"));
+        assertThat(group.at("/items/oneOf/1")).isEqualTo(schemas.get(4).at("/function/parameters"));
         assertThat(requests.getFirst().at("/messages/0/content").asText()).contains(TODAY.toString());
         assertTool(requests.get(1), 3, "search", searchResult);
         assertTool(requests.get(2), 5, "list", listResult);
         assertTool(requests.get(2), 6, "count", countResult);
+    }
+
+    private static String batch(String action, List<?> items) {
+        return AiAnswers.json(Map.of("action", action, "items", items));
+    }
+
+    private String pending(String name, String args) {
+        operations.add(name + ":" + args);
+        return "{\"ok\":true,\"pending\":true}";
+    }
+
+    @Test void oneDraftForBothPreviouslyShownTasksWithIsolatedIntentAndNoReplay() {
+        var history = List.of(new Agent.Message("user", "Покажи две задачи"),
+                new Agent.Message("assistant", AiAnswers.json(Map.of("status", "ANSWER", "text", "Почта и проект",
+                        "candidates", List.of(Map.of("id", TASK_ID, "title", "Почта"), Map.of("id", OTHER_ID, "title", "Проект"))))));
+        String args = batch("update_task", List.of(Map.of("taskId", TASK_ID, "dueDate", "2026-12-19"),
+                Map.of("taskId", OTHER_ID, "dueDate", "2026-12-19")));
+        responses.add(calls(call("draft", "batch_tasks", args)));
+        responses.add(content("{\"intent\":\"BATCH_UPDATE_TASK\"}"));
+        responses.add(result("PROPOSAL", "Я всё сохранил"));
+        var reply = agent.run(history, "Сделай им срок 19 декабря", TODAY, (name, arguments) ->
+                LlmTelemetry.executeTool(LlmTelemetry.Tool.valueOf(name), () -> pending(name, arguments)));
+        assertThat(reply.status()).isEqualTo(AgentStatus.PROPOSAL);
+        assertThat(reply.text()).contains("Задачи ещё не изменены");
+        assertThat(operations).containsExactly("batch_tasks:" + args);
+        assertThat(executed).hasSize(1);
+        assertThat(requests).hasSize(3);
+        assertThat(requests.getFirst().at("/messages/2/content").asText()).contains(TASK_ID, OTHER_ID);
+        assertThat(requests.get(1).at("/messages/1/content").asText()).contains("Сделай им срок 19 декабря")
+                .doesNotContain(TASK_ID, OTHER_ID, "Покажи", "Почта");
+        assertThat(requests.getLast().has("tools")).isFalse();
+        assertThat(attempts).extracting(LlmTelemetry.Attempt::retryCount).containsExactly(0, 0, 0);
+    }
+
+    @Test void bothAsClarificationContinuesGroupCompletionWithoutAuthorizingFromAssistant() {
+        var history = List.of(new Agent.Message("user", "Заверши задачу"),
+                new Agent.Message("assistant", AiAnswers.json(Map.of("status", "CLARIFY", "text", "Почта или проект?",
+                        "candidates", List.of(Map.of("id", TASK_ID), Map.of("id", OTHER_ID))))));
+        String args = batch("update_task", List.of(Map.of("taskId", TASK_ID, "done", true), Map.of("taskId", OTHER_ID, "done", true)));
+        responses.add(calls(call("draft", "batch_tasks", args)));
+        responses.add(content("{\"intent\":\"BATCH_UPDATE_TASK\"}"));
+        responses.add(result("PROPOSAL", "Проект"));
+        assertThat(agent.run(history, "Обе", TODAY, this::pending).status()).isEqualTo(AgentStatus.PROPOSAL);
+        assertThat(operations).containsExactly("batch_tasks:" + args);
+        assertThat(requests.get(1).at("/messages/1/content").asText()).contains("Заверши задачу", "Обе").doesNotContain("Почта", TASK_ID);
+    }
+
+    @Test void createsTenTasksAndNeverReplaysTheGroupAfterBrokenProposalResponse() {
+        var items = java.util.stream.IntStream.rangeClosed(1, 10).mapToObj(i -> Map.of("title", "Задача " + i)).toList();
+        String args = batch("create_task", items);
+        for (boolean broken : List.of(false, true)) {
+            responses.add(calls(call("draft", "batch_tasks", args)));
+            responses.add(content("{\"intent\":\"BATCH_CREATE_TASK\"}"));
+            responses.add(broken ? "{broken" : result("PROPOSAL", "Проект"));
+            assertThat(agent.run(List.of(), "Создай 10 задач с номерами от 1 до 10", TODAY, this::pending).status())
+                    .isEqualTo(broken ? AgentStatus.ERROR : AgentStatus.PROPOSAL);
+        }
+        assertThat(operations).containsExactly("batch_tasks:" + args, "batch_tasks:" + args);
+        assertThat(requests).hasSize(6);
+    }
+
+    @Test void refusesSilentPartialDraftEvenWhenBothModelsMistakeExplicitPluralForSingle() {
+        for (String gate : List.of("BATCH_UPDATE_TASK", "UPDATE_TASK")) {
+            responses.add(calls(call("one", "update_task", AiAnswers.json(Map.of("taskId", TASK_ID, "dueDate", "2026-12-19")))));
+            responses.add(content(AiAnswers.json(Map.of("intent", gate))));
+            var result = agent.run(List.of(), "Сделай им срок 19 декабря", TODAY, (name, args) -> fail("partial write"));
+            assertThat(result.status()).isEqualTo(AgentStatus.CLARIFY);
+        }
+    }
+
+    @Test void groupCannotBorrowSingleOrWrongActionIntentOrBypassReadOnly() {
+        var draft = calls(call("draft", "batch_tasks", batch("create_task", List.of(Map.of("title", "А"), Map.of("title", "Б")))));
+        for (String gate : List.of("NONE", "CREATE_TASK", "BATCH_UPDATE_TASK")) {
+            responses.add(draft);
+            responses.add(content(AiAnswers.json(Map.of("intent", gate))));
+            var result = agent.run(List.of(), "Покажи задачи", TODAY, (name, args) -> fail("unauthorized group"));
+            assertThat(result.text()).isEqualTo("Не могу выполнить этот запрос.");
+        }
+        responses.add(draft);
+        assertThat(agent.run(List.of(), "Создай две задачи", TODAY, new Agent.Tools() {
+            @Override public boolean readOnly() { return true; }
+            @Override public String call(String name, String args) { return fail("read only"); }
+        }).status()).isEqualTo(AgentStatus.ERROR);
+        assertThat(requests.getLast().path("tools").toString()).doesNotContain("batch_tasks");
+    }
+
+    @Test void rejectsInvalidGroupsBeforeAuthorizationOrDispatch() {
+        var first = Map.of("taskId", TASK_ID, "done", true);
+        var second = Map.of("taskId", OTHER_ID, "done", true);
+        var create = Map.of("title", "Отчёт");
+        for (String args : List.of(batch("unknown", List.of(first, second)), batch("update_task", List.of(first)),
+                batch("update_task", List.of(first, first)), batch("update_task", List.of(first, create)),
+                batch("create_task", List.of(create, first)), batch("create_task", List.of(create, create)),
+                batch("create_task", java.util.stream.IntStream.range(0, 11).mapToObj(i -> Map.of("title", "Шаг " + i)).toList()))) {
+            responses.add(calls(call("draft", "batch_tasks", args)));
+            assertThat(agent.run(List.of(), "Заверши обе", TODAY, (name, value) -> fail("invalid group")).status())
+                    .isEqualTo(AgentStatus.CLARIFY);
+        }
+        assertThat(requests).hasSize(7);
     }
 
     @Test void continuesAmbiguousUpdateAndChecksOpenUserIntentInIsolation() {

@@ -2,6 +2,7 @@ package brain.mobile
 
 import brain.NoteRules
 import brain.client.AgentAction
+import brain.client.AgentChange
 import brain.client.AgentDecision
 import brain.client.AgentDecisionRequest
 import brain.client.AgentProposal
@@ -385,6 +386,84 @@ class MobileTest {
             assertEquals("Подтверждаю", chat.draft.question)
             assertNull(chat.proposal())
         }
+    }
+
+    private val second = stored.copy(id = newId(), title = "Согласование")
+    private fun group(): AgentProposal {
+        val changes = listOf(stored, second).map {
+            AgentChange(AgentAction.UPDATE_TASK, it.id, it.write().copy(dueDate = "2027-01-19"), it)
+        }
+        return AgentProposal(newId(), AgentAction.UPDATE_TASK, stored.id, changes.first().after,
+            "2099-01-02T00:00:00Z", stored, changes)
+    }
+
+    private suspend fun ChatState.offer(proposal: AgentProposal) {
+        edit { copy(question = "Назначь обеим срок 19 января") }
+        val steps = listOf(AgentStep("update_task", "Подготовлено изменений: 2. Требуется подтверждение.", true))
+        ask { flowOf(done(AgentReply(thread, AgentStatus.PROPOSAL, "Изменить срок?", steps, emptyList(), proposal))) }
+    }
+
+    @Test fun groupSelectionSurvivesHistoryAndSendsOnlyCheckedTasksOnce() = runBlocking {
+        val storage = MemoryChatStorage()
+        val chat = ChatState(storage)
+        val proposal = group()
+        chat.offer(proposal)
+        assertEquals(listOf(stored.id, second.id), chat.selectedTasks(proposal))
+        chat.selectTask(proposal.id, stored.id, false)
+        chat.selectTask(proposal.id, second.id, false)
+        chat.selectTask(proposal.id, newId(), true)
+        chat.decide(proposal.id, AgentDecision.CONFIRM, { error("empty selection") }, { error("history") }, { error("refresh") })
+        assertNull(chat.draft.blockedProposal)
+        chat.selectTask(proposal.id, second.id, true)
+        val restored = ChatState(storage)
+        restored.loadHistory { chat.turns }
+        assertEquals(listOf(second.id), restored.selectedTasks(proposal))
+        val updated = second.copy(version = 2L, dueDate = "2027-01-19")
+        var refresh = 0
+        restored.decide(proposal.id, AgentDecision.CONFIRM, { request ->
+            assertEquals(AgentDecisionRequest(chat.thread, proposal.id, AgentDecision.CONFIRM, listOf(second.id)), request)
+            AgentReply(chat.thread, AgentStatus.CONFIRMED, "Сохранено", emptyList(), emptyList(), tasks = listOf(updated))
+        }, { error("history") }, { refresh++ })
+        assertNull(restored.proposal())
+        val saved = restored.turns.single().reply
+        assertEquals(listOf(updated), saved.tasks)
+        assertEquals("Сохранено задач: 1.", saved.displaySteps().single().summary)
+        restored.decide(proposal.id, AgentDecision.CONFIRM, { error("duplicate") }, { error("history") }, { refresh++ })
+        assertEquals(1, refresh)
+    }
+
+    @Test fun malformedGroupsAreRejectedAndCancellationNeverIncludesSelection() = runBlocking {
+        val chat = ChatState(MemoryChatStorage())
+        val proposal = group()
+        val changes = requireNotNull(proposal.changes)
+        for (invalid in listOf(changes.take(1), changes.reversed(), List(2) { changes.first() },
+            listOf(changes.first(), changes.last().copy(before = stored)))) {
+            chat.offer(proposal.copy(changes = invalid))
+            assertTrue(chat.turns.isEmpty())
+        }
+        chat.offer(proposal)
+        chat.selectTask(proposal.id, second.id, false)
+        chat.decide(proposal.id, AgentDecision.CANCEL, {
+            assertNull(it.selectedTaskIds)
+            AgentReply(chat.thread, AgentStatus.CANCELLED, "Отменено", emptyList(), emptyList())
+        }, { error("history") }, { error("refresh after cancel") })
+        assertTrue(chat.turns.single().reply.displaySteps().single().summary.contains("отменено"))
+    }
+
+    @Test fun incompleteGroupResultReloadsTasksAndHistoryWithoutRetry() = runBlocking {
+        val chat = ChatState(MemoryChatStorage())
+        val proposal = group()
+        chat.offer(proposal)
+        var refreshed = 0
+        var loaded = 0
+        chat.decide(proposal.id, AgentDecision.CONFIRM, {
+            assertEquals(listOf(stored.id, second.id), it.selectedTaskIds)
+            AgentReply(chat.thread, AgentStatus.CONFIRMED, "Сохранено", emptyList(), emptyList(), task = stored, tasks = listOf(stored))
+        }, { loaded++; chat.turns }, { refreshed++ })
+        assertEquals(1, loaded)
+        assertEquals(1, refreshed)
+        assertNull(chat.proposal())
+        assertNotNull(chat.warning)
     }
 
     @Test fun readOnlyExpiryAndAmbiguousDecisionNeverActivateOrReplayAWrite() = runBlocking {

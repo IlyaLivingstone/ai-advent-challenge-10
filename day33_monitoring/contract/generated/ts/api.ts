@@ -209,12 +209,20 @@ export interface AgentDecisionRequest {
   threadId: string
   proposalId: string
   decision: AgentDecision
+  selectedTaskIds?: string[] | null
 }
 
 export interface AgentStep {
   tool: string
   summary: string
   success: boolean
+}
+
+export interface AgentChange {
+  action: AgentAction
+  taskId: string
+  after: TaskWrite
+  before?: UserTask | null
 }
 
 export interface AgentProposal {
@@ -224,6 +232,7 @@ export interface AgentProposal {
   after: TaskWrite
   expiresAt: string
   before?: UserTask | null
+  changes?: AgentChange[] | null
 }
 
 export interface AgentReply {
@@ -234,6 +243,7 @@ export interface AgentReply {
   citations: Citation[]
   proposal?: AgentProposal | null
   task?: UserTask | null
+  tasks?: UserTask[] | null
 }
 
 export type Transport = (url: string, init: RequestInit) => Promise<Response>

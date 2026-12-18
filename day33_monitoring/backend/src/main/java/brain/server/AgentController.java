@@ -123,7 +123,7 @@ class AgentController implements AgentApi, ConversationApi {
         if (tools.failed() || !valid(result, tools) || (readOnly && result.status() == AgentStatus.PROPOSAL)) {
             throw ApiFailure.invalid();
         }
-        String text = result.status() == AgentStatus.PROPOSAL ? PROPOSED : result.text();
+        String text = replyText(result, tools.proposal());
         var reply = new AgentReply(dialog.thread(), result.status(), text, tools.steps(), tools.citations(), tools.proposal(), null);
         var turn = new ConversationStore.NewTurn(UUID.randomUUID(), question, reply,
                 conversations.assistant(result.status(), text, tools.candidates(), readOnly), filters, readOnly, tools.versions());
@@ -139,6 +139,12 @@ class AgentController implements AgentApi, ConversationApi {
             finally { if (interrupted) Thread.currentThread().interrupt(); }
             throw deliveryOrCommitFailure;
         }
+    }
+
+    private static String replyText(Agent.Result result, AgentProposal proposal) {
+        if (proposal == null) return result.text();
+        if (proposal.changes() == null) return PROPOSED;
+        return "Задач в группе: " + proposal.changes().size() + ". Проверьте изменения и подтвердите выбранные задачи.";
     }
 
     private Context durableContext(Dialog dialog, Filters filters) {
@@ -211,7 +217,7 @@ class AgentController implements AgentApi, ConversationApi {
             if (tools.failed() || !valid(result, tools) || !sources.current(dialog.owner(), tools.versions())) {
                 return error(dialog, tools.steps());
             }
-            var text = result.status() == AgentStatus.PROPOSAL ? PROPOSED : result.text();
+            var text = replyText(result, tools.proposal());
             String assistant = assistantEntry(result.status(), text, tools.candidates());
             if (tools.proposal() != null) proposals.stage(dialog.owner(), dialog.thread(), tools.proposal(), tools.versions());
             remember(dialog, request.filters(), messages, question, assistant, tools.versions());

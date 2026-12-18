@@ -1,5 +1,6 @@
 package brain.server;
 
+import brain.api.AgentChange;
 import brain.api.AgentDecision;
 import brain.api.AgentDecisionRequest;
 import brain.api.AgentProposal;
@@ -12,8 +13,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
@@ -27,7 +31,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 class AgentProposals {
     static final Duration TTL = Duration.ofMinutes(10);
-    private record Payload(TaskWrite after, Map<UUID, Long> notes, Map<UUID, Long> tasks) {
+    private record Write(UUID taskId, TaskWrite after) {}
+    private record Payload(TaskWrite after, Map<UUID, Long> notes, Map<UUID, Long> tasks, List<Write> changes) {
         AgentSources.Versions versions() { return new AgentSources.Versions(notes, tasks); }
     }
     private record Pending(UUID taskId, Instant expiresAt, String state, String payload) {}
@@ -92,12 +97,20 @@ class AgentProposals {
         // Same lock order as note/task writes and decisions. No model calls inside this transaction.
         notes.lockOwner(owner);
         if (!sources.current(owner, versions)) throw ApiFailure.conflict(null);
+        var changes = proposal.changes();
+        if (changes != null && (changes.size() < 2 || changes.size() > 10
+                || !changes.getFirst().equals(new AgentChange(proposal.action(), proposal.taskId(), proposal.after(), proposal.before()))
+                || changes.stream().map(AgentChange::taskId).distinct().count() != changes.size())) throw ApiFailure.invalid();
+        // A group has no single target. Its own ID marks the group after the pending payload is erased.
+        // Leave after empty so a downgraded server cannot apply just the first change.
+        var payload = new Payload(changes == null ? proposal.after() : null, versions.notes(), versions.tasks(),
+                changes == null ? null : changes.stream().map(c -> new Write(c.taskId(), c.after())).toList());
         db.update("""
                 INSERT INTO agent_proposals(id,owner_id,thread_id,task_id,expires_at,delete_after,state,payload)
                 VALUES(?,?,?,?,?,?,'PENDING',?::jsonb)
-                """, proposal.id(), owner, thread, proposal.taskId(), Timestamp.from(proposal.expiresAt()),
-                Timestamp.from(proposal.expiresAt().plus(Duration.ofDays(1))),
-                encode(new Payload(proposal.after(), versions.notes(), versions.tasks())));
+                """, proposal.id(), owner, thread, changes == null ? proposal.taskId() : proposal.id(),
+                Timestamp.from(proposal.expiresAt()), Timestamp.from(proposal.expiresAt().plus(Duration.ofDays(1))),
+                encode(payload));
     }
 
     @Transactional(timeout = 5)
@@ -111,37 +124,55 @@ class AgentProposals {
                 .stream().findFirst().orElseThrow(ApiFailure::missing);
 
         boolean confirm = request.decision() == AgentDecision.CONFIRM;
+        boolean group = pending.taskId().equals(request.proposalId());
+        var selected = new HashSet<UUID>();
+        if (request.selectedTaskIds() != null) {
+            if (!confirm || !group || request.selectedTaskIds().isEmpty() || request.selectedTaskIds().size() > 10)
+                throw ApiFailure.invalid();
+            for (var id : request.selectedTaskIds()) if (id == null || !selected.add(id)) throw ApiFailure.invalid();
+        } else if (group && confirm) throw ApiFailure.invalid();
         if (pending.state().equals("CONFIRMED") && confirm) {
+            if (group) return conversations.replayGroup(owner, request.threadId(), request.proposalId(), selected);
             var task = tasks.agentTask(owner, pending.taskId());
             if (task == null) throw ApiFailure.conflict(null);
             return confirmed(request.threadId(), task);
         }
-        if (pending.state().equals("CANCELLED") && !confirm) return cancelled(request.threadId());
+        if (pending.state().equals("CANCELLED") && !confirm) return cancelled(request.threadId(), group);
         if (!pending.state().equals("PENDING") || !Instant.now().isBefore(pending.expiresAt())) {
             throw ApiFailure.conflict(null);
         }
         if (!confirm) {
             finish(owner, request.proposalId(), "CANCELLED");
-            var decision = cancelled(request.threadId());
-            conversations.resolve(owner, request.threadId(), request.proposalId(), decision);
-            return decision;
+            return conversations.resolve(owner, request.threadId(), request.proposalId(), cancelled(request.threadId(), group));
         }
 
         var payload = decode(pending.payload());
         if (!sources.current(owner, payload.versions())) throw ApiFailure.conflict(null);
-        var after = payload.after();
-        if (after.noteId() != null && sources.publicNote(owner, after.noteId()) == null) throw ApiFailure.conflict(null);
-        UserTask result;
+        if (group != (payload.changes() != null)) throw ApiFailure.conflict(null);
+        var writes = group ? selectedWrites(payload.changes(), selected) : List.of(new Write(pending.taskId(), payload.after()));
+        var results = new ArrayList<UserTask>();
         try {
-            result = tasks.save(owner, pending.taskId(), request.proposalId(), after);
+            // The locked proposal serializes group retries. Each individual task save needs its own request key.
+            for (var write : writes) {
+                var note = write.after().noteId();
+                if (note != null && sources.publicNote(owner, note) == null) throw ApiFailure.conflict(null);
+                results.add(tasks.save(owner, write.taskId(), group ? UUID.randomUUID() : request.proposalId(), write.after()));
+            }
         } catch (ApiFailure ex) {
             if (ex.status == 404) throw ApiFailure.conflict(null);
             throw ex;
         }
         finish(owner, request.proposalId(), "CONFIRMED");
-        var decision = confirmed(request.threadId(), result);
-        conversations.resolve(owner, request.threadId(), request.proposalId(), decision);
-        return decision;
+        var decision = group ? new AgentReply(request.threadId(), AgentStatus.CONFIRMED,
+                "Сохранено задач: " + results.size() + " из " + payload.changes().size() + ".",
+                List.of(), List.of(), null, null, List.copyOf(results)) : confirmed(request.threadId(), results.getFirst());
+        return conversations.resolve(owner, request.threadId(), request.proposalId(), decision);
+    }
+
+    private static List<Write> selectedWrites(List<Write> changes, Set<UUID> selected) {
+        var writes = changes.stream().filter(c -> selected.contains(c.taskId())).toList();
+        if (writes.size() != selected.size()) throw ApiFailure.invalid();
+        return writes;
     }
 
     private void finish(UUID owner, UUID id, String state) {
@@ -160,8 +191,9 @@ class AgentProposals {
         return new AgentReply(thread, AgentStatus.CONFIRMED, "Задача сохранена.", List.of(), List.of(), null, task);
     }
 
-    private static AgentReply cancelled(UUID thread) {
-        return new AgentReply(thread, AgentStatus.CANCELLED, "Изменение отменено.", List.of(), List.of(), null, null);
+    private static AgentReply cancelled(UUID thread, boolean group) {
+        return new AgentReply(thread, AgentStatus.CANCELLED, group ? "Изменения отменены." : "Изменение отменено.",
+                List.of(), List.of(), null, null);
     }
 
     private String encode(Payload payload) {

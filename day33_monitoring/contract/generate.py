@@ -12,6 +12,8 @@ header = '// Generated from contract/openapi.json. Do not edit.\n'
 java_head = 'package brain.api;\n\nimport java.util.*;\nimport jakarta.validation.constraints.*;\n\n'
 kotlin = 'package brain.client\n\nimport retrofit2.http.*\n\n'
 ts = ''
+# Keep the Day 32 Java constructor signatures when appending optional group fields.
+legacy_tail = {'AgentDecisionRequest': 'selectedTaskIds', 'AgentProposal': 'changes', 'AgentReply': 'tasks'}
 
 
 def typename(s, lang):
@@ -50,7 +52,15 @@ for name, schema in schemas.items():
             j.append(f'{validation}{typename(prop, "java")} {field}')
             k.append(f'val {field}: {typename(prop, "kt")}' + ('' if required else '? = null'))
             t.append(field + ('' if required else '?') + ': ' + typename(prop, 'ts') + ('' if required else ' | null'))
-        body = f'public record {name}(\n    ' + ',\n    '.join(j) + '\n) {}'
+        constructors = ''
+        if name in legacy_tail:
+            fields = list(schema['properties'])
+            if fields[-1] != legacy_tail[name] or fields[-1] in schema.get('required', []):
+                raise ValueError(f'Expected an optional trailing {legacy_tail[name]} in {name}')
+            params = ', '.join(typename(schema['properties'][f], 'java') + ' ' + f for f in fields[:-1])
+            constructors = (f'\n    public {name}({params}) {{\n'
+                            f'        this({", ".join(fields[:-1])}, null);\n    }}\n')
+        body = f'public record {name}(\n    ' + ',\n    '.join(j) + '\n) {' + constructors + '}'
         kotlin += f'data class {name}(\n    ' + ',\n    '.join(k) + '\n)\n\n'
         ts += f'export interface {name} {{\n  ' + '\n  '.join(t) + '\n}\n\n'
     outputs[java / (name + '.java')] = java_head + body + '\n'

@@ -1,6 +1,7 @@
 package brain.mobile
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
@@ -12,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,8 +70,12 @@ internal fun ChatScreen(app: BrainApplication, account: Identity, chat: ChatStat
                 ChatMessages(turn.question) {
                     ReplyDetails(turn.reply, open)
                     turn.reply.takeIf { it.status == AgentStatus.PROPOSAL }?.proposal?.let { shown ->
-                        TaskPreview(shown, open)
                         val active = i == chat.turns.lastIndex && proposal?.id == shown.id
+                        val selectable = active && !chat.busy && !chat.needsHistory && !chat.draft.readOnly
+                        val selected = chat.selectedTasks(shown)
+                        TaskPreview(shown, open, selected, selectable) { taskId, checked ->
+                            chat.selectTask(shown.id, taskId, checked)
+                        }
                         if (active || chat.deciding && i == chat.turns.lastIndex) {
                             Text(when {
                                 chat.deciding -> "Отправляем решение…"
@@ -80,8 +86,12 @@ internal fun ChatScreen(app: BrainApplication, account: Identity, chat: ChatStat
                                 chat.decide(shown.id, choice, { app.remote.agentDecision(account, it) }, fetchHistory) { app.refreshTasks(account) }
                             } }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(enabled = active && !chat.busy && !chat.draft.readOnly, onClick = { decide(AgentDecision.CONFIRM) }) { Text("Подтвердить") }
-                                OutlinedButton(enabled = active && !chat.busy, onClick = { decide(AgentDecision.CANCEL) }) { Text("Отменить") }
+                                Button(enabled = selectable && selected?.isEmpty() != true, onClick = { decide(AgentDecision.CONFIRM) }) {
+                                    Text(if (selected == null) "Подтвердить" else "Подтвердить (${selected.size} из ${shown.changes.orEmpty().size})")
+                                }
+                                OutlinedButton(enabled = active && !chat.busy, onClick = { decide(AgentDecision.CANCEL) }) {
+                                    Text(if (selected == null) "Отменить" else "Отменить всё")
+                                }
                             }
                         } else Text(if (shown.expiration()?.isAfter(now) != true) "Срок предложения истёк" else "Предложение неактивно")
                     }
@@ -197,15 +207,16 @@ private fun ReplyDetails(reply: AgentReply, open: (String) -> Unit) {
         else -> {
             val label = when (reply.status) {
                 AgentStatus.CLARIFY -> "Нужно уточнение"
-                AgentStatus.CONFIRMED -> "Задача сохранена"
+                AgentStatus.CONFIRMED -> reply.tasks?.let { "Сохранено задач: ${it.size}" } ?: "Задача сохранена"
                 AgentStatus.CANCELLED -> "Предложение отменено"
                 else -> null
             }
             label?.let { Text(it, style = MaterialTheme.typography.labelLarge) }
             if (!reply.text.isNullOrBlank()) Text(reply.text)
+            if (reply.status == AgentStatus.CONFIRMED) reply.tasks.orEmpty().forEach { task -> Text("• ${task.title}") }
         }
     }
-    Steps(reply.steps.orEmpty())
+    Steps(reply.displaySteps())
     Sources(reply.citations.orEmpty(), open)
 }
 
@@ -230,12 +241,27 @@ private fun Sources(citations: List<Citation>, open: (String) -> Unit) {
 }
 
 @Composable
-private fun TaskPreview(proposal: AgentProposal, open: (String) -> Unit) {
-    HorizontalDivider()
-    Text(if (proposal.action == AgentAction.CREATE_TASK) "Создание задачи" else "Изменение задачи", style = MaterialTheme.typography.titleMedium)
-    if (proposal.before == null) Text("До: задачи ещё нет")
-    else TaskPreviewFields("До", proposal.before.write(), open)
-    TaskPreviewFields("После", proposal.after, open)
+private fun TaskPreview(proposal: AgentProposal, open: (String) -> Unit, selected: List<String>?,
+                        enabled: Boolean, select: (String, Boolean) -> Unit) {
+    val changes = proposal.changes ?: listOf(AgentChange(proposal.action, proposal.taskId, proposal.after, proposal.before))
+    if (selected != null && enabled) Text("Отметьте задачи, которые хотите сохранить. Остальные останутся без изменений.")
+    changes.forEachIndexed { index, change ->
+        HorizontalDivider()
+        val action = if (change.action == AgentAction.CREATE_TASK) "Создание задачи" else "Изменение задачи"
+        if (selected == null) Text(action, style = MaterialTheme.typography.titleMedium)
+        else {
+            val checked = change.taskId in selected
+            Row(Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, role = Role.Checkbox,
+                onValueChange = { select(change.taskId, it) }).heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Checkbox(checked, onCheckedChange = null, enabled = enabled)
+                Text("${index + 1}. $action: ${change.after.title}", style = MaterialTheme.typography.titleMedium)
+            }
+        }
+        val before = change.before
+        if (before == null) Text("До: задачи ещё нет") else TaskPreviewFields("До", before.write(), open)
+        TaskPreviewFields("После", change.after, open)
+    }
     val expires = remember(proposal.expiresAt) {
         runCatching { DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss z", Locale.getDefault())
             .withZone(ZoneId.systemDefault()).format(Instant.parse(proposal.expiresAt)) }.getOrDefault(proposal.expiresAt)

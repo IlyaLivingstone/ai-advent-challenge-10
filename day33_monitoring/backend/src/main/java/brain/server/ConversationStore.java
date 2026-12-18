@@ -5,8 +5,10 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -89,9 +91,12 @@ class ConversationStore {
                 } else {
                     reply = json.readValue(encodedReply, AgentReply.class);
                     if (reply.status() == AgentStatus.PROPOSAL && !rs.getBoolean("active")) {
-                        reply = resolved(reply, AgentStatus.CANCELLED, INACTIVE, null);
+                        reply = new AgentReply(thread, AgentStatus.CANCELLED, INACTIVE, reply.steps(), reply.citations(), null, null);
                         assistant = assistant(reply.status(), reply.text(), List.of(), readOnly);
                     }
+                    // This includes expired proposals and decisions made before step summaries were updated.
+                    if (reply.status() == AgentStatus.CANCELLED || reply.status() == AgentStatus.CONFIRMED)
+                        reply = resolved(reply, reply);
                 }
                 return new Stored(new ConversationTurn(rs.getString("question"), reply, created, readOnly), assistant,
                         filters == null ? null : json.readValue(filters, Filters.class),
@@ -115,17 +120,45 @@ class ConversationStore {
         db.update("DELETE FROM conversation_turns WHERE owner_id=? AND thread_id=? AND id=?", owner, thread, turn.id());
     }
 
-    void resolve(UUID owner, UUID thread, UUID proposal, AgentReply decision) {
-        var task = decision.task();
-        // Only this particular proposed turn may move its dependency to the version it creates.
+    AgentReply resolve(UUID owner, UUID thread, UUID proposal, AgentReply decision) {
+        // The legacy endpoint stages proposals without a conversation turn.
+        var original = db.query("""
+                SELECT reply FROM conversation_turns WHERE owner_id=? AND thread_id=? AND proposal_id=? AND NOT read_only
+                """, (rs, i) -> decode(rs.getString(1)), owner, thread, proposal).stream().findFirst();
+        if (original.isEmpty()) return decision;
+        var reply = resolved(original.get(), decision);
+        var saved = decision.tasks() != null ? decision.tasks()
+                : decision.task() == null ? List.<UserTask>of() : List.of(decision.task());
+        var versions = new HashMap<UUID, Long>();
+        for (var task : saved) versions.put(task.id(), task.version());
+        var candidates = saved.stream().map(t -> new AgentTurnTools.Candidate(t.id(), "task",
+                AgentTurnTools.clip(t.title(), 100))).toList();
+        // Advance all selected dependencies before the BEFORE_COMMIT invalidation listeners run.
+        // Unselected tasks remain sources at their original versions.
         db.update("""
-                UPDATE conversation_turns SET reply=(reply - 'proposal') || ?::jsonb, assistant_context=?,
+                UPDATE conversation_turns SET reply=?::jsonb - 'proposal', assistant_context=?,
                        task_versions=task_versions || ?::jsonb
                 WHERE owner_id=? AND thread_id=? AND proposal_id=? AND NOT read_only
-                """, encode(task == null ? Map.of("status", decision.status(), "text", decision.text()) :
-                        Map.of("status", decision.status(), "text", decision.text(), "task", task)),
-                assistant(decision.status(), decision.text(), List.of(), false),
-                encode(task == null ? Map.of() : Map.of(task.id(), task.version())), owner, thread, proposal);
+                """, encode(reply), assistant(reply.status(), reply.text(), candidates, false),
+                encode(versions), owner, thread, proposal);
+        return reply;
+    }
+
+    AgentReply replayGroup(UUID owner, UUID thread, UUID proposal, Set<UUID> selected) {
+        // Return the original result, never reconstruct a new approval from client-supplied task IDs.
+        var reply = db.query("""
+                SELECT reply FROM visible_conversation_turns
+                WHERE owner_id=? AND thread_id=? AND proposal_id=? AND NOT read_only
+                """, (rs, i) -> decode(rs.getString(1)), owner, thread, proposal).stream().findFirst()
+                .orElseThrow(() -> ApiFailure.conflict(null));
+        if (reply.status() != AgentStatus.CONFIRMED || reply.tasks() == null || reply.tasks().size() != selected.size()
+                || !reply.tasks().stream().allMatch(task -> selected.contains(task.id()))) throw ApiFailure.conflict(null);
+        return reply;
+    }
+
+    private AgentReply decode(String value) {
+        try { return json.readValue(value, AgentReply.class); }
+        catch (JsonProcessingException e) { throw new IllegalStateException("Invalid persisted conversation turn", e); }
     }
 
     void deactivate(UUID owner, UUID thread) {
@@ -153,8 +186,13 @@ class ConversationStore {
 
     private String inactive() { return encode(Map.of("status", AgentStatus.CANCELLED, "text", INACTIVE)); }
 
-    private static AgentReply resolved(AgentReply original, AgentStatus status, String text, UserTask task) {
-        return new AgentReply(original.threadId(), status, text, original.steps(), original.citations(), null, task);
+    private static AgentReply resolved(AgentReply original, AgentReply decision) {
+        var steps = original.steps().stream().map(step -> switch (step.tool()) {
+            case "create_task", "update_task", "batch_tasks" -> new AgentStep(step.tool(), decision.text(), step.success());
+            default -> step;
+        }).toList();
+        return new AgentReply(original.threadId(), decision.status(), decision.text(), steps, original.citations(),
+                null, decision.task(), decision.tasks());
     }
 
     String assistant(AgentStatus status, String text, List<AgentTurnTools.Candidate> candidates, boolean readOnly) {
