@@ -601,8 +601,10 @@ class PostgresApiTest {
         var reclaimed = jobs.claim(); // crash/lease recovery
         assertNotNull(reclaimed);
         assertNotEquals(first.token(), reclaimed.token());
-        var enrichment = new Knowledge.Enrichment("AI", "summary", List.of("ai"), "AI category", List.of());
+        var enrichment = new Knowledge.Enrichment("AI", "summary", List.of("ai"), "AI category", List.of(),
+                List.of("стройка", "как утеплить дом?"));
         jobs.finish(first, enrichment, true);
+        assertEquals(0, db.queryForObject("SELECT cardinality(search_terms) FROM notes WHERE id=?", Integer.class, id));
         mvc.perform(bearer(get(note(id)), owner)).andExpect(jsonPath("$.status").value("PROCESSING"));
         jobs.finish(reclaimed, null, false);
         mvc.perform(bearer(get(note(id)), owner)).andExpect(jsonPath("$.status").value("FAILED"));
@@ -610,16 +612,31 @@ class PostgresApiTest {
         mvc.perform(retry).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PENDING"));
         var retryClaim = jobs.claim();
         jobs.finish(retryClaim, enrichment, true);
+        assertEquals("стройка|как утеплить дом?", db.queryForObject(
+                "SELECT array_to_string(search_terms,'|') FROM notes WHERE id=?", String.class, id));
         mvc.perform(bearer(get(note(id)), owner)).andExpect(jsonPath("$.status").value("READY"))
+                .andExpect(jsonPath("$.searchTerms").doesNotExist())
                 .andExpect(jsonPath("$.summary").value("summary")).andExpect(jsonPath("$.version").value(1))
                 .andExpect(jsonPath("$.title").value(original.title())).andExpect(jsonPath("$.tasks[0].done").value(true));
         save(owner, id, UUID.randomUUID(), write(1, false, "public edit")).andExpect(status().isOk());
+        assertEquals(0, db.queryForObject("SELECT cardinality(search_terms) FROM notes WHERE id=?", Integer.class, id));
         var pendingPublic = jobs.claim();
         save(owner, id, UUID.randomUUID(), write(2, true, "private now")).andExpect(status().isOk());
         jobs.finish(pendingPublic, enrichment, true);
+        assertEquals(0, db.queryForObject("SELECT cardinality(search_terms) FROM notes WHERE id=?", Integer.class, id));
         mvc.perform(bearer(get(note(id)), owner)).andExpect(jsonPath("$.status").value("PRIVATE"))
                 .andExpect(jsonPath("$.summary").doesNotExist());
         assertEquals(0, db.queryForObject("SELECT count(*) FROM note_jobs WHERE note_id=?", Integer.class, id));
+    }
+
+    @Test void tombstoneRemovesSearchHints() throws Exception {
+        forgetTable();
+        var owner = account(); var id = UUID.randomUUID();
+        save(owner, id, UUID.randomUUID(), write(0, false, "hint source")).andExpect(status().isOk());
+        db.update("UPDATE notes SET search_terms=ARRAY['hint'] WHERE id=?", id);
+        mvc.perform(bearer(delete(note(id)).param("baseVersion", "1").header("Idempotency-Key", UUID.randomUUID()), owner))
+                .andExpect(status().isOk());
+        assertEquals(0, db.queryForObject("SELECT cardinality(search_terms) FROM notes WHERE id=?", Integer.class, id));
     }
 
     @Test void concurrentWritesPaginateWithoutLosingCommittedRowsAndChatStreams() throws Exception {

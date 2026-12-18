@@ -8,7 +8,13 @@ import java.util.function.Consumer;
 
 /** AI implements this port. Backend owns authentication, HTTP/SSE and job retries. */
 public interface Knowledge {
-    record Enrichment(String title, String summary, List<String> tags, String category, List<Todo> tasks) {}
+    /** searchTerms are retrieval hints only, never source text, citations or public note fields. */
+    record Enrichment(String title, String summary, List<String> tags, String category, List<Todo> tasks,
+                      List<String> searchTerms) {
+        public Enrichment(String title, String summary, List<String> tags, String category, List<Todo> tasks) {
+            this(title, summary, tags, category, tasks, List.of());
+        }
+    }
 
     /** Outside the write transaction. AI stores versioned chunks, never mutates the source note. */
     Enrichment process(UUID owner, Note note);

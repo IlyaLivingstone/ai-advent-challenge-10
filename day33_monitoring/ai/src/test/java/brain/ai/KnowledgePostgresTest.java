@@ -41,7 +41,7 @@ class KnowledgePostgresTest {
     private final RecordingProvider provider = new RecordingProvider();
     private final SecondBrainKnowledge knowledge = new SecondBrainKnowledge(new KnowledgeStore(db), tx,
             value -> {
-                var v = new float[384];
+                var v = new float[LocalBge.SIZE];
                 v[value.contains("цветок") || value.contains("flower") ? 1 : 0] = 1;
                 return v;
             }, provider);
@@ -70,24 +70,24 @@ class KnowledgePostgresTest {
         var archive = add(owner, "Выплаты за январь", false, true);
         var hidden = add(owner, "Деньги", true, false);
         var foreign = add(other, "Деньги", false, false);
-        index(owner, linked, 0, linked.text(), vector(0.80, 0.60, 0));
+        index(owner, linked, 0, linked.text(), vector(0.30, Math.sqrt(0.91), 0));
         index(owner, finance, 0, finance.text(), vector(1, 0, 0));
         index(owner, finance, 1, finance.text(), vector(1, 0, 0));
         index(owner, archive, 0, archive.text(), vector(1, 0, 0));
         index(owner, hidden, 0, hidden.text(), vector(1, 0, 0));
         index(other, foreign, 0, foreign.text(), vector(1, 0, 0));
         var search = new LibrarySearch(db, text -> {
-            var v = new float[384];
-            v[text.contains("ипотек") || text.contains("Деньги") ? 0 : 1] = 1;
+            var v = new float[LocalBge.SIZE];
+            v[text.contains("ипотек") || text.contains("финансы") ? 0 : 1] = 1;
             return v;
-        });
+        }, tx);
         var notes = new HybridSearch.Query("Деньги", "notes", "all", today);
         assertThat(search.search(owner, notes)).containsExactly(new HybridSearch.Match(finance.id(), 1, false));
         assertThat(search.search(owner, new HybridSearch.Query("Деньги", "notes", "archived", today)))
                 .extracting(HybridSearch.Match::id).containsExactly(archive.id());
         db.update("UPDATE notes SET version=2,text='новое' WHERE id=?", finance.id());
         assertThat(search.search(owner, notes)).isEmpty();
-        var lexical = new LibrarySearch(db, ignored -> null);
+        var lexical = new LibrarySearch(db, ignored -> null, tx);
         assertThat(lexical.search(owner, new HybridSearch.Query("Полина", "notes", "favorite", today)))
                 .containsExactly(new HybridSearch.Match(linked.id(), 0, true));
 
@@ -104,7 +104,14 @@ class KnowledgePostgresTest {
                 .containsExactly(new HybridSearch.Match(task, 0, true));
         search.indexNextTask();
         search.indexNextTask();
+        assertThat(search.search(owner, tasks)).singleElement().satisfies(hit -> {
+            assertThat(hit.id()).isEqualTo(task);
+            assertThat(hit.semantic()).isCloseTo(0.75 + 0.25 * 0.30, within(0.00001));
+            assertThat(hit.lexical()).isFalse();
+        });
+        db.update("UPDATE notes SET archived=true WHERE id=?", linked.id());
         assertThat(search.search(owner, tasks)).containsExactly(new HybridSearch.Match(task, 1, false));
+        db.update("UPDATE notes SET archived=false WHERE id=?", linked.id());
         assertThat(search.search(owner, new HybridSearch.Query("Деньги", "tasks", "late", today))).isEmpty();
         db.update("UPDATE tasks SET version=2,description=null,done=true WHERE id=?", task);
         assertThat(search.search(owner, new HybridSearch.Query("Деньги", "tasks", "done", today))).isEmpty();
@@ -119,23 +126,83 @@ class KnowledgePostgresTest {
         assertThat(provider.sent).isEmpty();
     }
 
-    @Test @EnabledIfEnvironmentVariable(named = "BRAIN_TEST_E5_MODEL_DIR", matches = ".+")
-    void realE5KeepsBudgetAndMortgageAboveAnIncidentalMention() throws Exception {
-        try (var e5 = LocalE5.open(java.nio.file.Path.of(System.getenv("BRAIN_TEST_E5_MODEL_DIR")))) {
+    @Test @EnabledIfEnvironmentVariable(named = "BRAIN_TEST_MODEL_DIR", matches = ".+")
+    void realBgeKeepsBudgetAndMortgageAboveAnIncidentalMention() throws Exception {
+        try (var model = LocalBge.open(java.nio.file.Path.of(System.getenv("BRAIN_TEST_MODEL_DIR")))) {
             var ids = new ArrayList<UUID>();
             for (String text : List.of("Семейный бюджет на декабрь", "План платежей по ипотеке",
                     "Время — деньги. Интересные цитаты", "Полину нужно поставить в очередь на детсад",
                     "Утепление бревенчатого дома")) {
                 var note = add(owner, text, false, false);
                 ids.add(note.id());
-                var v = e5.embed("passage: " + text);
+                var v = model.embed(text);
                 index(owner, note, 0, text, java.util.stream.IntStream.range(0, v.length).mapToDouble(i -> v[i]).toArray());
             }
-            var search = new LibrarySearch(db, e5);
+            var search = new LibrarySearch(db, model, tx);
             var hits = search.search(owner, new HybridSearch.Query("деньги", "notes", "all", LocalDate.now()));
             assertThat(hits).extracting(HybridSearch.Match::id).containsExactlyInAnyOrderElementsOf(ids.subList(0, 3));
             assertThat(hits.getLast().id()).isEqualTo(ids.get(2));
+            for (String noisy : List.of("астрономия", "прививки", "лечение зубов", "погода", "отпуск в горах",
+                    "курсы английского", "корм коту", "доставка еды")) {
+                assertThat(search.search(owner, new HybridSearch.Query(noisy, "notes", "all", LocalDate.now())))
+                        .as(noisy).isEmpty();
+            }
+            for (var pair : java.util.Map.of("стройка",4,"теплоизоляция",4,"детский сад",3,"садик",3).entrySet()) {
+                assertThat(search.search(owner, new HybridSearch.Query(pair.getKey(), "notes", "all", LocalDate.now())))
+                        .as(pair.getKey()).extracting(HybridSearch.Match::id).containsExactly(ids.get(pair.getValue()));
+            }
         }
+    }
+
+    @Test void backfillUsesOnlyLocalFieldsAndHintsNeverBecomeEvidence() {
+        var note = add(owner,"Запись в детский сад открывается в апреле.",false,false);
+        db.update("UPDATE notes SET status='READY',search_terms=ARRAY['мос.ру','электронная очередь'] WHERE id=?",note.id());
+        var search = new LibrarySearch(db, text -> {
+            var v = new float[LocalBge.SIZE];
+            v[text.contains("очередь") ? 1 : 0] = 1;
+            return v;
+        },tx);
+        var lexical = new LibrarySearch(db, text -> null,tx);
+        var query = new HybridSearch.Query("mos.ru","notes","all",LocalDate.now());
+        assertThat(lexical.search(owner,query)).containsExactly(new HybridSearch.Match(note.id(),0,true));
+        search.indexNextNote();
+        assertThat(db.queryForObject("SELECT vector_dims(embedding) FROM brain_note_search WHERE note_id=? AND retry_at IS NULL",
+                Integer.class,note.id())).isEqualTo(1024);
+        assertThat(provider.sent).isEmpty();
+        assertThat(lexical.search(other,query)).isEmpty();
+        var local = new SecondBrainKnowledge(new KnowledgeStore(db),tx,t -> null,provider);
+        var events = new ArrayList<StreamEvent>();
+        local.chat(owner,new Question(thread,"МОС.РУ",null),events::add,()->false);
+        assertThat(provider.sent).containsExactly(note.text());
+        changeToPrivate(owner,note);
+        assertThat(search.search(owner,query)).isEmpty();
+        assertThat(db.queryForObject("SELECT count(*) FROM brain_note_search WHERE note_id=?",Integer.class,note.id())).isZero();
+    }
+
+    @Test void contextRescuesBorderlineTasksButNotUnrelatedSiblingsAndDoesNotRewriteTaskVectors() {
+        var source = add(owner, "Строительство", false, false);
+        index(owner, source, 0, source.text(), vector(1,0,0));
+        var linked = UUID.randomUUID();
+        var alone = UUID.randomUUID();
+        db.update("""
+                INSERT INTO tasks(id,owner_id,version,cursor,title,priority,done,note_id,updated_at)
+                VALUES (?,?,1,1,'Материалы','NORMAL',false,?,now()),
+                       (?,?,1,2,'Обед','NORMAL',false,?,now()),
+                       (?,?,1,3,'Доски','NORMAL',false,null,now())
+                """,linked,owner,source.id(),UUID.randomUUID(),owner,source.id(),alone,owner);
+        var search = new LibrarySearch(db, text -> {
+            var v = new float[Embeddings.SIZE];
+            v[0] = switch (text) { case "Материалы" -> 0.48f; case "Обед" -> 0.1f; case "Доски" -> 0.58f; default -> 1; };
+            v[1] = (float)Math.sqrt(1-v[0]*v[0]);
+            return v;
+        },tx);
+        for (int i=0; i<3; i++) search.indexNextTask();
+        var q = new HybridSearch.Query("стройка","tasks","active",LocalDate.now());
+        assertThat(search.search(owner,q)).extracting(HybridSearch.Match::id).containsExactly(linked,alone);
+        db.update("UPDATE notes SET version=2,text='Новый текст' WHERE id=?",source.id());
+        assertThat(search.search(owner,q)).extracting(HybridSearch.Match::id).containsExactly(alone);
+        assertThat(db.queryForObject("SELECT count(*) FROM brain_task_search WHERE owner_id=? AND embeddings IS NOT NULL AND retry_at IS NULL",
+                Integer.class,owner)).isEqualTo(3);
     }
 
     @Test void scopeFiltersVersionsRetryAndVerifiedHistory() {
@@ -223,7 +290,7 @@ class KnowledgePostgresTest {
         var homonym = add(owner, "Из-под камней пробивается холодный ключ с чистой родниковой водой.", false, false);
         index(owner, homonym, 0, homonym.text(), vector(0, 1, 0));
         var weak = add(owner, "Контакты столярной мастерской.", false, false);
-        index(owner, weak, 0, weak.text(), vector(0.84, Math.sqrt(1 - 0.84 * 0.84), 0));
+        index(owner, weak, 0, weak.text(), vector(0.54, Math.sqrt(1 - 0.54 * 0.54), 0));
 
         assertThat(relatedOnly().related(owner, source.id())).singleElement().satisfies(hit -> {
             assertThat(hit.id()).isEqualTo(paraphrase.id());
@@ -322,7 +389,7 @@ class KnowledgePostgresTest {
     }
 
     private static double[] vector(double first, double second, double third) {
-        var vector = new double[384];
+        var vector = new double[LocalBge.SIZE];
         vector[0] = first;
         vector[1] = second;
         vector[2] = third;

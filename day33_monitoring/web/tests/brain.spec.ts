@@ -565,7 +565,7 @@ test('поиск заметок: общие карточки, приоритет
   await page.setViewportSize({ width: 390, height: 844 });
   const budget = { ...fixture(), title: 'Бюджет на месяц', favorite: false };
   const cash = { ...fixture(), id: agentId, title: 'Деньги', tasks: [] };
-  const secret = { ...cash, id: proposalId, title: 'Секрет', privateNote: true };
+  const secret = { ...cash, id: proposalId, title: 'Секрет mos.ru', privateNote: true };
   await mock(context, [budget, cash, secret]);
   const calls: unknown[] = [];
   await page.route('**/api/v1/search/hybrid', route => {
@@ -591,7 +591,9 @@ test('поиск заметок: общие карточки, приоритет
   await expect(titles).toHaveText(['Деньги']); expect(calls[1]).toMatchObject({ filter: 'favorite' });
   await page.getByRole('button', { name: 'Приватные' }).click();
   await box.fill('секрет'); await page.clock.fastForward(1000);
-  await expect(titles).toHaveText(['Секрет']);
+  await expect(titles).toHaveText(['Секрет mos.ru']);
+  await box.fill('МОС.РУ'); await page.clock.fastForward(1000);
+  await expect(titles).toHaveText(['Секрет mos.ru']);
   await page.getByRole('button', { name: 'Все', exact: true }).click();
   await expect(box).toHaveValue(''); await page.clock.fastForward(1000); expect(calls).toHaveLength(2);
 });

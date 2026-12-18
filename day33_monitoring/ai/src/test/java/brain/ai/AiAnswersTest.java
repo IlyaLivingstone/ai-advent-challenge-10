@@ -2,11 +2,14 @@ package brain.ai;
 
 import static org.assertj.core.api.Assertions.*;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.io.TempDir;
 
 class AiAnswersTest {
     @Test void dueDateMustBeExplicitAndTaskVerbatim() {
@@ -50,27 +53,45 @@ class AiAnswersTest {
         });
     }
 
-    @Test void attentionMaskedPooling() {
-        var tokens = new float[3][384];
+    @Test void normalizesOnlyCls() {
+        var tokens = new float[3][1024];
         tokens[0][0] = 4;
-        tokens[1][1] = 3;
+        tokens[0][1] = 3;
+        tokens[1][0] = -4;
         tokens[2][2] = 100;
-        var vector = LocalE5.pool(tokens, new long[]{1, 1, 0});
+        var vector = LocalBge.pool(tokens);
+        assertThat(vector).hasSize(1024);
         assertThat(vector[0]).isCloseTo(0.8f, within(0.001f));
         assertThat(vector[1]).isCloseTo(0.6f, within(0.001f));
         assertThat(vector[2]).isZero();
     }
 
+    @Test void rejectsOldDimensionsAndInvalidCls() {
+        assertThatIllegalArgumentException().isThrownBy(() -> LocalBge.pool(new float[1][384]));
+        var tokens = new float[1][1024];
+        assertThatIllegalArgumentException().isThrownBy(() -> LocalBge.pool(tokens));
+        tokens[0][0] = Float.NaN;
+        assertThatIllegalArgumentException().isThrownBy(() -> LocalBge.pool(tokens));
+    }
+
+    @Test void mismatchedArtifactsFallBackBeforeNativeLoading(@TempDir Path dir) throws IOException {
+        Files.writeString(dir.resolve("model.onnx"), "wrong model");
+        Files.writeString(dir.resolve("tokenizer.json"), "{}");
+        assertThatThrownBy(() -> LocalBge.open(dir)).isInstanceOf(IOException.class)
+                .hasMessage("Unexpected BGE-M3 artifact");
+        assertThat(LocalBge.load(dir.toString()).embed("стройка")).isNull();
+    }
+
     @Test @EnabledIfEnvironmentVariable(named = "BRAIN_TEST_MODEL_DIR", matches = ".+")
     void realMultilingualModelDiscriminatesSyntheticText() throws Exception {
-        try (var model = LocalE5.open(Path.of(System.getenv("BRAIN_TEST_MODEL_DIR")))) {
-            var query = model.embed("query: столица Франции Париж");
-            var match = model.embed("passage: Paris is the capital city of France.");
-            var other = model.embed("passage: Fish swim in the ocean and feed on plankton.");
-            assertThat(query).hasSize(384);
+        try (var model = LocalBge.open(Path.of(System.getenv("BRAIN_TEST_MODEL_DIR")))) {
+            var query = model.embed("столица Франции Париж");
+            var match = model.embed("Paris is the capital city of France.");
+            var other = model.embed("Fish swim in the ocean and feed on plankton.");
+            assertThat(query).hasSize(1024);
             assertThat(dot(query, query)).isCloseTo(1, within(0.001));
             assertThat(dot(query, match)).isGreaterThan(dot(query, other));
-            assertThat(model.embed("passage: длинная заметка ".repeat(900))).hasSize(384);
+            assertThat(model.embed("длинная заметка ".repeat(900))).hasSize(1024);
         }
     }
 

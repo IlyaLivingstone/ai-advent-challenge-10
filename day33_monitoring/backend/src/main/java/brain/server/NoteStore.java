@@ -86,7 +86,7 @@ class NoteStore {
             db.update(con -> {
                 var ps = con.prepareStatement("""
                         UPDATE notes SET version=version+1,cursor=?,text=?,title=?,tags=?,category=?,private_note=?,archived=?,
-                            favorite=?,tasks=?::jsonb,status=?,updated_at=now(),summary=NULL,failure=NULL
+                            favorite=?,tasks=?::jsonb,status=?,updated_at=now(),summary=NULL,search_terms='{}',failure=NULL
                         WHERE owner_id=? AND id=?
                         """);
                 ps.setLong(1, cursor);
@@ -116,7 +116,7 @@ class NoteStore {
         long cursor = next(owner);
         db.update("""
                 UPDATE notes SET version=version+1,cursor=?,text='',title=NULL,tags='{}',category=NULL,
-                    private_note=false,archived=false,favorite=false,tasks='[]',summary=NULL,failure=NULL,
+                    private_note=false,archived=false,favorite=false,tasks='[]',summary=NULL,search_terms='{}',failure=NULL,
                     status='PRIVATE',created_at=now(),updated_at=now(),deleted=true WHERE owner_id=? AND id=?
                 """, cursor, owner, id);
         db.update("UPDATE note_requests SET fingerprint=NULL WHERE owner_id=? AND note_id=?", owner, id);
@@ -173,6 +173,9 @@ class NoteStore {
             if (tasks.isEmpty() && NoteValidation.tasks(enrichment.tasks())) tasks = enrichment.tasks();
         }
         var summary = enrichment != null && NoteValidation.storable(enrichment.summary(), 20_000) ? enrichment.summary() : null;
+        var terms = enrichment == null ? null : enrichment.searchTerms();
+        var searchTerms = terms != null && terms.size() <= 12 && terms.stream().allMatch(t ->
+                t != null && !t.isBlank() && NoteValidation.storable(t, 120)) ? terms : List.<String>of();
         long cursor = next(owner);
         var usedTags = tags;
         var usedTasks = tasks;
@@ -180,7 +183,7 @@ class NoteStore {
         var usedCategory = category;
         db.update(con -> {
             var ps = con.prepareStatement("""
-                    UPDATE notes SET cursor=?,title=?,category=?,tags=?,tasks=?::jsonb,summary=?,status='READY',failure=NULL
+                    UPDATE notes SET cursor=?,title=?,category=?,tags=?,tasks=?::jsonb,summary=?,search_terms=?,status='READY',failure=NULL
                     WHERE owner_id=? AND id=?
                     """);
             ps.setLong(1, cursor);
@@ -189,8 +192,9 @@ class NoteStore {
             ps.setArray(4, con.createArrayOf("text", usedTags.toArray()));
             ps.setString(5, encode(usedTasks));
             ps.setString(6, summary);
-            ps.setObject(7, owner);
-            ps.setObject(8, note.id());
+            ps.setArray(7, con.createArrayOf("text", searchTerms.toArray()));
+            ps.setObject(8, owner);
+            ps.setObject(9, note.id());
             return ps;
         });
         signal(owner, cursor);

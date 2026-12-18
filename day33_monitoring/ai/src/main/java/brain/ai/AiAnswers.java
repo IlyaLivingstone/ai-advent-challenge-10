@@ -58,8 +58,25 @@ final class AiAnswers {
             UUID taskId = UUID.nameUUIDFromBytes((noteId + ":" + task).getBytes(StandardCharsets.UTF_8));
             tasks.add(new Todo(taskId, task, false, due));
         }
+        var terms = new LinkedHashSet<String>();
+        addSearchTerms(terms, root.path("associations"), 8);
+        addSearchTerms(terms, root.path("alternativeQueries"), 4);
         return new Enrichment(text(root.path("title"), 160), text(root.path("summary"), 1500),
-                List.copyOf(tags), text(root.path("category"), 80), List.copyOf(tasks));
+                List.copyOf(tags), text(root.path("category"), 80), List.copyOf(tasks), List.copyOf(terms));
+    }
+
+    // Optional hints must not cause retries for an otherwise valid enrichment (including legacy replies).
+    private static void addSearchTerms(LinkedHashSet<String> terms, JsonNode values, int limit) {
+        if (!values.isArray()) return;
+        int maxSize = terms.size() + limit;
+        for (var entry : values) {
+            if (!entry.isTextual()) continue;
+            var term = entry.textValue().strip().toLowerCase(Locale.ROOT);
+            if (term.isEmpty() || term.length() > 120 || term.codePoints().anyMatch(c ->
+                    Character.isISOControl(c) || Character.getType(c) == Character.SURROGATE)) continue;
+            terms.add(term);
+            if (terms.size() == maxSize) break;
+        }
     }
 
     static List<Citation> citations(String value, List<KnowledgeStore.Passage> sources) {
