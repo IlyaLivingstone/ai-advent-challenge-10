@@ -28,7 +28,11 @@ final class AiAnswers {
     }
 
     static JsonNode object(String value) {
-        if (value == null || value.length() > 24_000) throw malformed();
+        return object(value, 24_000);
+    }
+
+    static JsonNode object(String value, int maxChars) {
+        if (value == null || value.length() > maxChars) throw malformed();
         try {
             var object = JSON.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                     .with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY).readTree(value);

@@ -2,6 +2,7 @@ package brain.ai;
 
 import static brain.ai.LlmTelemetry.Detail.*;
 import static brain.ai.LlmTelemetry.Error.*;
+import static brain.ai.ResponseSizeException.Limit.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
@@ -11,6 +12,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.CharsetDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -31,7 +34,6 @@ import java.util.function.Supplier;
 /** Chat Completions wire protocol. Tools are never executed by the HTTP client. */
 final class AgentCompletions {
     private static final Duration REQUEST_LIMIT = Duration.ofSeconds(10);
-    private static final int MAX_RESPONSE_BYTES = 48_000;
     private static final long CANCEL_POLL_NANOS = Duration.ofMillis(75).toNanos();
     private final String key;
     private final String base;
@@ -122,22 +124,22 @@ final class AgentCompletions {
                 Reply reply;
                 if (content != null && mediaType.regionMatches(true, 0, "text/event-stream", 0, 17)) {
                     var stream = new EventStream(content, measured);
-                    body.read(end, cancelled, stream::accept, stream::done);
+                    body.read(end, cancelled, stream_bytes, stream::accept, stream::done);
                     reply = stream.reply();
                 } else {
                     // OpenAI-compatible servers may return a buffered response.
                     var bytes = new ByteArrayOutputStream();
-                    body.read(end, cancelled, buffers -> buffers.forEach(buffer -> {
+                    body.read(end, cancelled, body_bytes, buffers -> buffers.forEach(buffer -> {
                         byte[] copy = new byte[buffer.remaining()];
                         buffer.get(copy);
                         bytes.writeBytes(copy);
                     }), () -> false);
-                    var envelope = envelope(decode(bytes));
+                    var envelope = envelope(decode(bytes), body_chars);
                     sample.usage = LlmTelemetry.Usage.parse(envelope.path("usage"));
                     var choice = choice(envelope);
                     reply = validated(choice.path("message"), choice.path("finish_reason").asText());
                 }
-                if (!agent && reply.message().path("content").asText("").length() > 24_000) throw invalid(response_too_large);
+                if (!agent) body_chars.check(reply.message().path("content").asText("").length());
                 sample.status = reply.refused() ? LlmTelemetry.Status.error : LlmTelemetry.Status.success;
                 sample.error = reply.refused() ? refused : null;
                 return new Reply(reply.message(), reply.refused(), sample.id);
@@ -153,6 +155,11 @@ final class AgentCompletions {
                 sample.error = switch (invalid) {
                     case WireFailure wire -> wire.type;
                     case ExecutionException execution -> execution.getCause() instanceof java.net.http.HttpTimeoutException ? timeout : transport;
+                    case ResponseSizeException overflow -> {
+                        sample.detail = response_too_large;
+                        sample.overflow = overflow;
+                        yield invalid_response;
+                    }
                     case AiFailure rejected -> {
                         sample.detail = rejected.detail == null ? invalid_answer : rejected.detail;
                         yield invalid_response;
@@ -160,6 +167,7 @@ final class AgentCompletions {
                     default -> other;
                 };
             }
+            if (sample != null && sample.overflow != null) throw sample.overflow;
             if (sample != null && sample.detail != null) throw invalid(sample.detail);
             throw failure();
         } finally {
@@ -183,9 +191,9 @@ final class AgentCompletions {
         WireFailure(LlmTelemetry.Error type) { this.type = type; }
     }
 
-    private static JsonNode envelope(String payload) {
-        if (payload.length() > 24_000) throw invalid(response_too_large);
-        try { return AiAnswers.object(payload); }
+    private static JsonNode envelope(String payload, ResponseSizeException.Limit limit) {
+        limit.check(payload.length());
+        try { return AiAnswers.object(payload, limit.max); }
         catch (AiFailure malformed) { throw invalid(invalid_json); }
     }
 
@@ -235,8 +243,9 @@ final class AgentCompletions {
         @Override public void onComplete() { events.add(END); }
         @Override public void onError(Throwable error) { events.add(new WireFailure(error instanceof java.net.http.HttpTimeoutException ? timeout : transport)); }
 
-        void read(long end, BooleanSupplier cancelled, Consumer<List<ByteBuffer>> callback, BooleanSupplier complete) throws InterruptedException {
-            int remaining = MAX_RESPONSE_BYTES;
+        void read(long end, BooleanSupplier cancelled, ResponseSizeException.Limit limit,
+                  Consumer<List<ByteBuffer>> callback, BooleanSupplier complete) throws InterruptedException {
+            long observed = 0;
             while (true) {
                 check(end, cancelled);
                 var event = events.poll(waitTime(end), TimeUnit.NANOSECONDS);
@@ -246,8 +255,8 @@ final class AgentCompletions {
                 if (event == END) return;
                 @SuppressWarnings("unchecked") var buffers = (List<ByteBuffer>) event;
                 for (var buffer : buffers) {
-                    remaining -= buffer.remaining();
-                    if (remaining < 0) throw invalid(response_too_large);
+                    observed += buffer.remaining();
+                    limit.check(observed);
                 }
                 callback.accept(buffers);
                 if (complete.getAsBoolean()) return;
@@ -264,9 +273,14 @@ final class AgentCompletions {
     private static final class EventStream {
         private final Consumer<String> consumer;
         private final LlmTelemetry.Sample measured;
-        private final ByteArrayOutputStream line = new ByteArrayOutputStream();
+        private final CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder();
+        private final ByteBuffer input = ByteBuffer.allocate(4096);
+        private final CharBuffer decoded = CharBuffer.allocate(4096);
+        private final StringBuilder line = new StringBuilder();
+        private boolean ignoredLine;
         private final StringBuilder data = new StringBuilder();
         private final StringBuilder text = new StringBuilder();
+        private boolean hasText;
         private final StringBuilder reasoning = new StringBuilder();
         private final List<ToolChunks> tools = new ArrayList<>();
         private boolean done;
@@ -279,21 +293,45 @@ final class AgentCompletions {
         void accept(List<ByteBuffer> buffers) {
             for (var buffer : buffers) {
                 while (buffer.hasRemaining()) {
-                    byte b = buffer.get();
-                    if (b != '\n') { line.write(b); continue; }
-                    var value = decode(line);
-                    line.reset();
-                    if (value.endsWith("\r")) value = value.substring(0, value.length() - 1);
-                    if (value.isEmpty() && !data.isEmpty()) {
-                        event(data.toString());
-                        data.setLength(0);
-                    } else if (value.startsWith("data:")) {
-                        if (!data.isEmpty()) data.append('\n');
-                        data.append(value.startsWith("data: ") ? value.substring(6) : value.substring(5));
-                    }
+                    int count = Math.min(input.remaining(), buffer.remaining());
+                    input.put(buffer.slice(buffer.position(), count));
+                    buffer.position(buffer.position() + count);
+                    input.flip();
+                    if (decoder.decode(input, decoded, false).isError()) throw invalid(invalid_utf8);
+                    input.compact(); // retain any split UTF-8 code point
+                    decoded.flip();
+                    while (decoded.hasRemaining()) accept(decoded.get());
+                    decoded.clear();
                 }
             }
         }
+
+        // Never accumulate comments or an entire unterminated line before applying the event cap.
+        private void accept(char c) {
+            if (c == '\n') {
+                if (!ignoredLine) {
+                    if (!line.isEmpty() && line.charAt(line.length() - 1) == '\r') line.setLength(line.length() - 1);
+                    if (line.isEmpty() && !data.isEmpty()) {
+                        event(data.toString());
+                        data.setLength(0);
+                    } else if (line.length() >= 5) {
+                        if (!data.isEmpty()) data.append('\n');
+                        data.append(line, payloadStart(), line.length());
+                    }
+                }
+                ignoredLine = false;
+                line.setLength(0);
+            } else if (!ignoredLine) {
+                line.append(c);
+                if (line.length() == 5 && line.indexOf("data:") != 0) ignoredLine = true;
+                if (line.length() >= 5 && !ignoredLine) {
+                    int chars = line.length() - payloadStart() - (c == '\r' ? 1 : 0);
+                    event_chars.check((data.isEmpty() ? 0 : data.length() + 1) + chars);
+                }
+            }
+        }
+
+        private int payloadStart() { return line.length() > 5 && line.charAt(5) == ' ' ? 6 : 5; }
 
         private void event(String payload) {
             if (done) throw invalid(invalid_response_structure);
@@ -302,7 +340,7 @@ final class AgentCompletions {
                 done = true;
                 return;
             }
-            var object = envelope(payload);
+            var object = envelope(payload, event_chars);
             if (object.path("choices").isEmpty() && object.path("usage").isObject()) {
                 if (finish != null) measured.usage = LlmTelemetry.Usage.parse(object.path("usage"));
                 return;
@@ -325,7 +363,7 @@ final class AgentCompletions {
             if (!invocations.isMissingNode() && !invocations.isNull()) {
                 if (!invocations.isArray()) throw invalid(invalid_tool_call);
                 for (var call : invocations) {
-                    if (!text.toString().isBlank()) throw invalid(invalid_tool_call);
+                    if (hasText) throw invalid(invalid_tool_call);
                     var index = call.path("index");
                     if (!index.isIntegralNumber() || !index.canConvertToInt() || index.intValue() < 0
                             || index.intValue() >= 6 || index.intValue() > tools.size()) throw invalid(invalid_tool_call);
@@ -335,13 +373,14 @@ final class AgentCompletions {
             }
             var chunk = delta.path("content");
             append(text, chunk);
-            if (!tools.isEmpty() && !text.toString().isBlank()) throw invalid(invalid_tool_call);
+            if (chunk.isTextual() && !chunk.textValue().isBlank()) hasText = true;
+            if (!tools.isEmpty() && hasText) throw invalid(invalid_tool_call);
             if (chunk.isTextual() && tools.isEmpty() && !refused && (finish == null || finish.equals("stop")))
                 consumer.accept(chunk.textValue());
         }
 
         Reply reply() {
-            if (!done || !data.isEmpty() || line.size() != 0) throw invalid(incomplete_stream);
+            if (!done || !data.isEmpty() || !line.isEmpty() || input.position() != 0) throw invalid(incomplete_stream);
             var message = JsonNodeFactory.instance.objectNode().put("role", "assistant");
             if (refused) return new Reply(message, true);
             if (text.isEmpty()) message.putNull("content");
@@ -378,6 +417,7 @@ final class AgentCompletions {
     private static void append(StringBuilder target, JsonNode chunk) {
         if (chunk.isNull() || chunk.isMissingNode()) return;
         if (!chunk.isTextual()) throw invalid(invalid_response_structure);
+        body_chars.check((long) target.length() + chunk.textValue().length());
         target.append(chunk.textValue());
     }
 

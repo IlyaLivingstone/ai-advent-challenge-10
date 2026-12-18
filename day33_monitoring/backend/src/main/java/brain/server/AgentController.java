@@ -3,6 +3,7 @@ package brain.server;
 import brain.Agent;
 import brain.Knowledge;
 import brain.ai.LlmTelemetry;
+import brain.ai.ResponseSizeException;
 import brain.api.*;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -35,6 +36,7 @@ class AgentController implements AgentApi, ConversationApi {
     private static final int MAX_DIALOGS = 256, MAX_MESSAGES = 8, MAX_HISTORY = 16_000;
     private static final int MAX_CONTEXT_SOURCES = 120;
     private static final String ERROR = "Не удалось завершить запрос к агенту. Задачи не изменены.";
+    private static final String TOO_LARGE = "Ответ ИИ превысил допустимый размер. Попросите более короткий ответ или уточните запрос.";
     private static final String PROPOSED = "Изменение подготовлено. Проверьте его и подтвердите или отмените.";
 
     private record Dialog(UUID owner, UUID thread) {}
@@ -110,7 +112,13 @@ class AgentController implements AgentApi, ConversationApi {
         var tools = new AgentTurnTools(dialog.owner(), filters, input, tasks, sources, knowledge::getIfAvailable,
                 json, history.versions(), readOnly, cancelled, emit);
         if (tools.cancelled()) throw new CancellationException();
-        var result = impl.run(history.messages(), question, LocalDate.now(zone), tools);
+        Agent.Result result;
+        try {
+            result = impl.run(history.messages(), question, LocalDate.now(zone), tools);
+        } catch (ResponseSizeException tooLarge) {
+            if (!tools.cancelled()) emit.accept(new ConversationEvent(ConversationEventType.error, TOO_LARGE, null, null, null));
+            return;
+        }
         if (tools.cancelled()) throw new CancellationException();
         if (tools.failed() || !valid(result, tools) || (readOnly && result.status() == AgentStatus.PROPOSAL)) {
             throw ApiFailure.invalid();
@@ -208,6 +216,8 @@ class AgentController implements AgentApi, ConversationApi {
             if (tools.proposal() != null) proposals.stage(dialog.owner(), dialog.thread(), tools.proposal(), tools.versions());
             remember(dialog, request.filters(), messages, question, assistant, tools.versions());
             return new AgentReply(dialog.thread(), result.status(), text, tools.steps(), tools.citations(), tools.proposal(), null);
+        } catch (ResponseSizeException tooLarge) {
+            return new AgentReply(dialog.thread(), AgentStatus.ERROR, TOO_LARGE, tools.steps(), List.of(), null, null);
         } catch (RuntimeException failed) {
             // Never disclose provider payloads, database errors, or a staged mutation without a proposal response.
             return error(dialog, tools.steps());

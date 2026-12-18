@@ -114,6 +114,7 @@ class MonitoringQueries {
     private JsonNode latestInvalidResponse(MonitoringController.Window w) {
         return db.query("""
                 SELECT a.started_at, a.model, a.operation, a.duration_ms, a.http_status, a.error_detail, a.retry_count,
+                       a.size_limit_kind, a.observed_size, a.size_limit,
                        (SELECT t.tool FROM llm_tool_execution t
                          WHERE t.turn_id = a.turn_id AND t.status = 'success' AND t.finished_at <= a.started_at
                          ORDER BY t.finished_at DESC, t.execution_id DESC LIMIT 1) previous_tool,
@@ -132,6 +133,9 @@ class MonitoringQueries {
                     .put("duration_ms", rs.getLong("duration_ms"))
                     .put("http_status", rs.getObject("http_status", Integer.class))
                     .put("detail", rs.getString("error_detail"))
+                    .put("size_limit_kind", rs.getString("size_limit_kind"))
+                    .put("observed_size", rs.getObject("observed_size", Long.class))
+                    .put("size_limit", rs.getObject("size_limit", Long.class))
                     .put("previous_tool", rs.getString("previous_tool"))
                     .put("retry_count", rs.getInt("retry_count"))
                     .put("retry_status", rs.getString("retry_status"));

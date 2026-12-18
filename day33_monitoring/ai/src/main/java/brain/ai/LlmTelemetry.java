@@ -19,13 +19,28 @@ public final class LlmTelemetry {
 
     public record Attempt(UUID requestId, UUID callId, UUID turnId, int retryCount, Instant startedAt,
                           Instant finishedAt, long durationMs, String model, String operation, Status status,
-                          Integer httpStatus, Error errorType, Usage usage, String errorDetail) {
+                          Integer httpStatus, Error errorType, Usage usage, String errorDetail,
+                          String sizeLimitKind, Long observedSize, Long sizeLimit) {
         public Attempt {
             if (errorDetail != null) {
                 if (errorType != Error.invalid_response) throw new IllegalArgumentException("Unexpected error detail");
                 try { Detail.valueOf(errorDetail); }
                 catch (IllegalArgumentException unknown) { throw new IllegalArgumentException("Unknown error detail"); }
             }
+            if (sizeLimitKind != null || observedSize != null || sizeLimit != null) {
+                if (!Detail.response_too_large.name().equals(errorDetail) || sizeLimitKind == null
+                        || observedSize == null || sizeLimit == null || sizeLimit <= 0 || observedSize <= sizeLimit)
+                    throw new IllegalArgumentException("Unexpected size detail");
+                try { ResponseSizeException.Limit.valueOf(sizeLimitKind); }
+                catch (IllegalArgumentException unknown) { throw new IllegalArgumentException("Unknown size limit"); }
+            }
+        }
+
+        public Attempt(UUID requestId, UUID callId, UUID turnId, int retryCount, Instant startedAt,
+                       Instant finishedAt, long durationMs, String model, String operation, Status status,
+                       Integer httpStatus, Error errorType, Usage usage, String errorDetail) {
+            this(requestId, callId, turnId, retryCount, startedAt, finishedAt, durationMs, model, operation,
+                    status, httpStatus, errorType, usage, errorDetail, null, null, null);
         }
 
         public Attempt(UUID requestId, UUID callId, UUID turnId, int retryCount, Instant startedAt,
@@ -99,11 +114,14 @@ public final class LlmTelemetry {
         Status status = Status.error;
         Error error = Error.other;
         Detail detail;
+        ResponseSizeException overflow;
 
         void record(Sink sink, String model, Call call, int retry) {
             var event = new Attempt(id, call.id(), call.turnId(), retry, started, Instant.now(),
                     TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - nanos), safeModel(model), call.operation().name(),
-                    status, http, error, usage, detail == null ? null : detail.name());
+                    status, http, error, usage, detail == null ? null : detail.name(),
+                    overflow == null ? null : overflow.sizeLimitKind(), overflow == null ? null : overflow.observedSize(),
+                    overflow == null ? null : overflow.sizeLimit());
             try { sink.attempt(event); } catch (RuntimeException ignored) { /* telemetry is fail-open */ }
         }
     }
