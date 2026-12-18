@@ -245,12 +245,12 @@ def main():
     changed_web = source_tree_equal(old, new, storage_files)
     old_src, new_src = old / "web/src", new / "web/src"
     reviewed_ui = {
-        'chat.tsx': '7228c8e146c7788aabd7fa0abffbb36c01d259692dc88dcd16d486680e1034eb',
-        'main.tsx': '24baa61ae7a88bc79c257fdc1e0ec162215ab6be78d61a3d5d93f95c50592eb6',
+        'chat.tsx': '1e99cce09a78acdbb856fd3c7b1bf3d1074043646b284f1c3776e639fe3c0cb9',
+        'main.tsx': 'e0379b2f342e2235d78b8420b43190a3c7514d77d18831586e0fa8984b9b03c0',
         'data.ts': '26c505ba3276a15a69a8854d216cd141225102b0ffadfce8a2a8995b25bcae44',
         'library.tsx': '6fdaeee194b1283522e11ffbf34e3e3ed4c57016937c1330d055d9a0f261b5d4',
         'icons.tsx': 'de3eccef5143cc40bb46b86349a49504e2df994268af7e050e808f705d9e03cd',
-        'agent.css': '16bd01ca3ff7b76e425a93a88bc430ad5759ae1418f2456ced940dd7beebb713',
+        'agent.css': '2ecb72560b67e18352fca0dc48592a1ba2c1ac1aeb2c2cdeb39180f7acaabfdb',
         'tasks.css': '1560da067105d8dea3d4936993d042388b5f10e776f7bb365261fcf78169006d',
     }
     if old_src.is_dir() and new_src.is_dir():

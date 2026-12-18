@@ -1058,7 +1058,7 @@ test('экранная клавиатура: поле ввода следует 
   await expect(field).toHaveValue('Что запланировано на сегодня?');
 });
 
-test('iPhone PWA: после закрытия клавиатуры даже 100dvh может потерять высоту строки состояния', async ({ context, page }) => {
+test('iPhone PWA: кнопки целиком доступны при переходах в чат и после клавиатуры', async ({ context, page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'standalone', { value: true });
@@ -1067,11 +1067,41 @@ test('iPhone PWA: после закрытия клавиатуры даже 100d
   });
   await mock(context); await page.goto('/'); await login(page);
   const nav = page.getByRole('navigation', { name: 'Навигация телефона' });
-  await nav.getByRole('button', { name: 'Чат' }).click();
   await page.addStyleTag({ content: '.app-shell.chat-open { padding-top: 47px }' });
-  const bottom = () => nav.evaluate(el => el.getBoundingClientRect().bottom);
+  const checkNav = async () => {
+    await expect(nav).toBeVisible();
+    await expect.poll(() => nav.evaluate(el => el.getBoundingClientRect().bottom)).toBe(page.viewportSize()!.height);
+    const buttons = nav.getByRole('button');
+    await expect(buttons).toHaveCount(4);
+    for (const button of await buttons.all()) {
+      await expect(button).toBeInViewport({ ratio: 1 });
+      expect(await button.evaluate(el => {
+        const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 3));
+      })).toBe(true);
+    }
+  };
+  await checkNav();
+  const probe = page.getByLabel('Диагностика экрана', { exact: true });
+  await expect(probe).toHaveCount(0);
+  await page.locator('.mobile-top .brand img').click({ clickCount: 3 });
+  await expect(probe).toContainText('Старт\nnotes screen 390×844 win 390×844');
+  await nav.getByRole('button', { name: 'Чат' }).click();
+  await checkNav();
+  // The screen can be taller than the drawable WebKit window, even before focus.
+  await page.setViewportSize({ width: 390, height: 797 });
+  await checkNav();
+  await expect(probe).toContainText('Сейчас\nchat screen 390×844 win 390×797');
+  await expect(probe).toContainText('Старт\nnotes screen 390×844 win 390×844');
+  await page.getByRole('button', { name: 'Закрыть диагностику' }).click();
+  await expect(probe).toHaveCount(0);
   const field = page.getByLabel('Сообщение в чат');
   for (let i = 0; i < 2; i++) {
+    for (const name of ['Задачи', 'Заметки', 'Чат']) {
+      await nav.getByRole('button', { name }).click();
+      await checkNav();
+    }
+    await expect(field).not.toBeFocused();
     await field.click();
     await page.evaluate(() => {
       const vp = window.visualViewport!;
@@ -1086,9 +1116,8 @@ test('iPhone PWA: после закрытия клавиатуры даже 100d
       Reflect.deleteProperty(vp, 'height');
       vp.dispatchEvent(new Event('resize'));
     });
-    await expect(nav).toBeVisible();
-    await expect.poll(bottom, { timeout: 1500 }).toBe(844);
+    await checkNav();
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect.poll(bottom).toBe(844);
+    await checkNav();
   }
 });
