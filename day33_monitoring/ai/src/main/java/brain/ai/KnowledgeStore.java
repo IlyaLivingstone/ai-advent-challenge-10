@@ -221,7 +221,7 @@ final class KnowledgeStore {
                 """, owner, thread, question, answer, AiAnswers.json(Map.of("items", citations)));
     }
 
-    private static String vector(float[] value) {
+    static String vector(float[] value) {
         if (value == null) return null;
         if (value.length != LocalE5.SIZE) throw new AiFailure("Неверная размерность индекса");
         return java.util.Arrays.toString(value);

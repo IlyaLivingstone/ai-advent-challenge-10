@@ -11,7 +11,8 @@ from time import monotonic
 
 from clients import Monitoring, SourceError, Telegram
 from config import CONFIG_ERRORS, Config
-from report import answer, cost_line, error_rate, fmt, local_window, midnight, percent, summary
+from report import (answer, balance_report, cost_line, cost_report, error_rate, fmt, local_window,
+                    midnight, percent, summary, yesterday)
 
 LOG = logging.getLogger("observer")
 ALERT_NAMES = {"error-rate", "slow-p95", "api-health", "prometheus-scrape", "budget"}
@@ -33,6 +34,7 @@ class State:
             if (not isinstance(self.data, dict) or type(self.data.get("offset")) is not int
                     or self.data["offset"] < 0 or not isinstance(self.data.get("report_day"), str)
                     or not isinstance(self.data.get("alerts"), dict) or not isinstance(self.data.get("since"), dict)
+                    or type(self.data.get('balance_low', False)) is not bool
                     or any(key not in ALERT_NAMES or value not in LEVELS for key, value in self.data["alerts"].items())
                     or any(key not in ALERT_NAMES or type(value) is not int for key, value in self.data["since"].items())):
                 raise ValueError("bad observer state")
@@ -64,6 +66,7 @@ class Observer:
         self.state = state
         self.monitor = monitor if monitor is not None else Monitoring(config)
         self.telegram = telegram if telegram is not None else Telegram(config)
+        self.next_balance = None
 
     def deliver(self, message):
         try:
@@ -152,6 +155,26 @@ class Observer:
         if self.cfg.budget is not None:
             self.budget_tick(now)
 
+    def balance_tick(self, now):
+        if self.next_balance is not None and now < self.next_balance:
+            return
+        self.next_balance = now + timedelta(seconds=self.cfg.balance_interval)
+        try:
+            usd = self.monitor.balance(*yesterday(now, self.cfg.zone), now).get('USD')
+        except SourceError:
+            return
+        threshold = self.cfg.low_balance
+        if usd is None or threshold is None:
+            return
+        low = usd['total'] <= threshold
+        # A separate flag keeps the persisted alert names readable by earlier releases.
+        if low != self.state.data.get('balance_low', False):
+            title = 'ПРЕДУПРЕЖДЕНИЕ: низкий баланс' if low else 'ВОССТАНОВЛЕНИЕ: баланс'
+            stamp = usd['observed'].astimezone(self.cfg.zone).isoformat(sep=' ', timespec='seconds')
+            if self.deliver(f"{title} аккаунта DeepSeek\n{fmt(usd['total'])} USD на {stamp}. Порог ≤{fmt(threshold)} USD."):
+                self.state.data['balance_low'] = low
+                self.state.save()
+
     def budget_tick(self, now):
         start = midnight(now.astimezone(self.cfg.zone).date(), self.cfg.zone)
         if now <= start:
@@ -185,7 +208,10 @@ class Observer:
         except SourceError:
             # Retry later without marking an empty/unavailable report as delivered.
             return
-        if self.deliver(f"Ежедневная сводка Second Brain\n{local_window(start, end, self.cfg.zone)}\n{summary(data)}"):
+        financial = cost_report(now, self.cfg.zone, self.monitor, data)
+        balance = balance_report(now, self.cfg.zone, self.monitor)
+        if self.deliver(f"Ежедневная сводка Second Brain\n{local_window(start, end, self.cfg.zone)}\n{summary(data)}"
+                        f"\n\n{financial}\n\n{balance}"):
             self.state.data["report_day"] = day.isoformat()
             self.state.save()
 
@@ -211,6 +237,7 @@ def main():
                 started = monotonic()
                 now = datetime.now(timezone.utc).replace(microsecond=0)
                 observer.alert_tick(now)
+                observer.balance_tick(now)
                 observer.daily_tick(now)
                 observer.poll(datetime.now(timezone.utc).replace(microsecond=0))
                 stopping.wait(max(0.5, cfg.interval - (monotonic() - started)))

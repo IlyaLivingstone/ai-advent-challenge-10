@@ -49,7 +49,7 @@ async function mock(context: BrowserContext, seed = [fixture()]) {
         { type: 'done', reply: agentReply(threadId, 'ANSWER', 'Нужно нарисовать макет.', { citations: [citation] }) }));
     }
     if (path === '/conversations' || path.startsWith('/conversations/')) return json([]);
-    if (path === '/search' || path.endsWith('/related')) return json([]);
+    if (path === '/search' || path === '/search/hybrid' || path.endsWith('/related')) return json([]);
     if (path === '/tasks') return json(owner === 'one' ? [...tasks.values()] : []);
     if (path.startsWith('/tasks/')) {
       const id = path.split('/')[2], key = request.headers()['idempotency-key'];
@@ -560,6 +560,96 @@ test.describe('календарные сроки', () => {
 
 const agentId = 'c5f51340-9360-477f-ad55-bf59a51bafc2';
 const proposalId = 'cedd151c-fae1-4059-9310-7ba09e6d5158';
+
+test('поиск заметок: общие карточки, приоритет семантики, задержка и приватный режим на телефоне', async ({ context, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const budget = { ...fixture(), title: 'Бюджет на месяц', favorite: false };
+  const cash = { ...fixture(), id: agentId, title: 'Деньги', tasks: [] };
+  const secret = { ...cash, id: proposalId, title: 'Секрет', privateNote: true };
+  await mock(context, [budget, cash, secret]);
+  const calls: unknown[] = [];
+  await page.route('**/api/v1/search/hybrid', route => {
+    expect(route.request().method()).toBe('POST');
+    expect(route.request().headers().authorization).toBe('Bearer test-one');
+    calls.push(route.request().postDataJSON());
+    return route.fulfill({ json: [budget, cash, cash, secret].map(n => ({ id: n.id, semantic: n === cash ? 0 : 0.9, lexical: n === cash })) });
+  });
+  await page.clock.install();
+  await page.goto('/'); await login(page);
+  await expect(page.locator('.app-tools .dot.online')).toHaveCount(1);
+  const box = page.getByRole('searchbox'), titles = page.locator('.note-row strong');
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)));
+  await box.fill('Ден'); await page.clock.fastForward(300); await box.fill(' Деньги ');
+  await expect(titles).toHaveText(['Деньги']);
+  await expect(page.getByText('Ищем…')).toBeVisible();
+  await page.clock.fastForward(499); expect(calls).toHaveLength(0);
+  await page.clock.fastForward(1);
+  await expect(titles).toHaveText(['Бюджет на месяц', 'Деньги']);
+  expect(calls).toEqual([{ scope: 'notes', query: 'Деньги', filter: 'all', today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }]);
+  await page.getByRole('button', { name: 'Избранное' }).click();
+  await page.clock.fastForward(500); await expect(page.getByText('Ищем…')).toBeHidden();
+  await expect(titles).toHaveText(['Деньги']); expect(calls[1]).toMatchObject({ filter: 'favorite' });
+  await page.getByRole('button', { name: 'Приватные' }).click();
+  await box.fill('секрет'); await page.clock.fastForward(1000);
+  await expect(titles).toHaveText(['Секрет']);
+  await page.getByRole('button', { name: 'Все', exact: true }).click();
+  await expect(box).toHaveValue(''); await page.clock.fastForward(1000); expect(calls).toHaveLength(2);
+});
+
+test('поиск заметок не показывает пустую библиотеку, игнорирует запоздалый ответ и сохраняет локальную выдачу при ошибке', async ({ context, page }) => {
+  await mock(context);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/v1/search/hybrid', async route => {
+    const { query } = route.request().postDataJSON();
+    if (query === 'План') return route.fulfill({ status: 503, json: {} });
+    if (query === 'Деньги') return route.fulfill({ json: [] });
+    await gate;
+    return route.fulfill({ json: [{ id: fixture().id, semantic: 1, lexical: false }] });
+  });
+  await page.goto('/'); await login(page);
+  await expect(page.locator('.app-tools .dot.online')).toHaveCount(1);
+  const box = page.getByRole('searchbox');
+  const sent = page.waitForRequest('**/api/v1/search/hybrid');
+  await box.fill('Проектирование'); await sent;
+  await expect(page.getByText('Ищем…')).toBeVisible();
+  await expect(page.locator('.list-empty')).toHaveCount(0);
+  await box.fill('Деньги');
+  await expect(page.getByText('Нет результатов поиска')).toBeVisible();
+  release();
+  await expect(page.locator('.note-row')).toHaveCount(0);
+  await box.fill('План');
+  await expect(page.getByText('Доступен только поиск на устройстве')).toBeVisible();
+  await expect(page.locator('.note-row strong')).toHaveText(['План проекта']);
+});
+
+test('задачи: морфология при возврате сети, текст офлайн и фильтр выполненных', async ({ context, page }) => {
+  const { state } = await mock(context);
+  const task = [...state.tasks.values()][0];
+  state.tasks.set(task.id, { ...task, title: 'Позвонить Полине' });
+  state.tasks.set(agentId, { ...task, id: agentId, title: 'Записать Полину', done: true });
+  const calls: unknown[] = [];
+  await page.route('**/api/v1/search/hybrid', route => {
+    calls.push(route.request().postDataJSON());
+    return route.fulfill({ json: [task.id, agentId, proposalId].map(id => ({ id, lexical: true, semantic: 0 })) });
+  });
+  await page.goto('/'); await login(page);
+  await page.getByRole('button', { name: 'Задачи', exact: true }).click();
+  const titles = page.locator('.task-row-open strong');
+  await expect(titles).toHaveText(['Позвонить Полине']);
+  state.offline = true; await context.setOffline(true);
+  await expect(page.locator('.app-tools .dot.offline')).toHaveCount(1);
+  const box = page.getByRole('searchbox');
+  await box.fill('Полине'); await expect(titles).toHaveText(['Позвонить Полине']);
+  await box.fill('Полина'); await expect(page.getByText('Нет результатов поиска')).toBeVisible();
+  expect(calls).toHaveLength(0);
+  state.offline = false; await context.setOffline(false);
+  await expect(titles).toHaveText(['Позвонить Полине']);
+  expect(calls[0]).toMatchObject({ scope: 'tasks', query: 'Полина', filter: 'active' });
+  await page.getByRole('button', { name: 'Выполненные' }).click();
+  await expect(titles).toHaveText(['Записать Полину']);
+  expect(calls[1]).toMatchObject({ scope: 'tasks', filter: 'done' });
+});
 const agentReply = (threadId: string, status: AgentReply['status'], text: string, rest: Partial<AgentReply> = {}): AgentReply =>
   ({ threadId, status, text, steps: [], citations: [], ...rest });
 

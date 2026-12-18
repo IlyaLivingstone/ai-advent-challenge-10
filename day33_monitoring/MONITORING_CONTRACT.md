@@ -19,6 +19,8 @@ V8 добавляет в `llm_attempt` и `latest_invalid_response` три по�
 
 ## API наблюдателя (форматы JSON в snake_case)
 
+`GET /balance?from=...&to=...` использует те же границы, что `/summary`. В ответе `from`, `to`, `balances[]`: `currency` (USD/CNY), `observed_at`, `total_balance`, `from_at`, `to_at`, `delta`. Денежные значения — десятичные строки. Снимки [общего счёта DeepSeek](https://api-docs.deepseek.com/api/get-user-balance) кэшируются на 5 минут. Если нет двух разных снимков в пределах 10 минут от границ, `delta=null`; иначе это конец минус начало, не стоимость приложения. Смена ключа начинает новую серию. Ключ остаётся на backend.
+
 `http://api:8080/internal/monitoring/v1`, только `GET`, `Authorization: Bearer <BRAIN_MONITOR_TOKEN>`. Отдельный токен не является пользовательской сессией; при пустом токене доступ закрыт. 401 при отсутствующем/неверном токене, 400 при неверном запросе, 503 при недоступности данных, `Cache-Control: no-store`; не раскрывать ошибки БД. API не публикуется через Caddy. Публичный `GET /api/v1/health` (`status=UP`) — отдельная проверка API, Prometheus `up{job="second-brain"}` — доступность скрейпа. Причины недоступности не угадывать по одному сигналу.
 
 - `GET /summary?from=...&to=...` — значения `from` и `to` обязательны, ISO-8601 с зоной, интервал `[from,to)` по `started_at`, максимальное окно 31 день. Обёртка:

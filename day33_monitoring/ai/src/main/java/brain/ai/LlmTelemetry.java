@@ -54,6 +54,7 @@ public final class LlmTelemetry {
     public interface Sink {
         Sink NOOP = new Sink() {};
         default void attempt(Attempt event) {}
+        default void attempt(Attempt event, String reportedModel) { attempt(event); }
         default void tool(ToolExecution event) {}
     }
 
@@ -111,6 +112,7 @@ public final class LlmTelemetry {
         final long nanos = System.nanoTime();
         Integer http;
         Usage usage = Usage.UNKNOWN;
+        String reportedModel;
         Status status = Status.error;
         Error error = Error.other;
         Detail detail;
@@ -122,7 +124,7 @@ public final class LlmTelemetry {
                     status, http, error, usage, detail == null ? null : detail.name(),
                     overflow == null ? null : overflow.sizeLimitKind(), overflow == null ? null : overflow.observedSize(),
                     overflow == null ? null : overflow.sizeLimit());
-            try { sink.attempt(event); } catch (RuntimeException ignored) { /* telemetry is fail-open */ }
+            try { sink.attempt(event, reportedModel); } catch (RuntimeException ignored) { /* telemetry is fail-open */ }
         }
     }
 

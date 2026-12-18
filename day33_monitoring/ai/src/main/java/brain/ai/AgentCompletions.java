@@ -135,6 +135,7 @@ final class AgentCompletions {
                         bytes.writeBytes(copy);
                     }), () -> false);
                     var envelope = envelope(decode(bytes), body_chars);
+                    sample.reportedModel = envelope.path("model").textValue();
                     sample.usage = LlmTelemetry.Usage.parse(envelope.path("usage"));
                     var choice = choice(envelope);
                     reply = validated(choice.path("message"), choice.path("finish_reason").asText());
@@ -341,6 +342,7 @@ final class AgentCompletions {
                 return;
             }
             var object = envelope(payload, event_chars);
+            if (object.path("model").isTextual()) measured.reportedModel = object.path("model").textValue();
             if (object.path("choices").isEmpty() && object.path("usage").isObject()) {
                 if (finish != null) measured.usage = LlmTelemetry.Usage.parse(object.path("usage"));
                 return;

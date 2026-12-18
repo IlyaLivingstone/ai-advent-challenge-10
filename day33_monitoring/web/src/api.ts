@@ -1,4 +1,4 @@
-import { ApiError, BrainApi, type Session, type StreamEvent } from '../../contract/generated/ts/api';
+import { ApiError, BrainApi, type Session, type StreamEvent, type Transport } from '../../contract/generated/ts/api';
 
 const OWNER = 'second-brain:account';
 const SIGNED_OUT = 'second-brain:signout-pending';
@@ -87,8 +87,11 @@ export function signOut() {
   localStorage.setItem(SIGNED_OUT, '1'); localStorage.removeItem(OWNER);
   void revoke().catch(() => undefined);
 }
+export type HybridRequest = { query: string; scope: 'notes' | 'tasks'; filter: string; today: string };
+export type HybridHit = { id: string; semantic: number; lexical: boolean };
+
 export function accountApi(owner: string) {
-  return new BrainApi(async (url, init) => {
+  const authorized: Transport = async (url, init) => {
     const generation = epoch;
     const check = () => {
       init.signal?.throwIfAborted();
@@ -123,6 +126,15 @@ export function accountApi(owner: string) {
     if (session?.accessToken === token) await renew();
     const second = await send(); check();
     return second;
+  };
+  return Object.assign(new BrainApi(authorized), {
+    async hybridSearch(body: HybridRequest, signal: AbortSignal): Promise<HybridHit[]> {
+      const response = await authorized('/api/v1/search/hybrid', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal,
+      });
+      if (!response.ok) throw new Error('Search unavailable');
+      return response.json();
+    },
   });
 }
 

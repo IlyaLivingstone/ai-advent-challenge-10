@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { liveQuery } from 'dexie';
-import type { Hit } from '../../contract/generated/ts/api';
+import { SearchResults, useHybridSearch } from './search';
+import { localDay } from './task-model';
 import { message, restore, signIn, signOut, watchAuth, type Identity } from './api';
 import { Chat } from './chat';
 import { Store, localIdle, type TaskEntry } from './data';
@@ -48,9 +49,7 @@ function Workspace({ identity, onLogout, theme, toggleTheme }: { identity: Ident
   const historyOwner = useMemo(() => crypto.randomUUID(), [store]);
   const [view, setView] = useState<View>('all');
   const [query, setQuery] = useState('');
-  const [hits, setHits] = useState<Hit[] | null>(null);
   const [error, setError] = useState('');
-  const [searching, setSearching] = useState(false);
   const [showInstall, setShowInstall] = useState(false);
   const [tasks, setTasks] = useState<TaskEntry[]>([]);
   const [tasksLoaded, setTasksLoaded] = useState(false);
@@ -85,7 +84,6 @@ function Workspace({ identity, onLogout, theme, toggleTheme }: { identity: Ident
     const timer = setTimeout(() => setError(''), 9000);
     return () => clearTimeout(timer);
   }, [error]);
-  useEffect(() => { setHits(null); }, [view, query]);
   const commitRoute = (next: Location, historyMode: 'push' | 'replace' | 'none') => {
     setRoute(next);
     const state = { brain: historyOwner, route: next };
@@ -145,26 +143,32 @@ function Workspace({ identity, onLogout, theme, toggleTheme }: { identity: Ident
     },
   };
   const createHere = () => section === 'tasks' ? taskActions.create() : void create();
-  const serverSearch = async () => {
-    if (!query.trim() || network === 'offline' || view === 'private') return;
-    setSearching(true);
-    const requested = query;
-    try {
-      const result = await store.api.search({ query: query.trim(), filters: { favorite: view === 'favorite' || undefined, archived: view === 'archived' || undefined }, limit: 20 });
-      if (document.querySelector<HTMLInputElement>('#search-notes')?.value === requested) setHits(result);
-    } catch (error) { setError(message(error, 'Смысловой поиск сейчас недоступен. Поиск по устройству продолжает работать.')); }
-    finally { setSearching(false); }
-  };
-  const visible = items.filter(item => {
+  const taskTitles = useMemo(() => {
+    const titles = new Map<string, string[]>();
+    for (const { task } of tasks) if (task.noteId) {
+      if (!titles.has(task.noteId)) titles.set(task.noteId, []);
+      titles.get(task.noteId)!.push(task.title);
+    }
+    return titles;
+  }, [tasks]);
+  const eligible = items.filter(item => {
     const note = bodyOf(item);
     if (view === 'archived' ? !note.archived : note.archived) return false;
-    if (view === 'favorite' && !note.favorite || view === 'private' && !note.privateNote) return false;
-    return !query.trim() || [note.title, note.text, note.tags.join(' '), note.category, ...tasks.filter(e => e.task.noteId === item.id).map(e => e.task.title)].some(x => x?.toLocaleLowerCase('ru').includes(query.trim().toLocaleLowerCase('ru')));
+    return (view !== 'favorite' || note.favorite) && (view !== 'private' || note.privateNote);
   });
+  const search = useHybridSearch(store.api, section === 'notes' && network === 'online',
+    { query, scope: 'notes', filter: view, today: localDay() }, eligible, item => {
+      const note = bodyOf(item);
+      return { id: item.id, title: note.title, content: [note.text, note.tags.join(' '), note.category, ...(taskTitles.get(item.id) ?? [])],
+        localOnly: !!(note.privateNote || item.note?.privateNote || item.draft || item.op) };
+    });
   const item = selected ? items.find(entry => entry.id === selected) ?? (route.newNote ? { id: selected } : undefined) : undefined;
   const activeTask = taskId ? tasks.find(entry => entry.task.id === taskId) ?? route.seed ?? { task: { ...newTask().task, id: taskId } } : undefined;
   const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || /Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1;
-  const switchView = (value: View) => { setView(value); if (selected) void move({ section: 'notes' }, 'replace'); };
+  const switchView = (value: View) => {
+    if (view === 'private' && value !== 'private') setQuery(''); // Never forward a private search on tab change.
+    setView(value); if (selected) void move({ section: 'notes' }, 'replace');
+  };
   const logout = () => leave(async () => { try { await localIdle(); onLogout(); } catch { setError('Не удалось записать последние правки. Оставьте страницу открытой и повторите сохранение.'); } });
   return <div className={section === 'chat' ? 'app-shell chat-open' : 'app-shell'}
     data-ios-standalone={(navigator as Navigator & { standalone?: boolean }).standalone || undefined}>
@@ -177,10 +181,10 @@ function Workspace({ identity, onLogout, theme, toggleTheme }: { identity: Ident
       {error && <div className="banner error" role="alert"><span>{error}</span><button className="text-button" aria-label="Закрыть сообщение" onClick={() => setError('')}>×</button></div>}
       {section === 'notes' ? <Library editing={Boolean(selected)}>
         <section className="browse"><div className="heading"><div className="eyebrow">БИБЛИОТЕКА</div><div className="browse-title"><h1>Заметки</h1><button className="primary icon-button mobile-only" onClick={() => void create()} aria-label="Новая заметка"><Icon name="plus"/></button></div><p>Ваши мысли в одном месте</p></div><div className="browse-tools"><SearchBox id="search-notes" label="Поиск по заметкам" value={query} onChange={setQuery}/><nav className="views" aria-label="Категории заметок">{views.map(([key,label,icon]) => <button key={key} aria-pressed={view === key} onClick={() => switchView(key)}><Icon name={icon}/>{label}</button>)}</nav></div>
-        <div className="browse-scroll">{!loaded ? <div className="empty">Загрузка…</div> : <NoteList items={visible} selected={selected} open={open} onNew={() => void create()} sending={sending}/>}{query.trim() && view !== 'private' && <div className="semantic"><button onClick={() => void serverSearch()} disabled={searching || network === 'offline'}><Icon name="spark"/>{searching ? 'Ищем…' : 'Смысловой поиск'}</button>{hits && (hits.length ? hits.map(hit => <button className="hit" key={hit.id} onClick={() => open(hit.id)}><strong>{hit.title}</strong><span>{hit.excerpt}</span></button>) : <p className="muted">Нет результатов</p>)}</div>}</div></section>
+        <div className="browse-scroll">{!loaded ? <div className="empty">Загрузка…</div> : <SearchResults search={search}><NoteList items={search.visible} selected={selected} open={open} onNew={() => void create()} sending={sending}/></SearchResults>}</div></section>
         {item ? <Editor key={item.id} item={item} store={store} sending={sending} open={open} onBack={back} onError={setError} network={network} linked={route.origin?.section === 'notes' ? undefined : route.origin?.section}><LinkedTasks item={item} actions={taskActions}/></Editor> : <EmptyEditor icon="notes" title={selected ? 'Заметка недоступна на устройстве' : 'Выберите заметку'} hint={selected ? 'Подключитесь к сети или вернитесь назад.' : 'Или создайте новую, чтобы записать мысль.'} action={selected ? route.origin?.section === 'chat' ? 'К диалогу' : 'К списку' : 'Новая заметка'} back={!!selected} onAction={() => selected ? back() : void create()}/>}
       </Library> : section === 'tasks' ? <Library editing={Boolean(taskId)}>
-        <TaskBrowse actions={taskActions} loaded={tasksLoaded} filter={taskFilter} setFilter={setTaskFilter} query={taskQuery} setQuery={setTaskQuery}/>
+        <TaskBrowse actions={taskActions} loaded={tasksLoaded} filter={taskFilter} setFilter={setTaskFilter} query={taskQuery} setQuery={setTaskQuery} api={store.api} online={network === 'online'} items={items}/>
         {activeTask ? <TaskEditor key={taskId} entry={activeTask} store={store} items={items} guard={guard} initiallyNew={Boolean(route.seed)} linked={route.origin?.section === 'notes'} onBack={back} openNote={openLinkedNote}
           onResolved={id => commitRoute(id ? { ...route, id, seed: undefined } : route.origin ?? { section: 'tasks' }, 'replace')}/> : <EmptyEditor icon="tasks" title="Выберите задачу" hint="Или создайте новую, чтобы запланировать дело." action="Новая задача" onAction={() => taskActions.create()}/>}
       </Library> : null}

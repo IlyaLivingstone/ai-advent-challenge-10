@@ -1,5 +1,5 @@
 """Fixed read-only monitoring endpoints; Telegram's only writes are owner notifications."""
-from datetime import timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from http.client import HTTPException
 import json
@@ -94,6 +94,46 @@ def validate_summary(payload):
     return payload
 
 
+def balance_rows(payload, start, end, now):
+    def timestamp(value):
+        if not isinstance(value, str):
+            raise SourceError('invalid snapshot timestamp')
+        try:
+            stamp = datetime.fromisoformat(value.replace('Z', '+00:00'))
+            if stamp.tzinfo is not None:
+                return stamp.astimezone(timezone.utc)
+        except (OverflowError, ValueError):
+            pass
+        raise SourceError('invalid snapshot timestamp')
+
+    def money(value):
+        if not isinstance(value, str) or not re.fullmatch(r'-?[0-9]{1,24}(?:\.[0-9]{1,24})?', value):
+            raise SourceError('invalid balance')
+        return Decimal(value)
+
+    rows = payload.get('balances')
+    if (not isinstance(rows, list) or not 1 <= len(rows) <= 2 or
+            timestamp(payload.get('from')) != start or timestamp(payload.get('to')) != end):
+        raise SourceError('invalid balance response')
+    result = {}
+    tolerance = timedelta(minutes=10)
+    for row in rows:
+        currency = row.get('currency') if isinstance(row, dict) else None
+        if currency not in ('USD', 'CNY') or currency in result:
+            raise SourceError('invalid balance currency')
+        observed = timestamp(row.get('observed_at'))
+        if not -timedelta(seconds=60) <= now - observed <= tolerance:
+            raise SourceError('stale balance')
+        item = {'total': money(row.get('total_balance')), 'observed': observed}
+        if row.get('delta') is not None:
+            first, last = timestamp(row.get('from_at')), timestamp(row.get('to_at'))
+            if not (first < last <= observed and abs(first - start) <= tolerance and abs(last - end) <= tolerance):
+                raise SourceError('invalid balance window')
+            item.update(delta=money(row['delta']), first=first, last=last)
+        result[currency] = item
+    return result
+
+
 class Monitoring:
     def __init__(self, config):
         self.config = config
@@ -103,7 +143,10 @@ class Monitoring:
             raise SourceError("monitoring token missing")
         query = urlencode({"from": utc(start), "to": utc(end), **params})
         return fetch(f"{self.config.api}/internal/monitoring/v1/{route}?{query}",
-                     token=self.config.monitor_token)
+                     token=self.config.monitor_token, timeout=7 if route == 'balance' else 4)
+
+    def balance(self, start, end, now):
+        return balance_rows(self._query('balance', start, end), start, end, now)
 
     def summary(self, start, end):
         return validate_summary(self._query("summary", start, end))

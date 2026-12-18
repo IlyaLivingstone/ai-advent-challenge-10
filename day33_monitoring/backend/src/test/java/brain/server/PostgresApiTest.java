@@ -132,6 +132,61 @@ class PostgresApiTest {
         if (pg != null) pg.stop();
     }
 
+    @Test void hybridSearchRequiresOwnerAndEnforcesLibraryFiltersWithoutModel() throws Exception {
+        var owner = account();
+        var id = UUID.randomUUID();
+        saveTask(owner, id, UUID.randomUUID(), new TaskWrite(0L, "Полину в садик", null, "2026-04-03",
+                TaskPriority.NORMAL, false, null)).andExpect(status().isOk());
+        var path = API + "/search/hybrid";
+        var body = Map.of("query", "Полина", "scope", "tasks", "filter", "late", "today", "2026-04-04");
+        mvc.perform(request(post(path), body)).andExpect(status().isUnauthorized());
+        mvc.perform(bearer(request(post(path), body), owner)).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$[0].id").value(id.toString())).andExpect(jsonPath("$[0].lexical").value(true))
+                .andExpect(jsonPath("$[0].semantic").value(0.0)).andExpect(jsonPath("$[0].title").doesNotExist());
+        mvc.perform(bearer(request(post(path), body), account())).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        mvc.perform(bearer(request(post(path), Map.of("scope", "notes", "filter", "private", "today", "2026-04-04",
+                "query", "Полина")), owner)).andExpect(status().isBadRequest());
+    }
+
+    @Test void balanceRequiresMonitorTokenAndNeverCallsACompatibleProvider() throws Exception {
+        var request = get(MonitoringController.BASE + "/balance")
+                .param("from", "2026-01-01T00:00:00Z").param("to", "2026-01-02T00:00:00Z");
+        mvc.perform(request).andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control", "no-store"));
+        mvc.perform(monitor(request)).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("unavailable"));
+        mvc.perform(monitor(get(MonitoringController.BASE + "/balance").param("from", "bad").param("to", "bad")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test void accountBalanceCachesSnapshotsAndOnlyComputesChangesAcrossDistinctNearBoundaries() {
+        var at = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var provider = new DeepSeekBalance("https://api.deepseek.com", "synthetic-" + UUID.randomUUID()) {
+            @Override Map<String, java.math.BigDecimal> fetch() {
+                return Map.of("USD", new java.math.BigDecimal(calls.incrementAndGet() == 1 ? "3.201" : "2.100001"),
+                        "CNY", new java.math.BigDecimal("0.00"));
+            }
+        };
+        var first = new BalanceController(db, provider, 30, java.time.Clock.fixed(at, ZoneOffset.UTC));
+        var from = at.minusSeconds(30).toString();
+        var to = at.plusSeconds(3600).toString();
+        var firstRow = json.valueToTree(first.balance(from, at.toString())).at("/balances/0");
+        assertTrue(firstRow.path("delta").isNull()); // both boundaries resolve to one snapshot
+        var second = new BalanceController(db, provider, 30, java.time.Clock.fixed(at.plusSeconds(3500), ZoneOffset.UTC));
+        var result = json.valueToTree(second.balance(from, to));
+        assertEquals("-1.100999", result.at("/balances/0/delta").asText());
+        assertEquals("2.100001", result.at("/balances/0/total_balance").asText());
+        assertEquals(at.toString(), result.at("/balances/0/from_at").asText());
+        assertEquals(at.plusSeconds(3500).toString(), result.at("/balances/0/to_at").asText());
+        assertEquals("0.00", result.at("/balances/1/delta").asText());
+        var restarted = new BalanceController(db, provider, 30, java.time.Clock.fixed(at.plusSeconds(3600), ZoneOffset.UTC));
+        var missing = json.valueToTree(restarted.balance(at.minusSeconds(601).toString(), to));
+        assertTrue(missing.at("/balances/0/from_at").isNull());
+        assertTrue(missing.at("/balances/0/delta").isNull());
+        assertEquals(2, calls.get());
+    }
+
     @Test void monitoringIsReadOnlyAndSummarizesOnlyKnownValues() throws Exception {
         var start = Instant.parse("2071-01-03T00:00:00Z").plusSeconds(new java.util.Random().nextLong(100_000_000));
         var summary = get(MonitoringController.BASE + "/summary")

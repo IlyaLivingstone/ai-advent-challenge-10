@@ -4,6 +4,7 @@ import { type TaskDraft, type TaskEntry, taskWrite, Store } from './data';
 import { Icon } from './icons';
 import { type Entry, bodyOf, titleOf, SearchBox, EditorTop } from './library';
 import { localDay, sameTask, validTask, validTaskDate } from './task-model';
+import { SearchResults, useHybridSearch } from './search';
 import './tasks.css';
 
 const priorities: Record<TaskPriority,string> = { LOW: 'Низкий', NORMAL: 'Обычный', HIGH: 'Высокий' };
@@ -72,28 +73,31 @@ export function LinkedTasks({ item, actions }: { item: Entry; actions: TaskActio
     {!item.note && <small>Сначала сохраните заметку и дождитесь синхронизации.</small>}
   </section>;
 }
-export function TaskBrowse({ actions, loaded, query, filter, setQuery, setFilter }: {
+export function TaskBrowse({ actions, loaded, query, filter, setQuery, setFilter, api, online, items }: {
+  api: Store['api']; online: boolean; items: Entry[];
   actions: TaskActions; loaded: boolean; query: string; filter: TaskFilter; setQuery(value: string): void; setFilter(value: TaskFilter): void;
 }) {
   const today = useToday();
-  const needle = query.trim().toLocaleLowerCase('ru');
   const matches = ({ task }: TaskEntry) => {
-    if (needle && ![task.title, task.description].some(text => text?.toLocaleLowerCase('ru').includes(needle))) return false;
     if (filter === 'done') return task.done;
     if (task.done) return false;
     if (filter === 'active') return true;
     return !!task.dueDate && validTaskDate(task.dueDate) && (filter === 'today' ? task.dueDate === today : task.dueDate < today);
   };
-  const visible = actions.entries.filter(matches);
-  const errors = actions.entries.filter(entry => entry.error && !matches(entry));
+  const publicNotes = new Set(items.filter(item => item.note && !item.note.privateNote && !bodyOf(item).privateNote && item.op?.kind !== 'delete').map(item => item.id));
+  const search = useHybridSearch(api, online, { query, scope: 'tasks', filter, today }, actions.entries.filter(matches),
+    ({ task, pending, draft }) => ({ id: task.id, title: task.title, content: [task.description],
+      localOnly: !!(pending || draft || task.noteId && !publicNotes.has(task.noteId)) }));
+  const { visible } = search;
+  const errors = query.trim() ? [] : actions.entries.filter(entry => entry.error && !matches(entry));
   return <section className="browse"><div className="heading"><div className="eyebrow">ПЛАНИРОВАНИЕ</div>
     <div className="browse-title"><h1>Задачи</h1><button className="primary mobile-only" onClick={() => actions.create()}><Icon name="plus"/> Новая задача</button></div><p>Личные задачи и задачи из заметок</p></div>
     <div className="browse-tools"><SearchBox label="Поиск по задачам" value={query} onChange={setQuery}/><nav className="views" aria-label="Фильтры задач">
       {filters.map(([value, name]) => <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{name}</button>)}
     </nav></div>
     <div className="browse-scroll">
-      {!loaded ? <div className="empty" role="status">Загрузка…</div> : visible.length ? <div className="note-list">{visible.map(entry => <TaskRow key={entry.task.id} entry={entry} actions={actions} today={today}/>)}</div> :
-        <div className="empty list-empty"><Icon name="tasks"/><p>{!actions.entries.length ? 'Здесь пока нет задач' : needle ? 'Нет результатов поиска' : 'В этом списке пока нет задач'}</p></div>}
+      {!loaded ? <div className="empty" role="status">Загрузка…</div> : <SearchResults search={search}>{visible.length ? <div className="note-list">{visible.map(entry => <TaskRow key={entry.task.id} entry={entry} actions={actions} today={today}/>)}</div> :
+        <div className="empty list-empty"><Icon name="tasks"/><p>{!actions.entries.length ? 'Здесь пока нет задач' : 'В этом списке пока нет задач'}</p></div>}</SearchResults>}
       {!!errors.length && <section className="task-errors" aria-label="Задачи с ошибками"><h2>Требуют внимания</h2><div className="note-list">{errors.map(entry => <TaskRow key={entry.task.id} entry={entry} actions={actions} today={today}/>)}</div></section>}
     </div>
   </section>;

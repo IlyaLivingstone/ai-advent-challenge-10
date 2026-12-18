@@ -2,6 +2,7 @@ package brain.ai;
 
 import static org.assertj.core.api.Assertions.*;
 
+import brain.HybridSearch;
 import brain.Knowledge;
 import brain.api.Filters;
 import brain.api.Hit;
@@ -11,6 +12,7 @@ import brain.api.Question;
 import brain.api.Search;
 import brain.api.StreamEvent;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -60,6 +62,81 @@ class KnowledgePostgresTest {
     }
 
     @AfterAll static void clean() { if (flyway != null) flyway.clean(); }
+
+    @Test void hybridLibrarySearchKeepsOnlyCurrentVisibleVersionsAndDoesNotCallTheProvider() {
+        var today = LocalDate.of(2026, 4, 4);
+        var linked = add(owner, "Полину нужно поставить в очередь на детсад", false, false);
+        var finance = add(owner, "Выплаты по ипотеке", false, false);
+        var archive = add(owner, "Выплаты за январь", false, true);
+        var hidden = add(owner, "Деньги", true, false);
+        var foreign = add(other, "Деньги", false, false);
+        index(owner, linked, 0, linked.text(), vector(0.80, 0.60, 0));
+        index(owner, finance, 0, finance.text(), vector(1, 0, 0));
+        index(owner, finance, 1, finance.text(), vector(1, 0, 0));
+        index(owner, archive, 0, archive.text(), vector(1, 0, 0));
+        index(owner, hidden, 0, hidden.text(), vector(1, 0, 0));
+        index(other, foreign, 0, foreign.text(), vector(1, 0, 0));
+        var search = new LibrarySearch(db, text -> {
+            var v = new float[384];
+            v[text.contains("ипотек") || text.contains("Деньги") ? 0 : 1] = 1;
+            return v;
+        });
+        var notes = new HybridSearch.Query("Деньги", "notes", "all", today);
+        assertThat(search.search(owner, notes)).containsExactly(new HybridSearch.Match(finance.id(), 1, false));
+        assertThat(search.search(owner, new HybridSearch.Query("Деньги", "notes", "archived", today)))
+                .extracting(HybridSearch.Match::id).containsExactly(archive.id());
+        db.update("UPDATE notes SET version=2,text='новое' WHERE id=?", finance.id());
+        assertThat(search.search(owner, notes)).isEmpty();
+        var lexical = new LibrarySearch(db, ignored -> null);
+        assertThat(lexical.search(owner, new HybridSearch.Query("Полина", "notes", "favorite", today)))
+                .containsExactly(new HybridSearch.Match(linked.id(), 0, true));
+
+        UUID task = UUID.randomUUID();
+        db.update("""
+                INSERT INTO tasks(id,owner_id,version,cursor,title,description,due_date,priority,done,note_id,updated_at)
+                VALUES (?,?,1,1,'Напомнить Полине','Платёж по ипотеке',?,'NORMAL',false,?,now()),
+                       (?,?,1,2,'Деньги',null,null,'NORMAL',false,?,now()),
+                       (?,?,1,1,'Деньги',null,null,'NORMAL',false,null,now())
+                """, task, owner, today, linked.id(), UUID.randomUUID(), owner, hidden.id(), UUID.randomUUID(), other);
+        var tasks = new HybridSearch.Query("Деньги", "tasks", "active", today);
+        assertThat(search.search(owner, tasks)).isEmpty();
+        assertThat(lexical.search(owner, new HybridSearch.Query("Полина", "tasks", "today", today)))
+                .containsExactly(new HybridSearch.Match(task, 0, true));
+        search.indexNextTask();
+        search.indexNextTask();
+        assertThat(search.search(owner, tasks)).containsExactly(new HybridSearch.Match(task, 1, false));
+        assertThat(search.search(owner, new HybridSearch.Query("Деньги", "tasks", "late", today))).isEmpty();
+        db.update("UPDATE tasks SET version=2,description=null,done=true WHERE id=?", task);
+        assertThat(search.search(owner, new HybridSearch.Query("Деньги", "tasks", "done", today))).isEmpty();
+        assertThat(search.search(owner, new HybridSearch.Query("Полина", "tasks", "done", today)))
+                .containsExactly(new HybridSearch.Match(task, 0, true));
+        changeToPrivate(owner, linked);
+        assertThat(db.queryForObject("SELECT count(*) FROM brain_task_search WHERE owner_id=?", Integer.class, owner)).isZero();
+        db.update("UPDATE notes SET private_note=false WHERE id=?", linked.id());
+        assertThat(db.queryForObject("SELECT count(*) FROM brain_task_search WHERE owner_id=?", Integer.class, owner)).isOne();
+        db.update("UPDATE tasks SET deleted=true WHERE id=?", task);
+        assertThat(db.queryForObject("SELECT count(*) FROM brain_task_search WHERE owner_id=?", Integer.class, owner)).isZero();
+        assertThat(provider.sent).isEmpty();
+    }
+
+    @Test @EnabledIfEnvironmentVariable(named = "BRAIN_TEST_E5_MODEL_DIR", matches = ".+")
+    void realE5KeepsBudgetAndMortgageAboveAnIncidentalMention() throws Exception {
+        try (var e5 = LocalE5.open(java.nio.file.Path.of(System.getenv("BRAIN_TEST_E5_MODEL_DIR")))) {
+            var ids = new ArrayList<UUID>();
+            for (String text : List.of("Семейный бюджет на декабрь", "План платежей по ипотеке",
+                    "Время — деньги. Интересные цитаты", "Полину нужно поставить в очередь на детсад",
+                    "Утепление бревенчатого дома")) {
+                var note = add(owner, text, false, false);
+                ids.add(note.id());
+                var v = e5.embed("passage: " + text);
+                index(owner, note, 0, text, java.util.stream.IntStream.range(0, v.length).mapToDouble(i -> v[i]).toArray());
+            }
+            var search = new LibrarySearch(db, e5);
+            var hits = search.search(owner, new HybridSearch.Query("деньги", "notes", "all", LocalDate.now()));
+            assertThat(hits).extracting(HybridSearch.Match::id).containsExactlyInAnyOrderElementsOf(ids.subList(0, 3));
+            assertThat(hits.getLast().id()).isEqualTo(ids.get(2));
+        }
+    }
 
     @Test void scopeFiltersVersionsRetryAndVerifiedHistory() {
         var publicNote = add(owner, "Орбита: сигнал отправлен в полдень.", false, false);
