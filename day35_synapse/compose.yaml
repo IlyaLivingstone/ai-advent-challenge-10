@@ -1,0 +1,102 @@
+name: day35-synapse
+
+services:
+  db:
+    image: ${DAY35_VECTOR_IMAGE:-docker.io/pgvector/pgvector:0.8.1-pg16}
+    networks: [sandbox]
+    environment:
+      POSTGRES_DB: day35_synapse
+      POSTGRES_USER: day35_lab
+      POSTGRES_PASSWORD: synthetic-day35-db
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  mock:
+    build:
+      context: tests
+      dockerfile: mock.Dockerfile
+      args:
+        LIBRARY: ${DAY35_IMAGE_LIBRARY:-docker.io/library}
+    networks: [sandbox]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/_status', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: infra/api.Dockerfile
+      args:
+        BRAIN_VERSION: day35-local
+        LIBRARY: ${DAY35_IMAGE_LIBRARY:-docker.io/library}
+    networks: [sandbox]
+    depends_on:
+      db: {condition: service_healthy}
+      mock: {condition: service_healthy}
+    environment:
+      BRAIN_INVITE: synthetic-day35-invite
+      BRAIN_VERSION: day35-local
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/day35_synapse
+      SPRING_DATASOURCE_USERNAME: day35_lab
+      SPRING_DATASOURCE_PASSWORD: synthetic-day35-db
+      SPRING_FLYWAY_ENABLED: 'true'
+      SERVER_PORT: '8080'
+      SERVER_ADDRESS: 0.0.0.0
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      DEEPSEEK_API_KEY: synthetic-no-external-access
+      BRAIN_DEEPSEEK_BASE_URL: http://mock:8080
+      BRAIN_DEEPSEEK_MODEL: deepseek-chat
+      BRAIN_LLM_TARIFF_VERSION: synthetic-day35-v1
+      BRAIN_LLM_INPUT_HIT_USD_PER_MTOK: '1'
+      BRAIN_LLM_INPUT_MISS_USD_PER_MTOK: '3'
+      BRAIN_LLM_OUTPUT_USD_PER_MTOK: '4'
+      # Demo-only simulated ledger; allow seed and repeated browser takes, with no external provider.
+      BRAIN_LLM_DAILY_BUDGET_USD: '10'
+      BRAIN_LLM_USER_MAX_REQUESTS: '12'
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --max-time, '3', 'http://127.0.0.1:8080/api/v1/health']
+      interval: 3s
+      timeout: 5s
+      start_period: 30s
+      retries: 20
+
+  web:
+    build:
+      context: .
+      dockerfile: infra/web.Dockerfile
+      args:
+        BRAIN_VERSION: day35-local
+        LIBRARY: ${DAY35_IMAGE_LIBRARY:-docker.io/library}
+    networks: [sandbox]
+
+  caddy:
+    build:
+      context: .
+      dockerfile: infra/caddy.Dockerfile
+      args:
+        LIBRARY: ${DAY35_IMAGE_LIBRARY:-docker.io/library}
+    networks: [sandbox, publish]
+    depends_on:
+      api: {condition: service_healthy}
+      web: {condition: service_started}
+    ports: ['127.0.0.1:18535:80']
+    healthcheck:
+      test: [CMD-SHELL, 'wget -q -O /dev/null http://127.0.0.1/api/v1/health && wget -q -O /dev/null http://127.0.0.1/release.txt']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+networks:
+  sandbox:
+    internal: true
+  publish: {}
+
+volumes:
+  db_data: {}

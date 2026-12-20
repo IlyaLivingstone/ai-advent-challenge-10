@@ -46,6 +46,11 @@ final class AgentTurnTools implements Agent.Tools {
     private final boolean readOnly;
     private final BooleanSupplier disconnected;
     private final Consumer<ConversationEvent> emit;
+    private final Consumer<SynapseSourceEvent> emitLinkedSource;
+    private final RagTrace trace;
+    private final Map<UUID, ChunkRef> citationChunks = new LinkedHashMap<>();
+    private final List<SynapseSourceEvent> pendingLinkedSources = new ArrayList<>();
+    private List<ChunkRef> retrieved = List.of(), selectedContext = List.of();
     private AgentProposal proposal;
     private boolean failed;
     private int streamed;
@@ -57,7 +62,7 @@ final class AgentTurnTools implements Agent.Tools {
 
     AgentTurnTools(UUID owner, Filters filters, String userInput, TaskStore tasks, AgentSources sources,
                    Supplier<Knowledge> knowledge, ObjectMapper json, AgentSources.Versions previous,
-                   boolean readOnly, BooleanSupplier disconnected, Consumer<ConversationEvent> emit) {
+                   boolean readOnly, BooleanSupplier disconnected, Streams.ConversationOutput output) {
         this.owner = owner;
         this.filters = filters;
         this.userInput = userInput.toLowerCase(Locale.ROOT);
@@ -67,7 +72,9 @@ final class AgentTurnTools implements Agent.Tools {
         this.json = json;
         this.readOnly = readOnly;
         this.disconnected = disconnected;
-        this.emit = emit;
+        emit = output == null ? null : output.standard();
+        emitLinkedSource = output == null ? null : output.source();
+        trace = output == null || output.rag() == null ? null : new RagTrace(output.rag(), this::traceCurrent, this::checkCancelled);
         noteVersions = new LinkedHashMap<>(previous.notes());
         taskVersions = new LinkedHashMap<>(previous.tasks());
     }
@@ -88,8 +95,35 @@ final class AgentTurnTools implements Agent.Tools {
 
     private void checkCancelled() { if (cancelled()) throw new CancellationException(); }
 
+    @Override public void contextDispatched() {
+        if (trace == null) return;
+        var published = trace.contextDispatched();
+        // In the opted-in stream, signal an exact source only after the generator accepted
+        // the search tool result. The ordinary stream still publishes its source at tool time.
+        for (var source : pendingLinkedSources) {
+            checkCancelled();
+            if (!traceCurrent(List.of(source.chunk()))) continue;
+            checkCancelled();
+            if (published.contains(source.chunk())) emitLinkedSource.accept(source);
+            else emit.accept(new ConversationEvent(ConversationEventType.source, null, null, source.citation(), null));
+        }
+        pendingLinkedSources.clear();
+    }
+
+    private boolean traceCurrent(List<ChunkRef> chunks) {
+        var revisions = new LinkedHashMap<UUID, Long>();
+        for (var chunk : chunks) {
+            var old = revisions.putIfAbsent(chunk.noteId(), chunk.version());
+            if (old != null && !old.equals(chunk.version())) return false;
+        }
+        try { return sources.current(owner, new AgentSources.Versions(revisions, Map.of())); }
+        catch (org.springframework.dao.DataAccessException unavailable) { return false; }
+    }
+
     @Override public String call(String name, String raw) {
         checkCancelled();
+        retrieved = List.of();
+        selectedContext = List.of();
         var oldCitations = emit == null ? Set.<UUID>of() : Set.copyOf(citations.keySet());
         try {
             if (failed || steps.size() >= MAX_CALLS || proposal != null || name == null || !knownTool(name)
@@ -112,12 +146,17 @@ final class AgentTurnTools implements Agent.Tools {
             checkCancelled();
             if (emit != null) {
                 emit.accept(new ConversationEvent(ConversationEventType.step, null, steps.getLast(), null, null));
+                if (trace != null) trace.retrieve(retrieved);
                 for (var entry : citations.entrySet()) if (!oldCitations.contains(entry.getKey())) {
                     checkCancelled();
                     if (!sources.current(owner, versions())) throw ApiFailure.conflict(null);
-                    emit.accept(new ConversationEvent(ConversationEventType.source, null, null, entry.getValue(), null));
+                    var chunk = citationChunks.get(entry.getKey());
+                    if (emitLinkedSource != null && chunk != null) {
+                        pendingLinkedSources.add(new SynapseSourceEvent(SynapseSourceType.source, entry.getValue(), chunk));
+                    } else emit.accept(new ConversationEvent(ConversationEventType.source, null, null, entry.getValue(), null));
                 }
             }
+            if (trace != null) trace.selected(selectedContext);
             return result;
         } catch (CancellationException closed) {
             throw closed;
@@ -139,25 +178,48 @@ final class AgentTurnTools implements Agent.Tools {
         var rag = knowledge.get();
         if (rag == null) throw ApiFailure.unavailable();
         var found = new ArrayList<Map<String, Object>>();
-        for (var hit : rag.search(owner, new Search(query, filters, 6)).stream().limit(6).toList()) {
-            if (hit == null || hit.id() == null || found.stream().anyMatch(item -> hit.id().equals(item.get("id")))
-                    || hit.excerpt() == null || hit.excerpt().isBlank()
+        var request = new Search(query, filters, 6);
+        var result = trace == null ? rag.search(owner, request).stream().limit(6).map(hit -> new Knowledge.SearchEvidence(hit, null)).toList()
+                : rag.searchEvidence(owner, request);
+        var hits = new ArrayList<ChunkRef>();
+        var selected = new ArrayList<ChunkRef>();
+        boolean full = false;
+        for (var evidence : result.stream().limit(6).toList()) {
+            var hit = evidence.hit();
+            if (hit == null || hit.id() == null) continue;
+            boolean duplicate = found.stream().anyMatch(item -> hit.id().equals(item.get("id")));
+            if ((trace == null && duplicate) || hit.excerpt() == null || hit.excerpt().isBlank()
                     || !NoteValidation.storable(hit.excerpt(), 2000)) continue;
             var note = sources.publicNote(owner, hit.id());
             if (note == null || !AgentSources.matches(note, filters) || !note.text().contains(hit.excerpt())) continue;
+            var ref = evidence.chunk();
+            if (ref != null && (!note.id().equals(ref.noteId()) || !note.version().equals(ref.version())
+                    || ref.ordinal() == null || ref.ordinal() < 0)) ref = null;
+            if (ref != null) hits.add(ref);
+            if (full || duplicate) continue;
             var quote = clip(hit.excerpt(), 800);
             var title = note.title() == null || note.title().isBlank() ? clip(quote, 80) : note.title();
             found.add(Map.of("id", note.id(), "title", title, "quote", quote));
             if (encode(Map.of("ok", true, "notes", found)).length() > MAX_RESULT) {
                 found.removeLast();
-                break;
+                if (trace == null) break;
+                full = true;
+                continue;
             }
             remember(noteVersions, note.id(), note.version());
-            citations.putIfAbsent(note.id(), new Citation(note.id(), note.version(), title, quote));
+            if (citations.putIfAbsent(note.id(), new Citation(note.id(), note.version(), title, quote)) == null && ref != null) {
+                citationChunks.put(note.id(), ref);
+            }
+            if (ref != null) selected.add(ref);
             candidate(note.id(), "note", title);
         }
         steps.add(new AgentStep("search_notes", "Найдено заметок: " + found.size(), true));
-        return encode(Map.of("ok", true, "notes", found));
+        var encoded = encode(Map.of("ok", true, "notes", found));
+        if (trace != null) {
+            retrieved = hits;
+            selectedContext = selected;
+        }
+        return encoded;
     }
 
     private String tasks(String name, JsonNode args) {

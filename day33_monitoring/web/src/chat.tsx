@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ApiError, type AgentChange, type AgentDecision, type AgentNoteEdit, type AgentProposal, type AgentReply, type AgentStep, type Citation,
   type ConversationEvent, type ConversationSummary, type ConversationTurn, type Filters, type TaskWrite, type UserTask } from '../../contract/generated/ts/api';
 import { ConversationHttpError, message, stream } from './api';
@@ -6,7 +6,10 @@ import { CHAT_TIMEOUT_MS, chatIssue, interrupted, type ChatIssue } from './chat-
 import type { Store } from './data';
 import { Icon } from './icons';
 import { tagsOf } from './library';
+import { SynapsePanel, type MapFocus } from './synapse-panel';
+import { accumulateRag, chunkKey, isChunkRef, isRagEvent, type ChunkRef, type SynapseSelection, type SynapseTrace } from './synapse-model';
 import './agent.css';
+import './synapse-panel.css';
 
 const newId = () => crypto.randomUUID();
 const deadline = (proposal: AgentProposal) => Date.parse(proposal.expiresAt);
@@ -24,6 +27,8 @@ const examples = ['Что я записал о проекте?', 'Сколько
 type Turn = { id: string; question: string; text: string; steps: AgentStep[]; citations: Citation[]; reply?: AgentReply; note?: string };
 type Pending = { turnId: string; proposal: AgentProposal; selected?: string[]; draft?: AgentNoteEdit; retry?: AgentDecision };
 type Request = { kind: 'turn' | 'decision' | 'history'; controller: AbortController };
+type TraceState = { turnId: string; trace: SynapseTrace; sources: ReadonlyMap<string, ChunkRef> };
+const citationKey = ({ id, version, quote }: Citation) => JSON.stringify([id, version, quote]);
 const restored = (item: ConversationTurn): Turn => ({ id: newId(), question: item.question, text: '', steps: [], citations: [], reply: item.reply });
 function validChange(change: AgentChange | AgentProposal): change is AgentChange {
   return !!change?.taskId && !!change.after && (change.action === 'CREATE_TASK' && !change.before ||
@@ -87,8 +92,11 @@ function useChatFilters(expanded: boolean, toggle: () => void) {
     panel: <aside className={`chat-filters ${expanded ? 'expanded' : ''}`} aria-label="Фильтры чата"><header><Icon name="filter"/><h2>Фильтры</h2></header><p>Ограничьте круг источников для следующего вопроса.</p><label>Теги<input value={tags} placeholder="Через запятую" onChange={event => setTags(event.target.value)}/></label><label>Категория<input value={category} placeholder="Все категории" onChange={event => setCategory(event.target.value)}/></label><label>Создано с<input value={from} type="date" onChange={event => setFrom(event.target.value)}/></label><label>Создано по<input value={to} type="date" onChange={event => setTo(event.target.value)}/></label><label className="check"><input type="checkbox" checked={favorite} onChange={event => setFavorite(event.target.checked)}/> Только избранные</label><label className="check"><input type="checkbox" checked={archive} onChange={event => setArchive(event.target.checked)}/> Включить архив</label><button className="text-button" onClick={() => { setTags(''); setCategory(''); setFrom(''); setTo(''); setFavorite(false); setArchive(false); }}>Сбросить фильтры</button></aside>,
   };
 }
-function ChatSources({ citations, open }: { citations: Citation[]; open(id: string): void }) {
-  return citations.length > 0 && <div className="sources"><strong>Источники</strong>{citations.map((citation, i) => <button className="hit" key={`${citation.id}:${i}`} onClick={() => open(citation.id)}><strong>{i + 1}. {citation.title}</strong><span>«{citation.quote}»</span><Icon name="arrow"/></button>)}</div>;
+function ChatSources({ citations, open, onFocus }: { citations: Citation[]; open(id: string): void; onFocus(citation: Citation): void }) {
+  return citations.length > 0 && <div className="sources"><strong>Источники</strong>{citations.map((citation, i) => <div className="synapse-source" key={`${citation.id}:${i}`}>
+    <button className="hit" onClick={() => open(citation.id)}><strong>{i + 1}. {citation.title}</strong><span>«{citation.quote}»</span><Icon name="arrow"/></button>
+    <button type="button" className="text-button synapse-source-focus" aria-label={`На карте: ${citation.title}`} onClick={() => onFocus(citation)}>На карте</button>
+  </div>)}</div>;
 }
 function TaskSnapshot({ proposal, labelNote, compact }: { proposal: AgentChange; labelNote(id: string): string; compact?: boolean }) {
   const fields: [string, (task: TaskWrite | UserTask) => string][] = [
@@ -138,8 +146,8 @@ function NoteDraft({ draft, changes, selected, disabled, update, toggle }: {
   </div>;
 }
 
-export function Chat({ store, open, network, visible, labelNote }: {
-  store: Store; open(id: string): void; network: string; visible: boolean; labelNote(id: string): string;
+export function Chat({ store, open, network, visible, labelNote, mapRevision }: {
+  store: Store; open(id: string): void; network: string; visible: boolean; labelNote(id: string): string; mapRevision: string;
 }) {
   // Retain the former notes-chat key so the last legacy thread is also discoverable on upgrade.
   const key = `${store.name}:thread`;
@@ -157,6 +165,15 @@ export function Chat({ store, open, network, visible, labelNote }: {
   const [panel, setPanel] = useState<'history' | 'filters' | null>(null);
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const [history, setHistory] = useState<{ items?: ConversationSummary[]; error?: string }>({});
+  const [synapse, setSynapse] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [trace, setTrace] = useState<TraceState>();
+  const [focus, setFocus] = useState<MapFocus>();
+  const sheetId = useId();
+  const sheetBody = useRef<HTMLDivElement>(null);
+  const sheetHandle = useRef<HTMLButtonElement>(null);
+  const drag = useRef<{ id: number; x: number; y: number }>(null);
+  const suppressClick = useRef(false);
   const request = useRef<Request | null>(null);
   const drafts = useRef(new Map<string, string>());
   const initialized = useRef(false);
@@ -169,6 +186,42 @@ export function Chat({ store, open, network, visible, labelNote }: {
   const clarification = turns.at(-1)?.reply?.status === 'CLARIFY';
   const waitingDecision = !!pending && (!!pending.retry || !readOnly && !expired);
   const coolingDown = (issue?.retryAt ?? 0) > Date.now();
+  const last = turns.at(-1);
+  const lastCitations = last?.reply?.citations ?? last?.citations;
+  const lastSources = trace && last?.id === trace.turnId ? trace.sources : undefined;
+  const activeCitations = useMemo((): SynapseSelection[] => lastCitations?.map(item =>
+    lastSources?.get(citationKey(item)) ?? { noteId: item.id, version: item.version }) ?? [], [lastCitations, lastSources]);
+
+  function showSheet(value: boolean) {
+    if (!value) {
+      const current = document.activeElement;
+      if (current instanceof HTMLElement && sheetBody.current?.contains(current)) {
+        current.blur();
+        sheetHandle.current?.focus({ preventScroll: true });
+      }
+    }
+    setSheetOpen(value);
+  }
+  function switchMode(value: boolean) {
+    if (value === synapse) return;
+    if (document.activeElement === input.current) input.current?.blur();
+    setPanel(null); setSynapse(value); showSheet(false);
+  }
+  function focusCitation(turn: Turn, citation: Citation) {
+    const ref = trace?.turnId === turn.id ? trace.sources.get(citationKey(citation)) : undefined;
+    setFocus({ selection: ref ?? { noteId: citation.id, version: citation.version }, citation });
+    setPanel(null); setSynapse(true); showSheet(false);
+  }
+  function focusNode(selection: SynapseSelection) {
+    const key = selection.ordinal === undefined ? undefined : chunkKey({ ...selection, ordinal: selection.ordinal });
+    const quote = lastCitations?.find(item => {
+      // Restored conversations retain citations but not the live chunk trace.
+      if (key === undefined) return item.id === selection.noteId && item.version === selection.version;
+      const ref = lastSources?.get(citationKey(item));
+      return ref && chunkKey(ref) === key;
+    });
+    setFocus({ selection, citation: quote });
+  }
 
   useEffect(() => {
     const remaining = (issue?.retryAt ?? 0) - Date.now();
@@ -198,7 +251,7 @@ export function Chat({ store, open, network, visible, labelNote }: {
     const shell = messages.current?.closest<HTMLElement>('.app-shell');
     if (!visible || !shell) return;
     const viewport = window.visualViewport;
-    const mobile = matchMedia('(max-width: 740px)');
+    const mobile = matchMedia(synapse ? '(max-width: 740px), (pointer: coarse) and (max-width: 1000px)' : '(max-width: 740px)');
     // iOS may leave the document scrolled even after visualViewport has recovered.
     // Only the message list, not the document, should scroll in mobile chat.
     const restorePage = () => {
@@ -245,17 +298,18 @@ export function Chat({ store, open, network, visible, labelNote }: {
       shell.style.removeProperty('--chat-height'); shell.style.removeProperty('--chat-offset');
       shell.classList.remove('keyboard-open');
     };
-  }, [visible]);
+  }, [visible, synapse]);
   useLayoutEffect(() => {
     const field = input.current;
     if (!visible || !field) return;
     const grow = () => {
+      if (!field.getClientRects().length) return;
       field.style.height = '';
       field.style.height = `${field.scrollHeight + 2}px`;
     };
     grow(); window.addEventListener('resize', grow);
     return () => window.removeEventListener('resize', grow);
-  }, [visible, question]);
+  }, [visible, question, synapse, sheetOpen]);
   useLayoutEffect(() => {
     const list = messages.current;
     if (!visible || !list) return;
@@ -270,7 +324,7 @@ export function Chat({ store, open, network, visible, labelNote }: {
     });
     resize.observe(list);
     return () => resize.disconnect();
-  }, [visible]);
+  }, [visible, synapse, sheetOpen]);
   useLayoutEffect(() => {
     const list = messages.current;
     if (!visible || !list || !follow.current) return;
@@ -280,7 +334,7 @@ export function Chat({ store, open, network, visible, labelNote }: {
       list.scrollTop += card.getBoundingClientRect().top - list.getBoundingClientRect().top - 8;
       follow.current = false;
     }
-  }, [turns, visible, busy]);
+  }, [turns, visible, busy, synapse, sheetOpen]);
   useEffect(() => {
     if (!historyOpen || !visible) return;
     if (offline) { setHistory({ error: 'История доступна при подключении к интернету.' }); return; }
@@ -342,12 +396,18 @@ export function Chat({ store, open, network, visible, labelNote }: {
     if (question) drafts.current.set(thread, question); else drafts.current.delete(thread);
     setThread(selected); setTurns([]); setQuestion(drafts.current.get(selected) ?? ''); setError(''); setBusy(null);
     if (!coolingDown) setIssue(null);
-    setPanel(null); setHistoryFailed(false); recordPending(null);
+    setPanel(null); setTrace(undefined); setFocus(undefined); setHistoryFailed(false); recordPending(null);
     if (next) { localStorage.setItem(key, next); loadThread(next); }
     else localStorage.removeItem(key);
   }
   function patchTurn(id: string, update: (turn: Turn) => Turn) {
     setTurns(items => items.map(item => item.id === id ? update(item) : item));
+  }
+  function patchTrace(turnId: string, update: (state: TraceState) => TraceState) {
+    setTrace(state => state?.turnId === turnId ? update(state) : state);
+  }
+  function finishTrace(turnId: string, status: SynapseTrace['status']) {
+    patchTrace(turnId, state => ({ ...state, trace: { ...state.trace, status } }));
   }
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -358,23 +418,40 @@ export function Chat({ store, open, network, visible, labelNote }: {
     const turn = { id: newId(), question: text, text: '', steps: [], citations: [] };
     follow.current = true;
     setPanel(null); setIssue(null); recordPending(null);
+    setFocus(undefined); setTrace({ turnId: turn.id, trace: { retrieved: [], context: [], status: 'running' }, sources: new Map() });
     setTurns(items => [...items.filter(item => item.reply || item.question !== text), turn]);
     void run('turn', async signal => {
       let terminal = false;
       const response = await store.api.conversationStream({ threadId: thread, question: text, readOnly,
         filters: filters.values(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' }, signal);
-      await stream<ConversationEvent & { code?: string; retryAfterSeconds?: number }>(response, event => {
+      await stream<unknown>(response, packet => {
         if (signal.aborted) return false;
+        if (!packet || typeof packet !== 'object' || !('type' in packet)) return;
+        if (packet.type === 'rag') {
+          if (isRagEvent(packet)) patchTrace(turn.id, state => ({ ...state, trace: accumulateRag(state.trace, packet) }));
+          return;
+        }
+        const event = packet as ConversationEvent & { code?: string; retryAfterSeconds?: number; chunk?: unknown };
         if (event.type === 'step' && event.step) {
           const step = event.step;
           patchTurn(turn.id, item => ({ ...item, steps: [...item.steps, step] }));
         } else if (event.type === 'source' && event.citation) {
           const citation = event.citation;
+          const ref = event.chunk;
+          if (isChunkRef(ref) && ref.noteId === citation.id && ref.version === citation.version) {
+            patchTrace(turn.id, state => {
+              if (state.sources.size >= 24) return state;
+              const sources = new Map(state.sources);
+              sources.set(citationKey(citation), { noteId: ref.noteId, version: ref.version, ordinal: ref.ordinal });
+              return { ...state, sources };
+            });
+          }
           patchTurn(turn.id, item => item.citations.some(x => x.id === citation.id && x.quote === citation.quote) ? item : { ...item, citations: [...item.citations, citation] });
         } else if (event.type === 'delta') {
           patchTurn(turn.id, item => ({ ...item, text: item.text + (event.text ?? '') }));
         } else if (event.type === 'error') {
           terminal = true;
+          finishTrace(turn.id, 'error');
           patchTurn(turn.id, item => ({ ...item, note: 'Ответ не завершён.' }));
           setIssue(chatIssue(event.code, event.text, event.retryAfterSeconds));
           return false;
@@ -385,6 +462,7 @@ export function Chat({ store, open, network, visible, labelNote }: {
           const proposal = proposalOf(next);
           if (reply.status === 'PROPOSAL' && (readOnly || !proposal)) throw new Error('Invalid conversation proposal');
           terminal = true;
+          finishTrace(turn.id, 'done');
           patchTurn(turn.id, () => next);
           recordPending(proposal);
           setQuestion(''); drafts.current.delete(thread);
@@ -392,9 +470,10 @@ export function Chat({ store, open, network, visible, labelNote }: {
           setHistoryRefresh(value => value + 1);
           return false;
         }
-      }, false);
+      }, false, ['rag']);
       if (!terminal) throw new Error('Incomplete conversation stream');
     }, (reason, timeout) => {
+      finishTrace(turn.id, 'error');
       patchTurn(turn.id, item => ({ ...item, note: 'Ответ не завершён.' }));
       setIssue(reason instanceof ConversationHttpError
         ? chatIssue(reason.problem.code, reason.problem.message, reason.retryAfter, Date.now(), reason.status)
@@ -404,6 +483,7 @@ export function Chat({ store, open, network, visible, labelNote }: {
   function stop() {
     if (request.current?.kind !== 'turn') return;
     cancelRequest(); setBusy(null);
+    if (trace) finishTrace(trace.turnId, 'cancelled');
     setTurns(items => items.map((item, index) => index === items.length - 1 && !item.reply ? { ...item, note: 'Ответ остановлен.' } : item));
   }
   function decide(active: Pending, decision: AgentDecision) {
@@ -461,11 +541,19 @@ export function Chat({ store, open, network, visible, labelNote }: {
     });
   }
   const cannotSwitch = busy === 'decision' || !!pending?.retry;
-  return <section className="chat-layout agent-layout" onKeyDown={event => { if (event.key === 'Escape') setPanel(null); }}>
+  return <section className={`chat-layout agent-layout${synapse ? ' synapse-active' : ''}`} onKeyDown={event => {
+    if (event.key !== 'Escape') return;
+    if (panel) setPanel(null);
+    else if (synapse && sheetOpen) showSheet(false);
+  }}>
     <div className="chat-main">
       <header className="chat-heading">
         <div className="heading"><h1>Чат</h1><p>Заметки, задачи и действия с подтверждением</p>
           <button className="mobile-only chat-status" onClick={() => store.sync()} title="Обновить данные"><span className={`dot ${network}`}/>{offline ? 'Без сети' : network === 'error' ? 'Ошибка связи' : network === 'online' ? 'В сети' : 'Подключение'}</button>
+        </div>
+        <div className="synapse-modes" role="group" aria-label="Режим чата">
+          <button type="button" aria-pressed={!synapse} onClick={() => switchMode(false)}>Диалог</button>
+          <button type="button" aria-pressed={synapse} onClick={() => switchMode(true)}>Synapse</button>
         </div>
         <div className="actions">{filters.toggle}<button aria-label="История" title="История" aria-expanded={historyOpen} onClick={() => setPanel(historyOpen ? null : 'history')} disabled={cannotSwitch}><Icon name="history"/><span>История</span></button><button aria-label="Новый диалог" title="Новый диалог" onClick={() => selectThread()} disabled={cannotSwitch}><Icon name="plus"/><span>Новый диалог</span></button></div>
         {historyOpen && <aside className="chat-history" aria-label="История диалогов">
@@ -475,6 +563,31 @@ export function Chat({ store, open, network, visible, labelNote }: {
               disabled={cannotSwitch} onClick={() => selectThread(item.threadId)}><strong>{item.title}</strong><time dateTime={item.updatedAt}>{new Date(item.updatedAt).toLocaleString('ru-RU')}</time></button>) : <p className="muted">Сохранённых диалогов пока нет.</p> : <p className="muted" role="status">Загрузка истории…</p>}
         </aside>}
       </header>
+      <div className="synapse-stage">
+      {synapse && visible && <SynapsePanel store={store} revision={mapRevision} offline={offline} trace={trace?.trace}
+        citations={activeCitations} focus={focus} onFocus={next => next && !next.citation ? focusNode(next.selection) : setFocus(next)} onOpenNote={open}/>}
+      <div className="synapse-sheet" data-expanded={sheetOpen}>
+      {synapse && <button className="synapse-sheet-handle" ref={sheetHandle} type="button" aria-expanded={sheetOpen} aria-controls={sheetId}
+        onPointerDown={event => {
+          if (!event.isPrimary || event.button !== 0) return;
+          suppressClick.current = false;
+          drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }} onPointerCancel={() => { drag.current = null; }} onLostPointerCapture={() => { drag.current = null; }}
+        onPointerUp={event => {
+          const start = drag.current;
+          drag.current = null;
+          if (!start || start.id !== event.pointerId) return;
+          const dy = event.clientY - start.y;
+          if (Math.abs(dy) > 24 && Math.abs(dy) > Math.abs(event.clientX - start.x)) {
+            suppressClick.current = true;
+            showSheet(dy < 0);
+          }
+        }} onClick={event => {
+          if (suppressClick.current && event.detail !== 0) { suppressClick.current = false; return; }
+          showSheet(!sheetOpen);
+        }}><span aria-hidden="true"/>{sheetOpen ? 'Свернуть чат' : 'Открыть чат'}{!sheetOpen && busy === 'turn' ? ' · идёт ответ' : ''}</button>}
+      <div className="synapse-sheet-body" id={sheetId} ref={sheetBody}>
       <div ref={messages} className="messages" aria-label="Диалог" role="log" aria-live="polite" onPointerDown={() => setPanel(null)}
         onScroll={event => { const list = event.currentTarget; follow.current = list.scrollHeight - list.scrollTop - list.clientHeight < 48; }}>
         {!turns.length && !historyFailed && busy !== 'history' && <div className="chat-intro"><div className="emblem"><Icon name="spark"/></div><h2>Чем помочь?</h2><p>Спросите по своим заметкам или задачам. Изменения требуют вашего подтверждения.</p>
@@ -505,7 +618,7 @@ export function Chat({ store, open, network, visible, labelNote }: {
               </div>}
               {reply?.status === 'CONFIRMED' && !!reply.tasks?.length && <ul className="agent-saved">{reply.tasks.map(task => <li key={task.id}>{task.title}</li>)}</ul>}
               {steps.length > 0 && <details className="agent-steps"><summary>Шаги · {steps.length}</summary><ol>{steps.map((step, index) => <Step key={index} step={step} status={reply?.status}/>)}</ol></details>}
-              <ChatSources citations={reply?.citations ?? turn.citations} open={open}/>
+              <ChatSources citations={reply?.citations ?? turn.citations} open={open} onFocus={citation => focusCitation(turn, citation)}/>
               {turn.note && <p className="muted">{turn.note}</p>}
               {proposal && <section className="agent-proposal" aria-label="Предложение агента">
                 <h2>{preview.draft ? 'Новая заметка' : proposal.changes ? `Выбрано: ${active?.selected?.length ?? 0} из ${proposal.changes.length}` : proposal.action === 'CREATE_TASK' ? 'Создать задачу' : 'Изменить задачу'}</h2>
@@ -547,6 +660,9 @@ export function Chat({ store, open, network, visible, labelNote }: {
         <textarea ref={input} aria-label="Сообщение в чат" title="Приватные заметки не участвуют в ответах" placeholder={waitingDecision ? 'Проверьте предложение' : clarification ? 'Ответьте на уточняющий вопрос…' : 'Сообщение…'} rows={1} maxLength={4000} value={question} disabled={!!busy || waitingDecision || historyFailed} onFocus={() => setPanel(null)} onChange={event => setQuestion(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}/>
         <div className="compose-tools">{busy === 'turn' ? <button key="stop" type="button" aria-label="Остановить" title="Остановить" onClick={event => { event.preventDefault(); stop(); }}><Icon name="stop"/></button> : <button key="send" type="submit" className="primary" aria-label="Отправить" title="Отправить" disabled={!question.trim() || !!busy || coolingDown || waitingDecision || offline || historyFailed}><Icon name="arrow"/></button>}</div>
       </form>
+      </div>
+      </div>
+      </div>
     </div>
     {filters.panel}
   </section>;

@@ -1,0 +1,129 @@
+@import './synapse-palette.css';
+
+.synapse-scene {
+  --synapse-light: #ac9df9;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  isolation: isolate;
+  overflow: hidden;
+  color: #e4e6f4;
+  color-scheme: dark;
+  background: #0b1024;
+  border: 1px solid #293155;
+  border-radius: 16px;
+}
+.synapse-scene [data-stage="1"] { --synapse-light: var(--synapse-stage-retrieved); }
+.synapse-scene [data-stage="2"] { --synapse-light: var(--synapse-stage-context); }
+.synapse-scene [data-stage="3"] { --synapse-light: var(--synapse-stage-cited); }
+.synapse-scene [hidden] { display: none !important; }
+.synapse-scene__bar, .synapse-scene__selection {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  padding: 5px 8px;
+  background: #171d36;
+  border-bottom: 1px solid #293155;
+  z-index: 1;
+}
+.synapse-scene__legend { display: grid; gap: 5px; font-size: 12px; line-height: 1.4; }
+.synapse-scene__legend > div, .synapse-scene__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.synapse-scene__actions { margin-left: auto; gap: 6px; }
+.synapse-scene__legend [data-stage], .synapse-scene__guide b { color: var(--synapse-light); }
+.synapse-scene__legend i.legend-note { width: 10px; height: 10px; }
+.synapse-scene__legend i.legend-chunk { width: 5px; height: 5px; background: #91adff; }
+.synapse-scene__legend i.legend-edge { width: 18px; height: 2px; border-radius: 0; box-shadow: none; transform: rotate(-22deg); }
+.synapse-scene__legend i.legend-focus { outline: 1px solid currentColor; outline-offset: 2px; margin-inline: 3px; }
+.synapse-scene__guide { position: absolute; z-index: 4; inset: 4px 4px auto auto; width: min(420px, 100% - 8px); max-height: calc(100% - 8px); overflow: auto; overscroll-behavior: contain; background: #171d36; border: 1px solid #485689; border-radius: 12px; padding: 14px; font-size: 14px; line-height: 1.45; }
+.synapse-scene__guide p { margin: 8px 0; }
+.synapse-render:has(.synapse-scene__guide) .synapse-card { visibility: hidden; }
+@media (max-width: 480px) {
+  .synapse-scene__legend { font-size: 11px; }
+  .synapse-scene__legend > div { column-gap: 8px; }
+}
+.synapse-scene__legend span, .synapse-scene__sources button { display: inline-flex; align-items: center; gap: 5px; }
+.synapse-scene__legend i, .synapse-scene__sources i, .synapse-scene__node-dot {
+  flex: none;
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--synapse-light);
+  box-shadow: 0 0 8px var(--synapse-light);
+}
+.synapse-scene button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  background: #202847;
+  border: 1px solid #3e4a77;
+  border-radius: 8px;
+}
+.synapse-scene button:focus-visible { outline: 2px solid #bcb2ff; outline-offset: -2px; }
+.synapse-scene button[aria-pressed="true"] { border-color: var(--synapse-light); background: #2b3459; }
+.synapse-scene .synapse-scene__list-toggle, .synapse-scene__selection button { min-height: 34px; padding: 2px 8px; font-size: 12px; white-space: nowrap; }
+.synapse-scene__body, .synapse-scene__viewport, .synapse-scene__directory { position: relative; flex: 1 1 0; min-height: 0; min-width: 0; }
+.synapse-scene__body { display: flex; flex-direction: column; }
+.synapse-scene__canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; }
+.synapse-scene__canvas:active { cursor: grabbing; }
+.synapse-scene__labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.synapse-scene__label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: min(140px, calc(100% - 8px));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--synapse-light);
+  background: #10152adb;
+  border: 1px solid #344067;
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.synapse-scene__controls { position: absolute; right: 7px; top: 7px; display: flex; gap: 4px; }
+.synapse-scene__controls button { width: 36px; height: 36px; padding: 0; font-size: 19px; }
+.synapse-scene__sources {
+  display: flex;
+  flex: none;
+  min-width: 0;
+  gap: 5px;
+  overflow-x: auto;
+  padding: 5px 7px;
+  background: #111933e6;
+}
+.synapse-scene__sources button { flex: 0 0 auto; min-height: 35px; max-width: min(185px, 85%); padding: 5px 7px; font-size: 11px; color: var(--synapse-light); }
+.synapse-scene__sources span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.synapse-scene__directory { overflow: auto; padding: 6px 8px; }
+.synapse-scene__directory p, .synapse-scene__empty { font-size: 13px; }
+.synapse-scene__directory ul { display: grid; gap: 4px; padding: 0; margin: 0; list-style: none; }
+.synapse-scene__row { display: flex; gap: 5px; min-height: 41px; }
+.synapse-scene__row[data-chunk="true"] { padding-left: 12px; }
+.synapse-scene .synapse-scene__pick {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  text-align: left;
+  gap: 7px;
+  padding: 5px 8px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.synapse-scene__row small { display: block; opacity: 0.8; }
+.synapse-scene .synapse-scene__open { width: 43px; padding: 0; }
+.synapse-scene__badge { margin-inline-start: auto; color: var(--synapse-light); font-size: 10px; white-space: nowrap; }
+.synapse-scene__selection { border-top: 1px solid #293155; border-bottom: 0; font-size: 12px; overflow-wrap: anywhere; }
+
+@media (pointer: coarse) {
+  .synapse-scene__controls button, .synapse-scene .synapse-scene__list-toggle, .synapse-scene .synapse-scene__open { min-width: 44px; min-height: 44px; }
+  .synapse-scene__row { min-height: 44px; }
+}

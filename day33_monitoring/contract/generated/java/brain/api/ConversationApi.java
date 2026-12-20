@@ -15,5 +15,5 @@ public interface ConversationApi {
     List<ConversationTurn> conversationHistory(@PathVariable("threadId") UUID threadId);
 
     @PostMapping(path="/api/v1/conversations/stream", produces="text/event-stream")
-    SseEmitter conversationStream(@jakarta.validation.Valid @RequestBody ConversationRequest body);
+    SseEmitter conversationStream(@RequestHeader(value="X-Synapse-Trace", required=false) String xSynapseTrace, @jakarta.validation.Valid @RequestBody ConversationRequest body);
 }

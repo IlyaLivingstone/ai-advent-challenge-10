@@ -1,4 +1,5 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { devices, expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { chunkKey, noteKey } from '../src/synapse-model';
 import type { AgentDecisionRequest, AgentProposal, AgentReply, Change, ConversationEvent, ConversationRequest, Note, NoteWrite, UserTask, TaskWrite } from '../../contract/generated/ts/api';
 
 const sse = (...events: ConversationEvent[]) => ({ contentType: 'text/event-stream', body: events.map(event => `event: ${event.type}\r\ndata: ${JSON.stringify(event)}\r\n\r\n`).join('') });
@@ -92,6 +93,165 @@ async function login(page: Page, name = 'one') {
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Заметки', exact: true })).toBeVisible();
 }
+
+const synapseChunk = { noteId: fixture().id, version: 1, ordinal: 2 };
+const synapseMap = {
+  notes: [{ noteId: synapseChunk.noteId, version: 1, title: 'План проекта', category: 'Работа' }], chunks: [synapseChunk],
+  links: [{ kind: 'contains', source: noteKey(synapseChunk.noteId, 1), target: chunkKey(synapseChunk) }], truncated: false,
+};
+
+test('Synapse: индекс обновляет карту; один SSE и точный фрагмент при переключении', async ({ context, page }) => {
+  const { update } = await mock(context, [{ ...fixture(), status: 'PROCESSING' }]);
+  let ready = false, maps = 0;
+  await context.route('**/api/v1/synapse/map', route => {
+    maps++;
+    return route.fulfill({ json: ready && route.request().headers().authorization === 'Bearer test-one' ? synapseMap :
+      { notes: [], chunks: [], links: [], truncated: false } });
+  });
+  await page.addInitScript(({ ref }) => {
+    // Routed test API is synthetic. The application shell's real service worker
+    // is covered separately by the offline test; don't let it bypass routed fetches in WebKit.
+    Object.defineProperty(navigator.serviceWorker, 'register', { value: () => Promise.reject(new Error('Synthetic test API')) });
+    const orig = HTMLCanvasElement.prototype.getContext;
+    // Cover the no-WebGL route without disabling the browser or the normal chat.
+    Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', { configurable: true, value: function(this: HTMLCanvasElement, type: string, ...args: unknown[]) {
+      return type.startsWith('webgl') || type === 'experimental-webgl' ? null : Reflect.apply(orig, this, [type, ...args]);
+    } });
+    const fetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      if (!String(input).endsWith('/conversations/stream')) return fetch(input, init);
+      const { threadId } = JSON.parse(String(init?.body)) as { threadId: string };
+      const info = document.documentElement.dataset;
+      info.chatRequests = String(Number(info.chatRequests ?? 0) + 1);
+      info.traceHeader = new Headers(init?.headers).get('X-Synapse-Trace') ?? '';
+      const enc = new TextEncoder();
+      const citation = { id: ref.noteId, version: ref.version, title: 'План проекта', quote: 'Проверенная строка' };
+      const body = new ReadableStream<Uint8Array>({ start(controller) {
+        const emit = (type: string, payload: object) => controller.enqueue(enc.encode(`event: ${type}\r\ndata: ${JSON.stringify({ type, ...payload })}\r\n\r\n`));
+        controller.enqueue(enc.encode('event: rag\r\ndata: ???\r\n\r\n'));
+        emit('rag', { stage: 'retrieve', chunks: [ref, ref] });
+        emit('rag', { stage: 'context', chunks: [{ ...ref, ordinal: -1 }] });
+        emit('delta', { text: 'Часть ответа' });
+        window.addEventListener('test:synapse-finish', () => {
+          emit('rag', { stage: 'context', chunks: [ref] });
+          emit('source', { citation, chunk: ref });
+          emit('done', { reply: { threadId, status: 'ANSWER', text: 'Готовый ответ', steps: [], citations: [citation] } });
+          controller.close();
+        }, { once: true });
+        init?.signal?.addEventListener('abort', () => { info.chatAborted = 'true'; }, { once: true });
+      } });
+      return Promise.resolve(new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }));
+    };
+  }, { ref: synapseChunk });
+  await page.goto('/'); await login(page);
+  await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('button', { name: 'Чат' }).click();
+  const dialog = page.getByRole('button', { name: 'Диалог', exact: true });
+  const graph = page.getByRole('button', { name: 'Synapse', exact: true });
+  const map = page.getByRole('region', { name: 'Карта знаний Synapse' });
+  const input = page.getByLabel('Сообщение в чат');
+  await expect(dialog).toHaveAttribute('aria-pressed', 'true');
+  await input.fill('Какой план?');
+  expect(maps).toBe(0);
+  await graph.click();
+  await expect(map.getByText('На карте пока нет проиндексированных заметок.')).toBeVisible();
+  ready = true; update('one', fixture());
+  await page.getByTitle('Синхронизировать', { exact: true }).click();
+  await expect(map.getByText('Заметки: 1 · Фрагменты: 1')).toBeVisible();
+  await expect(map.getByText('3D-карта недоступна.', { exact: false })).toBeVisible();
+  await expect(map.locator('canvas')).toBeHidden();
+  await map.getByRole('button', { name: 'Фрагмент 3', exact: true }).click();
+  await expect(map.getByRole('article', { name: 'Карточка фрагмента' })).toContainText('Фрагмент 3 · Версия 1');
+  await map.getByRole('button', { name: 'Закрыть карточку' }).click();
+  await expect(input).toHaveValue('Какой план?');
+  await input.press('Enter');
+  await expect(map.getByText('Найдено: 1')).toBeVisible();
+  await expect(map.getByText('В контексте: 0')).toBeVisible();
+  await dialog.click();
+  await expect(map).toHaveCount(0);
+  await expect(page.getByText('Часть ответа', { exact: true })).toBeVisible();
+  await graph.click();
+  await page.evaluate(() => window.dispatchEvent(new Event('test:synapse-finish')));
+  await expect(map.getByText('В контексте: 1')).toBeVisible();
+  await expect(page.getByText('Готовый ответ', { exact: true })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-chat-requests', '1');
+  await expect(page.locator('html')).toHaveAttribute('data-trace-header', '1');
+  await expect(page.locator('html')).not.toHaveAttribute('data-chat-aborted', 'true');
+  await page.getByRole('button', { name: 'На карте: План проекта' }).click();
+  const card = map.getByRole('article', { name: 'Карточка фрагмента' });
+  await expect(card).toContainText('Фрагмент 3 · Версия 1');
+  await expect(card).toContainText('Проверенная строка');
+  await card.getByRole('button', { name: 'Открыть заметку' }).click();
+  await expect(page.getByLabel('Заголовок')).toHaveValue('План проекта');
+  await page.getByRole('button', { name: 'К диалогу', exact: true }).click();
+  await expect(map.getByRole('article', { name: 'Карточка фрагмента' })).toBeVisible();
+  await page.getByRole('button', { name: 'Новый диалог', exact: true }).click();
+  await expect(map.getByRole('status', { name: 'Трасса RAG' })).toHaveCount(0);
+  await expect(map.getByRole('article', { name: 'Карточка фрагмента' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Выйти', exact: true }).click();
+  await login(page, 'two');
+  await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('button', { name: 'Чат' }).click();
+  await expect(dialog).toHaveAttribute('aria-pressed', 'true');
+  await graph.click();
+  await expect(map.getByText('На карте пока нет проиндексированных заметок.')).toBeVisible();
+});
+
+test.describe('Synapse для iPhone', () => {
+  const phone = devices['iPhone 13'];
+  test.use({ viewport: phone.viewport, userAgent: phone.userAgent, isMobile: true, hasTouch: true });
+  for (const standalone of [false, true]) test(`Synapse: нижняя панель, клавиатура и поворот (${standalone ? 'PWA' : 'Safari'})`, async ({ context, page }) => {
+    await mock(context);
+    await context.route('**/api/v1/synapse/map', route => route.fulfill({ json: synapseMap }));
+    await page.addInitScript(mode => {
+      Object.defineProperty(navigator.serviceWorker, 'register', { value: () => Promise.reject(new Error('Synthetic test API')) });
+      Object.defineProperty(navigator, 'standalone', { configurable: true, value: mode });
+    }, standalone);
+    await page.goto('/'); await login(page);
+    const nav = page.getByRole('navigation', { name: 'Навигация телефона' });
+    await nav.getByRole('button', { name: 'Чат', exact: true }).click();
+    const input = page.getByLabel('Сообщение в чат');
+    await input.fill('Тот же черновик');
+    await page.getByRole('button', { name: 'Synapse', exact: true }).click();
+    const map = page.getByRole('region', { name: 'Карта знаний Synapse' });
+    await expect(map).toBeVisible();
+    await expect(input).toBeHidden();
+    const initialHeight = (await map.boundingBox())!.height;
+    expect(initialHeight).toBeGreaterThan(550);
+    const handle = page.getByRole('button', { name: 'Открыть чат', exact: true });
+    const grip = (await handle.boundingBox())!;
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(grip.x + grip.width / 2, grip.y - 36, { steps: 4 });
+    await page.mouse.up();
+    await expect(input).toHaveValue('Тот же черновик');
+    await input.click();
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!;
+      Object.defineProperty(viewport, 'height', { configurable: true, value: 420 });
+      Object.defineProperty(viewport, 'offsetTop', { configurable: true, value: 28 });
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    await expect(nav).toBeHidden();
+    const bottom = () => input.evaluate(el => el.getBoundingClientRect().bottom);
+    await expect.poll(bottom).toBeLessThanOrEqual(448);
+    expect(await bottom()).toBeGreaterThan(430);
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!;
+      Reflect.deleteProperty(viewport, 'height'); Reflect.deleteProperty(viewport, 'offsetTop');
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    await expect(nav).toBeVisible();
+    await page.getByRole('button', { name: 'Свернуть чат', exact: true }).click();
+    await expect(input).toBeHidden();
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(map).toBeVisible();
+    await page.getByRole('button', { name: 'Открыть чат', exact: true }).click();
+    await expect(input).toBeVisible();
+    expect(await bottom()).toBeLessThanOrEqual(390);
+    await page.getByRole('button', { name: 'Диалог', exact: true }).click();
+    await expect(map).toHaveCount(0);
+    await expect(input).toHaveValue('Тот же черновик');
+  });
+});
 
 /** Hold the next outbox write behind a real IndexedDB transaction until released. */
 async function blockNoteQueue(page: Page) {

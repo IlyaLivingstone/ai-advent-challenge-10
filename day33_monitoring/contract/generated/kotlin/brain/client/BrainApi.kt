@@ -201,6 +201,53 @@ data class ConversationEvent(
     val retryAfterSeconds: Int? = null
 )
 
+data class ChunkRef(
+    val noteId: String,
+    val version: Long,
+    val ordinal: Int
+)
+
+data class SynapseNote(
+    val noteId: String,
+    val version: Long,
+    val title: String,
+    val category: String? = null
+)
+
+enum class SynapseLinkKind { contains, semantic }
+
+data class SynapseLink(
+    val source: String,
+    val target: String,
+    val kind: SynapseLinkKind,
+    val weight: Double? = null
+)
+
+data class SynapseMap(
+    val notes: List<SynapseNote>,
+    val chunks: List<ChunkRef>,
+    val links: List<SynapseLink>,
+    val truncated: Boolean
+)
+
+enum class SynapseRagType { rag }
+
+enum class SynapseRagStage { retrieve, context }
+
+data class SynapseRagEvent(
+    val type: SynapseRagType,
+    val stage: SynapseRagStage,
+    val chunks: List<ChunkRef>
+)
+
+enum class SynapseSourceType { source }
+
+data class SynapseSourceEvent(
+    val type: SynapseSourceType,
+    val citation: Citation,
+    val chunk: ChunkRef
+)
+
 enum class AgentStatus { ANSWER, CLARIFY, PROPOSAL, CONFIRMED, CANCELLED, ERROR }
 
 enum class AgentAction { CREATE_TASK, UPDATE_TASK, CREATE_NOTE }
@@ -338,7 +385,10 @@ interface BrainApi {
 
     @Streaming
     @POST("/api/v1/conversations/stream")
-    suspend fun conversationStream(@Body body: ConversationRequest): retrofit2.Response<okhttp3.ResponseBody>
+    suspend fun conversationStream(@Body body: ConversationRequest, @Header("X-Synapse-Trace") xSynapseTrace: String? = null): retrofit2.Response<okhttp3.ResponseBody>
+
+    @GET("/api/v1/synapse/map")
+    suspend fun synapseMap(): retrofit2.Response<SynapseMap>
 
     @POST("/api/v1/agent/turn")
     suspend fun agentTurn(@Body body: AgentRequest): retrofit2.Response<AgentReply>

@@ -1,0 +1,6 @@
+services:
+  web:
+    build:
+      dockerfile: infra/web.host.Dockerfile
+      additional_contexts:
+        day35_site: ./.local/host-web

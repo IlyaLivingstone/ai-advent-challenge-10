@@ -16,7 +16,11 @@ import org.springframework.jdbc.support.SqlArrayValue;
 final class KnowledgeStore {
     // Document-to-document similarity is deliberately stricter than query retrieval.
     static final double RELATED_MIN_COSINE = 0.55;
-    record Passage(UUID id, long version, String title, String text, double rank) {}
+    record Passage(UUID id, long version, String title, String text, double rank, Integer ordinal) {
+        Passage(UUID id, long version, String title, String text, double rank) {
+            this(id, version, title, text, rank, null);
+        }
+    }
     record Chunk(String text, float[] vector) {}
     private final JdbcTemplate db;
 
@@ -162,13 +166,13 @@ final class KnowledgeStore {
                     SELECT note_id, sum(score)::float8 AS score, (array_agg(ordinal ORDER BY priority))[1] AS ordinal
                     FROM (SELECT *,1 AS priority FROM channels UNION ALL SELECT *,2 AS priority FROM semantic) both_channels GROUP BY note_id
                 )
-                SELECT v.note_id, v.version, v.title, v.passage, s.score
+                SELECT v.note_id, v.version, v.title, v.passage, s.score, v.ordinal
                 FROM scores s JOIN valid v ON v.note_id=s.note_id AND v.ordinal=s.ordinal
                 ORDER BY s.score DESC, v.note_id LIMIT ?
                 """);
         args.add(limit);
         return db.query(sql.toString(), (rs, row) -> new Passage(rs.getObject(1, UUID.class), rs.getLong(2),
-                rs.getString(3), rs.getString(4), rs.getDouble(5)), args.toArray());
+                rs.getString(3), rs.getString(4), rs.getDouble(5), rs.getInt(6)), args.toArray());
     }
 
     List<Passage> lockSources(UUID owner, List<Passage> passages, Filters filters) {

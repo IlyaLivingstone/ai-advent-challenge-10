@@ -1,0 +1,11 @@
+services:
+  api:
+    environment:
+      BRAIN_MODEL_DIR: /models/bge-m3
+    volumes:
+      - type: bind
+        source: ./.local/bge-m3
+        target: /models/bge-m3
+        read_only: true
+        bind:
+          create_host_path: false
