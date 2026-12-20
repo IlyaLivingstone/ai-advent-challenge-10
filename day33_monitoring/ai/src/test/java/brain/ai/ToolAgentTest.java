@@ -717,6 +717,41 @@ class ToolAgentTest {
         assertThat(requests.getLast().at("/messages/3/tool_call_id").asText()).isEqualTo("call-1");
     }
 
+    @Test void searchAndTaskResultsAcceptBufferedPublicStatusWithoutRepeatingCalls() {
+        responses.add(calls(call("a", "search_notes", "{\"query\":\"Маяк\"}"), call("b", "list_tasks", "{}")));
+        responses.add(calls(call("c", "list_tasks", "{\"done\":false}")));
+        responses.add(content("{\"status\":\"answer \",\"parts\":[\"Найден «Маяк».\"]}"));
+        var result = agent.run(List.of(), "Что известно о проекте?", TODAY, (name, args) -> name.equals("search_notes")
+                ? "{\"ok\":true,\"notes\":[{\"title\":\"Маяк\"}]}" : "{\"ok\":true,\"tasks\":[]}");
+        assertThat(result.status()).isEqualTo(AgentStatus.ANSWER);
+        assertThat(result.text()).isEqualTo("Найден «Маяк».");
+        assertThat(requests).hasSize(3);
+    }
+
+    @Test void planAfterFiveReadsAcceptsOneVerifiedParagraph() {
+        responses.add(calls(call("a", "search_notes", "{\"query\":\"план\"}")));
+        responses.add(calls(call("b", "search_notes", "{\"query\":\"стенд\"}"), call("c", "search_notes", "{\"query\":\"цех\"}")));
+        responses.add(calls(call("d", "list_tasks", "{}"), call("e", "count_tasks", "{}")));
+        responses.add(content("{\"status\":\"ANSWER\",\"parts\":\"План: «Собрать стенд».\"}"));
+        var result = agent.run(List.of(), "Какой план работ?", TODAY, (name, args) -> name.equals("search_notes")
+                ? "{\"ok\":true,\"notes\":[{\"quote\":\"Собрать стенд\"}]}" : "{\"ok\":true,\"tasks\":[],\"count\":0}");
+        assertThat(result.status()).isEqualTo(AgentStatus.ANSWER);
+        assertThat(result.text()).isEqualTo("План: «Собрать стенд».");
+        assertThat(requests).hasSize(4);
+    }
+
+    @Test void scalarStreamIsBufferedAndStillRejectsFabricatedEvidenceAndExtraKeys() {
+        var deltas = new ArrayList<String>();
+        for (String json : List.of("{\"status\":\"ANSWER\",\"parts\":\"«Подмена»\"}",
+                "{\"status\":\"ANSWER\",\"parts\":\"Текст\",\"sources\":[]}")) {
+            try (var answer = new VerifiedAnswer(List.of("Источник"), deltas::add)) {
+                answer.accept(json);
+                assertThatThrownBy(() -> answer.text(AiAnswers.object(json))).isInstanceOf(AiFailure.class);
+            }
+        }
+        assertThat(deltas).isEmpty();
+    }
+
     @Test void rejectsFabricatedCitationAndUnverifiedQuoteWithoutEmittingEither() {
         var output = new ArrayList<String>();
         var read = new Agent.Tools() {
