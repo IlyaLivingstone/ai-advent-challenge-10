@@ -16,6 +16,12 @@ import java.util.regex.Pattern;
 
 final class ToolAgent implements Agent {
     private static final int MAX_CALLS = 6;
+    private static final String FINISH = """
+
+            Инструменты больше недоступны. Заверши ответ по уже полученным данным, без новых вызовов.
+            Если данных недостаточно, явно укажи, чего не хватает, или задай уточняющий вопрос.
+            Не утверждай, что изменения подготовлены или выполнены. Верни только JSON со status и parts.
+            """;
     private static final Duration TURN_LIMIT = Duration.ofSeconds(35);
     private static final String SYSTEM = """
             Агент заметок и задач. Дата пользователя: %s. Считай относительные даты от неё.
@@ -139,7 +145,9 @@ final class ToolAgent implements Agent {
     ToolAgent(AgentCompletions model) { this.model = model; }
 
     private static final System.Logger LOG = System.getLogger(ToolAgent.class.getName());
-    private enum Stage { CONTEXT, PROVIDER, FINAL_JSON, TOOL_BATCH, TOOL_ARGUMENTS, TOOL_CALLBACK, DELIVERY }
+    private enum Stage { CONTEXT, PROVIDER, FINAL_JSON, TOOL_AFTER_TEXT, TOOLS_DISABLED, TOOL_BATCH_SHAPE,
+        TOOL_BATCH_LIMIT, TOOL_ID, TOOL_ID_REUSED, TOOL_TYPE, TOOL_NAME, TOOL_ARGUMENTS, TOOL_WRITE_POLICY,
+        TOOL_CALLBACK, DELIVERY }
 
     private static Result rejected(Stage stage) {
         LOG.log(System.Logger.Level.WARNING, "agent_rejected stage=" + stage);
@@ -176,6 +184,9 @@ final class ToolAgent implements Agent {
             evidence.add(question);
             messages.add(message("user", question));
             var ids = new HashSet<String>();
+            var reads = new LinkedHashMap<ReadKey, String>();
+            boolean finish = false;
+            // Count protocol slots even on cache hits so repeated requests cannot extend the turn.
             int calls = 0;
             boolean pending = false;
             boolean group = false;
@@ -184,7 +195,8 @@ final class ToolAgent implements Agent {
             String retryTool = null;
             while (true) {
                 checkTurn(deadline, tools);
-                var active = pending || failed || calls == MAX_CALLS ? List.of() : readOnly ? READ_TOOLS : TOOLS;
+                if (finish && !pending && !failed) messages.set(0, message("system", system + FINISH));
+                var active = pending || failed || finish ? List.of() : readOnly ? READ_TOOLS : TOOLS;
                 JsonNode choice;
                 JsonNode requested;
                 UUID requestId;
@@ -232,27 +244,31 @@ final class ToolAgent implements Agent {
                         }
                         return answer;
                     }
-                    if (answerParts.published()) return rejected(Stage.TOOL_BATCH);
+                    if (answerParts.published()) return rejected(Stage.TOOL_AFTER_TEXT);
                 }
-                stage = Stage.TOOL_BATCH;
-                if (!requested.isArray() || active.isEmpty() || requested.size() > MAX_CALLS - calls) return rejected(stage);
+                if (!requested.isArray()) return rejected(Stage.TOOL_BATCH_SHAPE);
+                if (active.isEmpty()) return rejected(Stage.TOOLS_DISABLED);
+                if (requested.size() > MAX_CALLS) return rejected(Stage.TOOL_BATCH_LIMIT);
 
                 // Validate the entire batch before any callback. A pending write must be its only call.
                 var batch = new ArrayList<Invocation>();
                 for (var item : requested) {
+                    stage = Stage.TOOL_ID;
                     String id = checkedText(item.path("id"), 128);
+                    if (!ids.add(id)) return rejected(Stage.TOOL_ID_REUSED);
+                    if (!"function".equals(item.path("type").asText())) return rejected(Stage.TOOL_TYPE);
+                    stage = Stage.TOOL_NAME;
                     String name = checkedText(item.path("function").path("name"), 64);
-                    String arguments = checkedText(item.path("function").path("arguments"), 16_000);
-                    if (!ids.add(id) || !"function".equals(item.path("type").asText()) || !ALLOWED.contains(name))
-                        return rejected(stage);
+                    if (!ALLOWED.contains(name)) return rejected(stage);
                     stage = Stage.TOOL_ARGUMENTS;
+                    String arguments = checkedText(item.path("function").path("arguments"), 16_000);
                     var args = AiAnswers.object(arguments); // Backend also validates argument fields/types.
                     group = name.equals("batch_tasks");
                     boolean note = name.equals("create_note");
                     String intent = group ? batchIntent(args) : note ? "CREATE_NOTE" : TASK_TOOLS.get(name);
-                    if (group && intent == null) return readOnly ? FAILURE : CLARIFY_GROUP;
+                    if (group && intent == null) return readOnly ? rejected(Stage.TOOL_WRITE_POLICY) : CLARIFY_GROUP;
                     if (intent != null) {
-                        if (readOnly || requested.size() != 1) return FAILURE;
+                        if (readOnly || requested.size() != 1) return rejected(Stage.TOOL_WRITE_POLICY);
                         if (note && !validNote(args)) return CLARIFY_NOTE;
                         if (checkedIntent == null) checkedIntent = writeIntent(clarification, question, deadline, tools);
                         if (!note && (checkedIntent.equals("CREATE_NOTE") || NEW_NOTE.matcher(question).find())) return CLARIFY_NOTE;
@@ -269,7 +285,13 @@ final class ToolAgent implements Agent {
                         if (!group && !note && (GROUP_TASKS.matcher(question).find()
                                 || name.equals("update_task") && GROUP_UPDATE.matcher(question).find())) return CLARIFY_GROUP;
                     }
-                    batch.add(new Invocation(id, name, arguments, intent != null));
+                    batch.add(new Invocation(id, name, arguments, intent == null ? new ReadKey(name, args) : null));
+                }
+                if (batch.size() > MAX_CALLS - calls) {
+                    // Skip the entire read batch. Never replay a partial batch or invent tool results.
+                    LOG.log(System.Logger.Level.INFO, "agent_finish reason=read_batch_limit");
+                    finish = true;
+                    continue;
                 }
 
                 var assistant = new LinkedHashMap<String, Object>();
@@ -278,20 +300,29 @@ final class ToolAgent implements Agent {
                 assistant.put("tool_calls", requested);
                 if (choice.path("reasoning_content").isTextual()) assistant.put("reasoning_content", choice.get("reasoning_content"));
                 messages.add(assistant);
+                int previousReads = reads.size();
                 for (var invocation : batch) {
                     stage = Stage.TOOL_CALLBACK;
                     checkTurn(deadline, tools);
+                    calls++;
+                    String cached = reads.get(invocation.readKey());
+                    if (cached != null) {
+                        messages.add(Map.of("role", "tool", "tool_call_id", invocation.id(), "content", cached));
+                        continue;
+                    }
                     String output = model.dispatchTool(requestId, () -> tools.call(invocation.name(), invocation.arguments()));
                     checkTurn(deadline, tools);
-                    calls++;
-                    if (output == null || output.length() > 20_000) return FAILURE;
+                    if (output == null || output.length() > 20_000) return rejected(stage);
                     var data = AiAnswers.object(output);
                     messages.add(Map.of("role", "tool", "tool_call_id", invocation.id(), "content", output));
                     if (!data.path("ok").isBoolean() || !data.path("ok").booleanValue()) failed = true;
-                    else if (invocation.write()) {
+                    else if (invocation.readKey() == null) {
                         pending = data.path("pending").isBoolean() && data.path("pending").booleanValue();
                         failed = !pending;
-                    } else collectEvidence(evidence, data.path(invocation.name().equals("search_notes") ? "notes" : "tasks"), "title", "quote");
+                    } else {
+                        reads.put(invocation.readKey(), output);
+                        collectEvidence(evidence, data.path(invocation.name().equals("search_notes") ? "notes" : "tasks"), "title", "quote");
+                    }
                     if (failed) {
                         // Complete protocol slots without running more tools after a failure.
                         for (var skipped : batch.subList(batch.indexOf(invocation) + 1, batch.size())) {
@@ -301,6 +332,7 @@ final class ToolAgent implements Agent {
                         break;
                     }
                 }
+                finish = calls >= MAX_CALLS - 1 || reads.size() == previousReads;
             }
         } catch (LlmRejection rejection) {
             throw rejection;
@@ -460,5 +492,6 @@ final class ToolAgent implements Agent {
         return Map.of("type", "object", "properties", properties, "required", List.of(required), "additionalProperties", false);
     }
 
-    private record Invocation(String id, String name, String arguments, boolean write) {}
+    private record ReadKey(String name, JsonNode arguments) {}
+    private record Invocation(String id, String name, String arguments, ReadKey readKey) {}
 }
