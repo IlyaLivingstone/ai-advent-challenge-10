@@ -65,7 +65,7 @@
 }
 @media (max-width: 370px) {
   .synapse-modes { padding-inline: 1px; }
-  .synapse-modes button { padding-inline: .26rem; }
+  .synapse-modes button { padding-inline: 2px; font-size: .75rem; }
   .agent-layout .chat-heading { gap: 0; }
   .agent-layout .chat-heading .heading { gap: 2px; }
   .agent-layout .chat-heading .chat-status { width: 20px; font-size: 0; gap: 0; }
