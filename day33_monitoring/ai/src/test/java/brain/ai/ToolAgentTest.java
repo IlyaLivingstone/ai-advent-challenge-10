@@ -69,6 +69,22 @@ class ToolAgentTest {
 
     private static final String END = "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
 
+    @Test void tokenLimitAfterVerifiedParagraphNeverPublishesTheTruncatedPartOrRetries() {
+        responses.add(chunk("{\"status\":\"ANSWER\",\"parts\":[\"Готово.\",")
+                + chunk("\"неоконченный") + END.replace("stop", "length"));
+        var deltas = new ArrayList<String>();
+        assertThatThrownBy(() -> agent.run(List.of(), "План?", TODAY, new Agent.Tools() {
+            @Override public String call(String name, String args) { return fail("unexpected tool"); }
+            @Override public void delta(String text) { deltas.add(text); }
+        })).isInstanceOf(ChatLengthException.class).hasMessage("finish_reason=length");
+        assertThat(deltas).containsExactly("Готово.");
+        assertThat(requests).singleElement().satisfies(r -> assertThat(r.path("max_tokens").asInt()).isEqualTo(2400));
+        assertThat(attempts).singleElement().satisfies(a -> assertThat(a.status()).isEqualTo(LlmTelemetry.Status.error));
+        assertThat(LlmPolicy.maxTokens(LlmTelemetry.Operation.agent_intent)).isEqualTo(100);
+        assertThat(LlmPolicy.maxTokens(LlmTelemetry.Operation.rag_answer)).isEqualTo(2200);
+        assertThat(LlmPolicy.maxTokens(LlmTelemetry.Operation.note_enrich)).isEqualTo(2200);
+    }
+
     @Test void streamsLongRussianAnswerWithoutReplayingOrLosingText() {
         String text = "Проверить задачи. ".repeat(75).strip();
         var wire = new StringBuilder(chunk("{\"status\":\"ANSWER\",\"parts\":[\""));

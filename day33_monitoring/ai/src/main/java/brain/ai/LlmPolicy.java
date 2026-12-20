@@ -12,7 +12,7 @@ final class LlmPolicy {
     static int maxTokens(LlmTelemetry.Operation operation) {
         return switch (operation) {
             case agent_intent -> 100;
-            case agent_chat -> 1200;
+            case agent_chat -> 2400;
             case rag_answer, note_enrich -> 2200;
         };
     }

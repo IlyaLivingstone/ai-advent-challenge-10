@@ -569,7 +569,7 @@ class PostgresApiTest {
         @Primary @Bean Agent testAgent(ObjectMapper json, @Qualifier("agent") Agent realAgent) {
             return (history, question, today, tools) -> {
                 if (RESCHEDULE.equals(question) || SECOND.equals(question) || BOTH.equals(question)
-                        || ECOWOOL.equals(question) || "\"oversized\"".equals(question))
+                        || ECOWOOL.equals(question) || "\"oversized\"".equals(question) || "\"truncated\"".equals(question))
                     return realAgent.run(history, question, today, tools);
                 try {
                     var script = json.readTree(question);
@@ -628,6 +628,7 @@ class PostgresApiTest {
             return completion(json, Map.of("status", "CLARIFY", "text", OPTIONS));
         }
         if ("\"oversized\"".equals(content)) return completion(json, Map.of("status", "ANSWER", "text", "private".repeat(8000)));
+        if ("\"truncated\"".equals(content)) return wireReply("length", Map.of("content", "private partial"));
         if (RESCHEDULE.equals(content)) return invocation(json, "list_tasks", Map.of("query", "Проверить сборку"));
         if (ECOWOOL.equals(content)) return invocation(json, "create_note", Map.of("title", "Утепление эковатой",
                 "text", "Бревенчатый дом 9 на 9 с мансардой", "tasks", List.of(Map.of("title", "Замеры"),
@@ -1252,6 +1253,16 @@ class PostgresApiTest {
         assertEquals(0, db.queryForObject("SELECT count(*) FROM conversation_turns WHERE owner_id=?", Integer.class, ownerId));
         assertEquals("done", conversation(owner, thread, false, Map.of("historySize", 0)).getLast().path("type").asText());
         assertEquals("done", conversation(owner, UUID.randomUUID(), false, Map.of("historySize", 0)).getLast().path("type").asText());
+    }
+
+    @Test void tokenLimitExplainsFailureWithoutSavingOrLeakingContent() throws Exception {
+        var owner = account(); var thread = UUID.randomUUID();
+        var events = conversation(owner, thread, false, "truncated");
+        assertEquals(1, events.size());
+        assertEquals("error", events.getFirst().path("type").asText());
+        assertTrue(events.getFirst().path("text").asText().contains("лимита длины ответа"));
+        assertFalse(events.toString().contains("private"));
+        assertTrue(history(owner, thread).isEmpty());
     }
 
     @Test void oversizedReplyExplainsFailureWithoutSavingOrLeakingContent() throws Exception {
