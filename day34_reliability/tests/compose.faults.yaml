@@ -1,0 +1,6 @@
+# Use a fresh independent UTC budget for deliberately unmetered attempts.
+services:
+  api:
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/day34_faults
+      BRAIN_LLM_DAILY_BUDGET_USD: '0.15'

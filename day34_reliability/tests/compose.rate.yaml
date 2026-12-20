@@ -1,0 +1,4 @@
+services:
+  api:
+    environment:
+      BRAIN_LLM_USER_MAX_REQUESTS: '3'

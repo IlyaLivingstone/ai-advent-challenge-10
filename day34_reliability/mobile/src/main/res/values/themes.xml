@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.Brain" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FAFCF9</item>
+    </style>
+</resources>

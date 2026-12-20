@@ -1,0 +1,158 @@
+{
+  "uid": "day34-second-brain",
+  "title": "Second Brain · Day 34",
+  "description": "Логические запросы, кэш, провайдер и защита показаны раздельно. Тарифы стенда синтетические; пропуск usage не означает нулевой расход.",
+  "tags": ["day34", "second-brain", "llm"],
+  "schemaVersion": 39,
+  "version": 2,
+  "editable": false,
+  "timezone": "browser",
+  "refresh": "5s",
+  "time": {"from": "now-1h", "to": "now"},
+  "panels": [
+    {
+      "id": 1, "type": "stat", "title": "Доступность скрейпа API",
+      "description": "Доступность метрик API для Prometheus, не индикатор доступности DeepSeek.",
+      "datasource": {"type": "prometheus", "uid": "day34-prometheus"},
+      "gridPos": {"x": 0, "y": 0, "w": 6, "h": 5},
+      "targets": [{"refId": "A", "expr": "up{job=\"second-brain\"}", "instant": true, "range": false}],
+      "fieldConfig": {"defaults": {"mappings": [{"type": "value", "options": {"0": {"text": "Нет скрейпа", "color": "red"}, "1": {"text": "Доступен", "color": "green"}}}]}}
+    },
+    {
+      "id": 2, "type": "stat", "title": "Доля ошибок LLM за 5 минут",
+      "description": "Ошибки / завершённые попытки, без отмен. При отсутствии завершённых попыток процент не определён.",
+      "datasource": {"type": "prometheus", "uid": "day34-prometheus"},
+      "gridPos": {"x": 6, "y": 0, "w": 6, "h": 5},
+      "targets": [{"refId": "A", "expr": "((sum(rate(second_brain_llm_attempts_total{job=\"second-brain\",status=\"error\"}[5m])) or 0 * sum(rate(second_brain_llm_attempts_total{job=\"second-brain\",status=~\"success|error\"}[5m]))) / sum(rate(second_brain_llm_attempts_total{job=\"second-brain\",status=~\"success|error\"}[5m]))) and (sum(rate(second_brain_llm_attempts_total{job=\"second-brain\",status=~\"success|error\"}[5m])) > 0)", "instant": true, "range": false}],
+      "fieldConfig": {"defaults": {"unit": "percentunit", "noValue": "Нет данных", "thresholds": {"mode": "absolute", "steps": [{"value": null, "color": "green"}, {"value": 0.05, "color": "orange"}, {"value": 0.15, "color": "red"}]}}}
+    },
+    {
+      "id": 3, "type": "stat", "title": "Измеренный расход за выбранный период",
+      "description": "Только попытки с известной стоимостью. Это приближение Prometheus по скрейпам, не финансовый итог или сравнение с дневным лимитом.",
+      "datasource": {"type": "prometheus", "uid": "day34-prometheus"},
+      "gridPos": {"x": 12, "y": 0, "w": 6, "h": 5},
+      "targets": [{"refId": "A", "expr": "sum(increase(second_brain_llm_cost_usd_total{job=\"second-brain\"}[$__range]))", "instant": true, "range": false}],
+      "fieldConfig": {"defaults": {"unit": "currencyUSD", "decimals": 6, "noValue": "Нет данных"}}
+    },
+    {
+      "id": 4, "type": "stat", "title": "Покрытие оценки расходов",
+      "description": "Попытки с известной стоимостью / все сетевые попытки за выбранный период. Полная детализация — во внутреннем monitoring API.",
+      "datasource": {"type": "prometheus", "uid": "day34-prometheus"},
+      "gridPos": {"x": 18, "y": 0, "w": 6, "h": 5},
+      "targets": [{"refId": "A", "expr": "((sum(increase(second_brain_llm_cost_known_total{job=\"second-brain\"}[$__range])) or 0 * sum(increase(second_brain_llm_attempts_total{job=\"second-brain\"}[$__range]))) / sum(increase(second_brain_llm_attempts_total{job=\"second-brain\"}[$__range]))) and (sum(increase(second_brain_llm_attempts_total{job=\"second-brain\"}[$__range])) > 0)", "instant": true, "range": false}],
+      "fieldConfig": {"defaults": {"unit": "percentunit", "noValue": "Нет данных"}}
+    },
+    {
+      "id": 5, "type": "timeseries", "title": "Запросы к API",
+      "description": "Только продуктовые маршруты /api/v1/*, не скрейп метрик.",
+      "datasource": {"type": "prometheus", "uid": "day34-prometheus"},
+      "gridPos": {"x": 0, "y": 5, "w": 12, "h": 8},
+      "targets": [{"refId": "A", "expr": "sum by (status) (rate(http_server_requests_seconds_count{job=\"second-brain\",uri=~\"/api/v1/.*\"}[$__rate_interval]))", "legendFormat": "HTTP {{status}}"}],
+      "fieldConfig": {"defaults": {"unit": "reqps"}}
+    },
+    {
+      "id": 6, "type": "timeseries", "title": "Обращения к модели и повторы",
+      "datasource": {"type": "prometheus", "uid": "day34-prometheus"},
+      "gridPos": {"x": 12, "y": 5, "w": 12, "h": 8},
+      "targets": [
+        {"refId": "A", "expr": "sum by (status) (rate(second_brain_llm_attempts_total{job=\"second-brain\"}[$__rate_interval]))", "legendFormat": "{{status}}"},
+        {"refId": "B", "expr": "sum(rate(second_brain_llm_retries_total{job=\"second-brain\"}[$__rate_interval]))", "legendFormat": "Повторы"}
+      ],
+      "fieldConfig": {"defaults": {"unit": "reqps"}}
+    },
+    {
+      "id": 7, "type": "timeseries", "title": "Задержка LLM: средняя, p50, p95, p99",
+      "description": "Гистограмма завершившихся попыток, без отмен; не длительность пользовательского хода.",
+      "datasource": {"type": "prometheus", "uid": "day34-prometheus"},
+      "gridPos": {"x": 0, "y": 13, "w": 12, "h": 8},
+      "targets": [
+        {"refId": "A", "expr": "sum(rate(second_brain_llm_duration_seconds_sum{job=\"second-brain\",status=~\"success|error\"}[$__rate_interval])) / sum(rate(second_brain_llm_duration_seconds_count{job=\"second-brain\",status=~\"success|error\"}[$__rate_interval]))", "legendFormat": "Средняя"},
+        {"refId": "B", "expr": "histogram_quantile(0.5, sum by (le)(rate(second_brain_llm_duration_seconds_bucket{job=\"second-brain\",status=~\"success|error\"}[$__rate_interval])))", "legendFormat": "p50"},
+        {"refId": "C", "expr": "histogram_quantile(0.95, sum by (le)(rate(second_brain_llm_duration_seconds_bucket{job=\"second-brain\",status=~\"success|error\"}[$__rate_interval])))", "legendFormat": "p95"},
+        {"refId": "D", "expr": "histogram_quantile(0.99, sum by (le)(rate(second_brain_llm_duration_seconds_bucket{job=\"second-brain\",status=~\"success|error\"}[$__rate_interval])))", "legendFormat": "p99"}
+      ],
+      "fieldConfig": {"defaults": {"unit": "s"}}
+    },
+    {
+      "id": 8, "type": "timeseries", "title": "Токены: вход, выход, попадания и промахи кеша",
+      "description": "Попадания и промахи — части входных токенов, не суммируйте их повторно со входом.",
+      "datasource": {"type": "prometheus", "uid": "day34-prometheus"},
+      "gridPos": {"x": 12, "y": 13, "w": 12, "h": 8},
+      "targets": [{"refId": "A", "expr": "sum by (kind) (rate(second_brain_llm_tokens_total{job=\"second-brain\"}[$__rate_interval]))", "legendFormat": "{{kind}}"}],
+      "fieldConfig": {"defaults": {"unit": "suffix: токен/с"}}
+    },
+    {
+      "id": 9, "type": "timeseries", "title": "Инциденты и потери телеметрии",
+      "description": "Ошибки провайдера по типу, ошибки записи телеметрии и сверки бюджета за скользящие 5 минут. Отказы admission показаны отдельно.",
+      "datasource": {"type": "prometheus", "uid": "day34-prometheus"},
+      "gridPos": {"x": 0, "y": 21, "w": 12, "h": 8},
+      "targets": [
+        {"refId": "A", "expr": "sum by (error_type) (increase(second_brain_llm_attempts_total{job=\"second-brain\",status=\"error\"}[5m]))", "legendFormat": "{{error_type}}"},
+        {"refId": "B", "expr": "sum(increase(second_brain_monitoring_persistence_failures_total{job=\"second-brain\"}[5m]))", "legendFormat": "Ошибки записи"},
+        {"refId": "C", "expr": "sum(increase(second_brain_llm_budget_reconciliation_failures_total{job=\"second-brain\"}[5m]))", "legendFormat": "Ошибки сверки бюджета"}
+      ]
+    },
+    {
+      "id": 10, "type": "timeseries", "title": "Фактические исполнения инструментов",
+      "description": "Для инструментов изменения задач учитывается подготовка предложения, не его утверждение.",
+      "datasource": {"type": "prometheus", "uid": "day34-prometheus"},
+      "gridPos": {"x": 12, "y": 21, "w": 12, "h": 8},
+      "targets": [{"refId": "A", "expr": "sum by (tool,status) (rate(second_brain_agent_tool_executions_total{job=\"second-brain\"}[$__rate_interval]))", "legendFormat": "{{tool}} · {{status}}"}],
+      "fieldConfig": {"defaults": {"unit": "reqps"}}
+    },
+    {
+      "id": 11, "type": "timeseries", "title": "Логические запросы",
+      "description": "Один валидный входной запрос на чат/ход агента или фоновое обогащение. Кэш, выполнение инструментов и сетевые повторы не увеличивают счётчик повторно.",
+      "datasource": {"type": "prometheus", "uid": "day34-prometheus"},
+      "gridPos": {"x": 0, "y": 29, "w": 12, "h": 8},
+      "targets": [{"refId": "A", "expr": "sum by (operation) (rate(second_brain_llm_logical_requests_total{job=\"second-brain\"}[$__rate_interval]))", "legendFormat": "{{operation}}"}],
+      "fieldConfig": {"defaults": {"unit": "reqps"}}
+    },
+    {
+      "id": 12, "type": "timeseries", "title": "Кэш приложения: попадания и промахи RAG",
+      "description": "Готовый проверенный ответ = hit; отсутствие готового ответа = miss, включая присоединение к in-flight. Это не токены провайдерского prompt cache.",
+      "datasource": {"type": "prometheus", "uid": "day34-prometheus"},
+      "gridPos": {"x": 12, "y": 29, "w": 12, "h": 8},
+      "targets": [{"refId": "A", "expr": "sum by (result) (rate(second_brain_llm_cache_requests_total{job=\"second-brain\"}[$__rate_interval]))", "legendFormat": "{{result}}"}],
+      "fieldConfig": {"defaults": {"unit": "reqps"}}
+    },
+    {
+      "id": 13, "type": "timeseries", "title": "Отказы защиты и терминальные ошибки",
+      "description": "Admission и отправленный пользователю ответ — разные события: одна причина может быть видна на обеих сериях, не суммировать. Терминальные сетевые сбои также видны в HTTP/SSE.",
+      "datasource": {"type": "prometheus", "uid": "day34-prometheus"},
+      "gridPos": {"x": 0, "y": 37, "w": 12, "h": 8},
+      "targets": [
+        {"refId": "A", "expr": "sum by (reason) (rate(second_brain_llm_admission_rejections_total{job=\"second-brain\"}[$__rate_interval]))", "legendFormat": "Admission · {{reason}}"},
+        {"refId": "B", "expr": "sum by (channel,reason) (rate(second_brain_llm_terminal_failures_total{job=\"second-brain\"}[$__rate_interval]))", "legendFormat": "{{channel}} · {{reason}}"}
+      ],
+      "fieldConfig": {"defaults": {"unit": "reqps"}}
+    },
+    {
+      "id": 14, "type": "timeseries", "title": "Активные попытки и очередь провайдера",
+      "description": "Текущие занятые слоты, включая бюджетное резервирование/сверку, и ожидающие. Короткие пики между скрейпами могут отсутствовать.",
+      "datasource": {"type": "prometheus", "uid": "day34-prometheus"},
+      "gridPos": {"x": 12, "y": 37, "w": 12, "h": 8},
+      "targets": [
+        {"refId": "A", "expr": "second_brain_llm_in_flight{job=\"second-brain\"}", "legendFormat": "Активные"},
+        {"refId": "B", "expr": "second_brain_llm_queued{job=\"second-brain\"}", "legendFormat": "Ожидают"}
+      ],
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0}}
+    },
+    {
+      "id": 15, "type": "timeseries", "title": "Остаток дневного бюджета UTC",
+      "description": "SQL-резервы, неизвестный расход и измеренное списание вместе уменьшают остаток. Это не счёт провайдера и не сумма только известных токенов.",
+      "datasource": {"type": "prometheus", "uid": "day34-prometheus"},
+      "gridPos": {"x": 0, "y": 45, "w": 12, "h": 8},
+      "targets": [{"refId": "A", "expr": "second_brain_llm_budget_remaining_usd{job=\"second-brain\"}", "legendFormat": "Остаток"}],
+      "fieldConfig": {"defaults": {"unit": "currencyUSD", "decimals": 6, "min": 0}}
+    },
+    {
+      "id": 16, "type": "timeseries", "title": "Измеренный расход по моделям",
+      "description": "Синтетический тариф запрошенной модели × известное usage, без попыток с неизвестным usage и без стоимости попаданий в кэш приложения.",
+      "datasource": {"type": "prometheus", "uid": "day34-prometheus"},
+      "gridPos": {"x": 12, "y": 45, "w": 12, "h": 8},
+      "targets": [{"refId": "A", "expr": "sum by (model) (increase(second_brain_llm_cost_usd_total{job=\"second-brain\"}[$__rate_interval]))", "legendFormat": "{{model}}"}],
+      "fieldConfig": {"defaults": {"unit": "currencyUSD", "decimals": 6}}
+    }
+  ]
+}

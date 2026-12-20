@@ -1,0 +1,18 @@
+name: day34-before
+
+services:
+  db:
+    environment:
+      POSTGRES_DB: day34_before
+  api:
+    build:
+      dockerfile: infra/api.before.Dockerfile
+      args:
+        BRAIN_VERSION: day33-frozen
+    environment:
+      BRAIN_VERSION: day33-frozen
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/day34_before
+  caddy:
+    ports: !override ['127.0.0.1:18035:80']
+  grafana:
+    ports: !override ['127.0.0.1:13035:3000']

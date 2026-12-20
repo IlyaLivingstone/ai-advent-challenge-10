@@ -1,0 +1,119 @@
+name: day34-reliability
+
+services:
+  db:
+    image: pgvector/pgvector:0.8.1-pg16
+    networks: [sandbox]
+    environment:
+      POSTGRES_DB: day34_reliability
+      POSTGRES_USER: day34_lab
+      POSTGRES_PASSWORD: synthetic-day34-db
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  mock:
+    build:
+      context: tests
+      dockerfile: mock.Dockerfile
+    networks: [sandbox]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/_status', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: infra/api.Dockerfile
+      args:
+        BRAIN_VERSION: day34-local
+    networks: [sandbox]
+    depends_on:
+      db: {condition: service_healthy}
+      mock: {condition: service_healthy}
+    environment:
+      BRAIN_INVITE: synthetic-day34-invite
+      BRAIN_VERSION: day34-local
+      BRAIN_MONITOR_TOKEN: synthetic-day34-monitor
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/day34_reliability
+      SPRING_DATASOURCE_USERNAME: day34_lab
+      SPRING_DATASOURCE_PASSWORD: synthetic-day34-db
+      SPRING_FLYWAY_ENABLED: 'true'
+      SERVER_PORT: '8080'
+      SERVER_ADDRESS: 0.0.0.0
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      DEEPSEEK_API_KEY: synthetic-no-external-access
+      BRAIN_DEEPSEEK_BASE_URL: http://mock:8080
+      BRAIN_DEEPSEEK_MODEL: deepseek-chat
+      BRAIN_LLM_TARIFF_VERSION: synthetic-day34-v1
+      BRAIN_LLM_INPUT_HIT_USD_PER_MTOK: '1'
+      BRAIN_LLM_INPUT_MISS_USD_PER_MTOK: '3'
+      BRAIN_LLM_OUTPUT_USD_PER_MTOK: '4'
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --max-time, '3', 'http://127.0.0.1:8080/api/v1/health']
+      interval: 3s
+      timeout: 5s
+      start_period: 30s
+      retries: 20
+
+  caddy:
+    build:
+      context: .
+      dockerfile: infra/caddy.Dockerfile
+    networks: [sandbox, publish]
+    depends_on:
+      api: {condition: service_healthy}
+    ports: ['127.0.0.1:18034:80']
+
+  web:
+    profiles: [demo]
+    build:
+      context: .
+      dockerfile: infra/web.Dockerfile
+      args:
+        BRAIN_VERSION: day34-local
+    networks: [sandbox]
+
+  prometheus:
+    profiles: [dashboard]
+    build:
+      context: .
+      dockerfile: infra/prometheus.Dockerfile
+    networks: [sandbox]
+    volumes:
+      - prometheus_data:/prometheus
+
+  grafana:
+    profiles: [dashboard]
+    build:
+      context: .
+      dockerfile: infra/grafana.Dockerfile
+    networks: [sandbox, publish]
+    depends_on: [prometheus]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: synthetic-day34-grafana
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false'
+      GF_PLUGINS_PREINSTALL_DISABLED: 'true'
+    ports: ['127.0.0.1:13034:3000']
+    volumes:
+      - grafana_data:/var/lib/grafana
+
+networks:
+  sandbox:
+    internal: true
+  publish: {}
+
+volumes:
+  db_data: {}
+  prometheus_data: {}
+  grafana_data: {}
