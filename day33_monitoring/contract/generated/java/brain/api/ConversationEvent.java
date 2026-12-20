@@ -9,5 +9,15 @@ public record ConversationEvent(
     String text,
     AgentStep step,
     Citation citation,
-    AgentReply reply
-) {}
+    AgentReply reply,
+    String code,
+    Integer retryAfterSeconds
+) {
+    public ConversationEvent(ConversationEventType type, String text, AgentStep step, Citation citation, AgentReply reply) {
+        this(type, text, step, citation, reply, null);
+    }
+
+    public ConversationEvent(ConversationEventType type, String text, AgentStep step, Citation citation, AgentReply reply, String code) {
+        this(type, text, step, citation, reply, code, null);
+    }
+}

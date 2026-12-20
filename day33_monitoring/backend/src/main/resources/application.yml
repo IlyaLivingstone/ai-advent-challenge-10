@@ -3,6 +3,11 @@ server:
   address: 127.0.0.1
   forward-headers-strategy: none
 spring:
+  datasource:
+    hikari:
+      connection-timeout: 1800
+      minimum-idle: 2
+      maximum-pool-size: 40
   jackson:
     default-property-inclusion: non_null
   mvc:
@@ -23,3 +28,7 @@ brain:
   version: ${BRAIN_VERSION:dev}
   worker:
     enabled: true
+
+# Production Flash may need more time than the synthetic HTTP provider.
+BRAIN_LLM_ATTEMPT_TIMEOUT_MS: 15000
+BRAIN_LLM_CALL_TIMEOUT_MS: 24000

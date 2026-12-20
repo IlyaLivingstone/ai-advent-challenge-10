@@ -1,6 +1,7 @@
 package brain.server;
 
 import brain.ai.LlmTelemetry;
+import brain.ai.LlmRejection;
 import brain.api.ConversationEvent;
 import brain.api.ConversationEventType;
 import brain.api.EventType;
@@ -14,6 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -31,8 +33,12 @@ class Streams {
     private final ConcurrentMap<SseEmitter, Runnable> chats = new ConcurrentHashMap<>();
     private final Semaphore chatSlots = new Semaphore(32);
     private final ExecutorService executor;
+    private final LlmGuard llm;
 
-    Streams(@Qualifier("streamExecutor") ExecutorService executor) { this.executor = executor; }
+    Streams(@Qualifier("streamExecutor") ExecutorService executor, LlmGuard llm) {
+        this.executor = executor;
+        this.llm = llm;
+    }
 
     SseEmitter watch(UUID owner) {
         var emitter = new SseEmitter(Duration.ofMinutes(25).toMillis());
@@ -66,25 +72,28 @@ class Streams {
                 if (event.type() == EventType.delta || event.type() == EventType.source) send(emitter, event);
             }, done);
             if (!done.getAsBoolean()) send(emitter, terminal(EventType.done, null));
-        }, emitter -> send(emitter, terminal(EventType.error, "Не удалось получить ответ")));
+        }, (emitter, error) -> send(emitter, error == null ? terminal(EventType.error, "Не удалось получить ответ")
+                : new StreamEvent(EventType.error, error.getMessage(), null, null, error.reason().name(), error.retryAfterSeconds())));
     }
 
     SseEmitter conversation(Conversation action, Runnable settled) {
         return start((emitter, done) -> action.run(event -> {
             if (done.getAsBoolean()) throw new CancellationException();
             send(emitter, event.type().name(), event);
-        }, done), emitter -> {
-            var error = new ConversationEvent(ConversationEventType.error, "Не удалось завершить ответ.", null, null, null);
-            send(emitter, error.type().name(), error);
+        }, done), (emitter, error) -> {
+            var event = error == null ? new ConversationEvent(ConversationEventType.error, "Не удалось завершить ответ.", null, null, null)
+                    : new ConversationEvent(ConversationEventType.error, error.getMessage(), null, null, null,
+                            error.reason().name(), error.retryAfterSeconds());
+            send(emitter, event.type().name(), event);
         }, settled);
     }
 
-    private SseEmitter start(Work work, Consumer<SseEmitter> error) {
+    private SseEmitter start(Work work, BiConsumer<SseEmitter, LlmRejection> error) {
         return start(work, error, () -> {});
     }
 
-    private SseEmitter start(Work work, Consumer<SseEmitter> error, Runnable settled) {
-        if (!chatSlots.tryAcquire()) throw ApiFailure.unavailable();
+    private SseEmitter start(Work work, BiConsumer<SseEmitter, LlmRejection> error, Runnable settled) {
+        if (!chatSlots.tryAcquire()) throw llm.busy();
         var emitter = new SseEmitter(Duration.ofMinutes(3).toMillis());
         var cancelled = new AtomicBoolean();
         var running = new AtomicReference<Thread>();
@@ -98,19 +107,24 @@ class Streams {
         emitter.onError(ex -> stop.run());
         emitter.onTimeout(() -> { stop.run(); emitter.complete(); });
         chats.put(emitter, stop);
-        heartbeat(emitter, stop);
         try {
             executor.execute(() -> {
                 running.set(Thread.currentThread());
                 BooleanSupplier done = () -> cancelled.get() || Thread.currentThread().isInterrupted();
                 try {
                     if (done.getAsBoolean()) return;
+                    heartbeat(emitter, stop);
+                    if (done.getAsBoolean()) return;
                     LlmTelemetry.inNewTurn(() -> { work.run(emitter, done); return null; });
                 } catch (CancellationException ignored) {
                     // Request closed.
                 } catch (RuntimeException ex) {
                     if (!done.getAsBoolean()) {
-                        try { error.accept(emitter); }
+                        try {
+                            var rejection = ex instanceof LlmRejection typed ? typed : null;
+                            error.accept(emitter, rejection);
+                            if (rejection != null) llm.reported(rejection, LlmGuard.Channel.sse);
+                        }
                         catch (CancellationException ignored) { /* request closed */ }
                     }
                 } finally {
@@ -124,7 +138,7 @@ class Streams {
         } catch (RejectedExecutionException ex) {
             stop.run();
             chatSlots.release();
-            throw ApiFailure.unavailable();
+            throw llm.busy();
         }
         return emitter;
     }

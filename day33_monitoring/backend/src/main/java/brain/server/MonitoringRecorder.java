@@ -9,7 +9,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -22,7 +21,6 @@ import org.springframework.stereotype.Component;
 @Component
 final class MonitoringRecorder implements LlmTelemetry.Sink {
     private static final String PREFIX = "second_brain_";
-    private static final Set<String> METRIC_MODELS = Set.of("deepseek-chat", "deepseek-reasoner");
     private static final Duration[] BOUNDS = {Duration.ofMillis(250), Duration.ofMillis(500),
             Duration.ofSeconds(1), Duration.ofSeconds(2), Duration.ofSeconds(5), Duration.ofSeconds(10),
             Duration.ofSeconds(15), Duration.ofSeconds(25)};
@@ -30,26 +28,18 @@ final class MonitoringRecorder implements LlmTelemetry.Sink {
     private final JdbcTemplate writer;
     private final ThreadPoolExecutor queue = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(512), Thread.ofPlatform().daemon().name("monitoring-writer").factory());
-    private final Tariff override;
-    private final boolean automatic;
+    private final LlmTariffs tariffs;
     private final int retentionDays;
 
-    MonitoringRecorder(JdbcTemplate jdbc, MeterRegistry meters,
-                       @Value("${BRAIN_MONITOR_RETENTION_DAYS:30}") int retentionDays,
-                       @Value("${BRAIN_DEEPSEEK_BASE_URL:https://api.deepseek.com}") String base,
-                       @Value("${BRAIN_DEEPSEEK_MODEL:deepseek-chat}") String pricedModel,
-                       @Value("${BRAIN_LLM_TARIFF_VERSION:}") String version,
-                       @Value("${BRAIN_LLM_INPUT_HIT_USD_PER_MTOK:}") String hit,
-                       @Value("${BRAIN_LLM_INPUT_MISS_USD_PER_MTOK:}") String miss,
-                       @Value("${BRAIN_LLM_OUTPUT_USD_PER_MTOK:}") String output) {
+    MonitoringRecorder(JdbcTemplate jdbc, MeterRegistry meters, LlmTariffs tariffs,
+                       @Value("${BRAIN_MONITOR_RETENTION_DAYS:30}") int retentionDays) {
         this.writer = new JdbcTemplate(jdbc.getDataSource());
         writer.setQueryTimeout(3);
         this.meters = meters;
         this.retentionDays = retentionDays > 0 ? retentionDays : 30;
-        this.override = Tariff.parse(pricedModel, version, hit, miss, output);
-        this.automatic = DeepSeekBalance.OFFICIAL.contains(base) && version.isEmpty()
-                && hit.isEmpty() && miss.isEmpty() && output.isEmpty();
+        this.tariffs = tariffs;
         meters.counter(PREFIX + "monitoring_persistence_failures");
+        for (var result : new String[]{"hit", "miss"}) meters.counter(PREFIX + "llm_cache_requests", "operation", "rag_answer", "result", result);
     }
 
     @Override public void attempt(LlmTelemetry.Attempt event) {
@@ -58,9 +48,8 @@ final class MonitoringRecorder implements LlmTelemetry.Sink {
 
     @Override public void attempt(LlmTelemetry.Attempt event, String reportedModel) {
         var usage = event.usage();
-        String billedModel = automatic ? (reportedModel != null ? reportedModel : event.model()).toLowerCase(java.util.Locale.ROOT) : event.model();
-        var tariff = automatic ? Tariff.provider(billedModel, event.startedAt(), event.finishedAt()) : override;
-        var cost = tariff == null || !tariff.model().equals(billedModel) ? null : usage.cost(tariff.hit(), tariff.miss(), tariff.output());
+        var tariff = tariffs.get(event.model(), event.startedAt(), event.finishedAt());
+        var cost = tariff == null ? null : usage.cost(tariff.hit(), tariff.miss(), tariff.output());
         submit(() -> writer.update("""
                 INSERT INTO llm_attempt (request_id,call_id,turn_id,retry_count,started_at,finished_at,duration_ms,
                     model,operation,status,http_status,error_type,input_tokens,output_tokens,cache_hit_tokens,
@@ -73,7 +62,7 @@ final class MonitoringRecorder implements LlmTelemetry.Sink {
                 usage.cacheMiss(), cost, cost == null ? null : tariff.version(), event.errorDetail(),
                 event.sizeLimitKind(), event.observedSize(), event.sizeLimit()));
 
-        String model = METRIC_MODELS.contains(event.model()) ? event.model() : "other";
+        String model = tariff == null ? "other" : tariff.model();
         meters.counter(PREFIX + "llm_attempts", "model", model, "operation", event.operation(), "status", event.status().name(),
                 "error_type", event.errorType() == null ? "none" : event.errorType().name()).increment();
         Timer.builder(PREFIX + "llm_duration").tags("model", model, "operation", event.operation(), "status", event.status().name())
@@ -94,6 +83,12 @@ final class MonitoringRecorder implements LlmTelemetry.Sink {
                 INSERT INTO llm_tool_execution (request_id,turn_id,finished_at,tool,status) VALUES (?,?,?,?,?)
                 """, event.requestId(), event.turnId(), event.finishedAt().atOffset(ZoneOffset.UTC), event.tool().name(), event.status().name()));
         meters.counter(PREFIX + "agent_tool_executions", "tool", event.tool().name(), "status", event.status().name()).increment();
+    }
+
+    @Override public void cacheRequest(String operation, boolean hit) {
+        if ("rag_answer".equals(operation)) {
+            meters.counter(PREFIX + "llm_cache_requests", "operation", operation, "result", hit ? "hit" : "miss").increment();
+        }
     }
 
     @Scheduled(fixedDelay = 60000, initialDelay = 60000)

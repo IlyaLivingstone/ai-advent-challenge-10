@@ -15,14 +15,16 @@ class BrainController implements NotesApi, KnowledgeApi, TasksApi {
     private final TaskStore tasks;
     private final ObjectProvider<Knowledge> knowledge;
     private final Streams streams;
+    private final LlmGuard llm;
     private final Info info;
 
-    BrainController(NoteStore notes, TaskStore tasks, ObjectProvider<Knowledge> knowledge, Streams streams,
+    BrainController(NoteStore notes, TaskStore tasks, ObjectProvider<Knowledge> knowledge, Streams streams, LlmGuard llm,
                     @Value("${brain.version}") String version) {
         this.notes = notes;
         this.tasks = tasks;
         this.knowledge = knowledge;
         this.streams = streams;
+        this.llm = llm;
         this.info = new Info("UP", version);
     }
 
@@ -56,6 +58,8 @@ class BrainController implements NotesApi, KnowledgeApi, TasksApi {
         if (body.question().isBlank() || !NoteValidation.storable(body.question(), 4000)) throw ApiFailure.invalid();
         validate(body.filters());
         UUID owner = ApiSecurity.owner();
+        llm.requested(LlmGuard.Operation.rag_answer);
+        llm.admitUser(owner);
         return streams.chat((emit, cancelled) -> ai().chat(owner, body, emit, cancelled));
     }
 

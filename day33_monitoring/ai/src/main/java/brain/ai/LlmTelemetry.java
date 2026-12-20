@@ -56,6 +56,7 @@ public final class LlmTelemetry {
         default void attempt(Attempt event) {}
         default void attempt(Attempt event, String reportedModel) { attempt(event); }
         default void tool(ToolExecution event) {}
+        default void cacheRequest(String operation, boolean hit) {}
     }
 
     public record Usage(Long input, Long output, Long cacheHit, Long cacheMiss) {

@@ -8,5 +8,15 @@ public record StreamEvent(
     @NotNull EventType type,
     String text,
     Citation citation,
-    Long cursor
-) {}
+    Long cursor,
+    String code,
+    Integer retryAfterSeconds
+) {
+    public StreamEvent(EventType type, String text, Citation citation, Long cursor) {
+        this(type, text, citation, cursor, null);
+    }
+
+    public StreamEvent(EventType type, String text, Citation citation, Long cursor, String code) {
+        this(type, text, citation, cursor, code, null);
+    }
+}

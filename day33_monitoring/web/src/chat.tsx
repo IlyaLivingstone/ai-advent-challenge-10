@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, type AgentChange, type AgentDecision, type AgentNoteEdit, type AgentProposal, type AgentReply, type AgentStep, type Citation,
   type ConversationEvent, type ConversationSummary, type ConversationTurn, type Filters, type TaskWrite, type UserTask } from '../../contract/generated/ts/api';
-import { message, stream } from './api';
+import { ConversationHttpError, message, stream } from './api';
+import { CHAT_TIMEOUT_MS, chatIssue, interrupted, type ChatIssue } from './chat-reliability';
 import type { Store } from './data';
 import { Icon } from './icons';
 import { tagsOf } from './library';
@@ -148,6 +149,8 @@ export function Chat({ store, open, network, visible, labelNote }: {
   const [readOnly, setReadOnly] = useState(false);
   const [busy, setBusy] = useState<Request['kind'] | null>(null);
   const [error, setError] = useState('');
+  const [issue, setIssue] = useState<ChatIssue | null>(null);
+  const [, recheckRetry] = useState(0);
   const [historyFailed, setHistoryFailed] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [expired, setExpired] = useState(false);
@@ -155,6 +158,7 @@ export function Chat({ store, open, network, visible, labelNote }: {
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const [history, setHistory] = useState<{ items?: ConversationSummary[]; error?: string }>({});
   const request = useRef<Request | null>(null);
+  const drafts = useRef(new Map<string, string>());
   const initialized = useRef(false);
   const messages = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
@@ -164,6 +168,14 @@ export function Chat({ store, open, network, visible, labelNote }: {
   const offline = !navigator.onLine || network === 'offline';
   const clarification = turns.at(-1)?.reply?.status === 'CLARIFY';
   const waitingDecision = !!pending && (!!pending.retry || !readOnly && !expired);
+  const coolingDown = (issue?.retryAt ?? 0) > Date.now();
+
+  useEffect(() => {
+    const remaining = (issue?.retryAt ?? 0) - Date.now();
+    if (remaining <= 0) return;
+    const timer = setTimeout(() => recheckRetry(value => value + 1), remaining);
+    return () => clearTimeout(timer);
+  }, [issue?.retryAt]);
 
   function recordPending(next: Pending | null) {
     setPending(next);
@@ -282,20 +294,21 @@ export function Chat({ store, open, network, visible, labelNote }: {
     return () => controller.abort();
   }, [store, historyOpen, visible, offline, historyRefresh]);
 
-  async function run(kind: Request['kind'], work: (signal: AbortSignal) => Promise<void>, fail: (reason: unknown) => void) {
+  async function run(kind: Request['kind'], work: (signal: AbortSignal) => Promise<void>, fail: (reason: unknown, timeout: boolean) => void) {
     const controller = new AbortController();
     const active = { kind, controller };
     request.current = active;
     setBusy(kind); setError('');
-    const timeout = setTimeout(() => controller.abort(), kind === 'history' ? 30_000 : 120_000);
-    try { await work(controller.signal); }
-    catch (reason) { if (request.current === active) fail(reason); }
+    const timeout = setTimeout(() => controller.abort(new DOMException('Deadline reached', 'TimeoutError')), kind === 'history' ? 30_000 : CHAT_TIMEOUT_MS);
+    const cancelled = new Promise<never>((_, reject) => controller.signal.addEventListener('abort', () => reject(controller.signal.reason), { once: true }));
+    try { await Promise.race([work(controller.signal), cancelled]); }
+    catch (reason) { if (request.current === active) fail(reason, controller.signal.reason?.name === 'TimeoutError'); }
     finally {
       clearTimeout(timeout);
       if (request.current === active) { request.current = null; setBusy(null); }
     }
   }
-  function loadThread(id: string) {
+  function loadThread(id: string, reconcile = false) {
     follow.current = true;
     setHistoryFailed(false);
     void run('history', async signal => {
@@ -304,6 +317,14 @@ export function Chat({ store, open, network, visible, labelNote }: {
       const items = result.map(restored);
       const mode = result.at(-1)?.readOnly ?? false;
       setTurns(items); setReadOnly(mode); recordPending(mode ? null : proposalOf(items.at(-1)));
+      if (reconcile) {
+        // A terminal response may have reached durable history but not this client.
+        // If a new stored turn matches the draft, do not offer that draft for replay.
+        if (result.length > turns.filter(turn => turn.reply).length && result.at(-1)?.question === question.trim()) {
+          setQuestion(''); drafts.current.delete(id);
+        }
+        setIssue(null);
+      }
     }, reason => { setHistoryFailed(true); setError(message(reason, 'Не удалось загрузить диалог.')); });
   }
   useEffect(() => {
@@ -314,9 +335,13 @@ export function Chat({ store, open, network, visible, labelNote }: {
 
   function selectThread(next?: string) {
     if (request.current?.kind === 'decision' || pending?.retry) return;
+    if (next === thread) { if (!request.current) loadThread(thread, !!issue?.checkHistory); setPanel(null); return; }
     cancelRequest();
     initialized.current = true;
-    setThread(next ?? newId()); setTurns([]); setQuestion(''); setError(''); setBusy(null);
+    const selected = next ?? newId();
+    if (question) drafts.current.set(thread, question); else drafts.current.delete(thread);
+    setThread(selected); setTurns([]); setQuestion(drafts.current.get(selected) ?? ''); setError(''); setBusy(null);
+    if (!coolingDown) setIssue(null);
     setPanel(null); setHistoryFailed(false); recordPending(null);
     if (next) { localStorage.setItem(key, next); loadThread(next); }
     else localStorage.removeItem(key);
@@ -327,18 +352,18 @@ export function Chat({ store, open, network, visible, labelNote }: {
   function submit(event: FormEvent) {
     event.preventDefault();
     const text = question.trim();
-    if (!text || request.current || offline || historyFailed || pending?.retry ||
+    if (!text || request.current || offline || historyFailed || pending?.retry || (issue?.retryAt ?? 0) > Date.now() ||
       !readOnly && pending && deadline(pending.proposal) > Date.now()) return;
     if (filters.invalid) { setError('Начало периода не может быть позже окончания.'); return; }
     const turn = { id: newId(), question: text, text: '', steps: [], citations: [] };
     follow.current = true;
-    setPanel(null); setQuestion(''); recordPending(null);
-    setTurns(items => [...items, turn]);
+    setPanel(null); setIssue(null); recordPending(null);
+    setTurns(items => [...items.filter(item => item.reply || item.question !== text), turn]);
     void run('turn', async signal => {
       let terminal = false;
       const response = await store.api.conversationStream({ threadId: thread, question: text, readOnly,
         filters: filters.values(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' }, signal);
-      await stream<ConversationEvent>(response, event => {
+      await stream<ConversationEvent & { code?: string; retryAfterSeconds?: number }>(response, event => {
         if (signal.aborted) return false;
         if (event.type === 'step' && event.step) {
           const step = event.step;
@@ -351,7 +376,7 @@ export function Chat({ store, open, network, visible, labelNote }: {
         } else if (event.type === 'error') {
           terminal = true;
           patchTurn(turn.id, item => ({ ...item, note: 'Ответ не завершён.' }));
-          setError(event.text || 'Не удалось завершить ответ.');
+          setIssue(chatIssue(event.code, event.text, event.retryAfterSeconds));
           return false;
         } else if (event.type === 'done') {
           const reply = event.reply;
@@ -362,16 +387,18 @@ export function Chat({ store, open, network, visible, labelNote }: {
           terminal = true;
           patchTurn(turn.id, () => next);
           recordPending(proposal);
+          setQuestion(''); drafts.current.delete(thread);
           localStorage.setItem(key, thread);
           setHistoryRefresh(value => value + 1);
           return false;
         }
-      });
-      signal.throwIfAborted();
+      }, false);
       if (!terminal) throw new Error('Incomplete conversation stream');
-    }, reason => {
+    }, (reason, timeout) => {
       patchTurn(turn.id, item => ({ ...item, note: 'Ответ не завершён.' }));
-      setError(message(reason, 'Ответ прерван. Показана полученная часть.'));
+      setIssue(reason instanceof ConversationHttpError
+        ? chatIssue(reason.problem.code, reason.problem.message, reason.retryAfter, Date.now(), reason.status)
+        : interrupted(timeout));
     });
   }
   function stop() {
@@ -451,8 +478,8 @@ export function Chat({ store, open, network, visible, labelNote }: {
       <div ref={messages} className="messages" aria-label="Диалог" role="log" aria-live="polite" onPointerDown={() => setPanel(null)}
         onScroll={event => { const list = event.currentTarget; follow.current = list.scrollHeight - list.scrollTop - list.clientHeight < 48; }}>
         {!turns.length && !historyFailed && busy !== 'history' && <div className="chat-intro"><div className="emblem"><Icon name="spark"/></div><h2>Чем помочь?</h2><p>Спросите по своим заметкам или задачам. Изменения требуют вашего подтверждения.</p>
-          <div className="chat-examples">{examples.map(text => <button key={text} onClick={() => { setQuestion(text); input.current?.focus(); }}>{text}</button>)}</div></div>}
-        {historyFailed && <button onClick={() => loadThread(thread)} disabled={offline || !!busy}>Повторить загрузку диалога</button>}
+          <div className="chat-examples">{examples.map(text => <button key={text} disabled={!!busy || !!question} onClick={() => { setQuestion(text); input.current?.focus(); }}>{text}</button>)}</div></div>}
+        {historyFailed && <button onClick={() => loadThread(thread, !!issue?.checkHistory)} disabled={offline || !!busy}>Повторить загрузку диалога</button>}
         {turns.map(turn => {
           const { reply } = turn;
           const steps = reply?.steps ?? turn.steps;
@@ -507,15 +534,18 @@ export function Chat({ store, open, network, visible, labelNote }: {
             </article>
           </div>;
         })}
-        {busy && <p className="muted" role="status">{busy === 'history' ? 'Загрузка диалога…' : busy === 'decision' ? 'Отправляем решение…' : 'Готовим ответ…'}</p>}
+        {busy && <p className="muted" role="status">{busy === 'history' ? 'Загрузка диалога…' : busy === 'decision' ? 'Отправляем решение…' : 'Ждём ответ ИИ… Можно остановить запрос.'}</p>}
       </div>
       <form className="chat-compose" onSubmit={submit}>
         {error && <p className="error" role="alert">{error}</p>}
+        {issue && <p className="error" role="alert"><strong>{issue.reason}</strong> {issue.next}{' '}
+          {issue.retryAt !== undefined && (coolingDown ? <>Повтор доступен с <time dateTime={new Date(issue.retryAt).toISOString()}>{new Date(issue.retryAt).toLocaleString('ru-RU')}</time>.</> : 'Можно повторить сейчас вручную.')}
+          {issue.checkHistory && <button className="text-button" type="button" disabled={!!busy || offline || coolingDown} onClick={() => loadThread(thread, true)}>Проверить историю</button>}</p>}
         {offline && <p className="muted">Для чата нужно подключение к интернету.</p>}
         {readOnly && <small className="mode-indicator">Только чтение · изменения отключены</small>}
         <label className="check chat-read-only" title="Только чтение"><input type="checkbox" aria-label="Только чтение" checked={readOnly} disabled={!!busy || !!pending?.retry} onChange={event => setReadOnly(event.target.checked)}/><Icon name="lock"/></label>
         <textarea ref={input} aria-label="Сообщение в чат" title="Приватные заметки не участвуют в ответах" placeholder={waitingDecision ? 'Проверьте предложение' : clarification ? 'Ответьте на уточняющий вопрос…' : 'Сообщение…'} rows={1} maxLength={4000} value={question} disabled={!!busy || waitingDecision || historyFailed} onFocus={() => setPanel(null)} onChange={event => setQuestion(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}/>
-        <div className="compose-tools">{busy === 'turn' ? <button type="button" aria-label="Остановить" title="Остановить" onClick={stop}><Icon name="stop"/></button> : <button className="primary" aria-label="Отправить" title="Отправить" disabled={!question.trim() || !!busy || waitingDecision || offline || historyFailed}><Icon name="arrow"/></button>}</div>
+        <div className="compose-tools">{busy === 'turn' ? <button key="stop" type="button" aria-label="Остановить" title="Остановить" onClick={event => { event.preventDefault(); stop(); }}><Icon name="stop"/></button> : <button key="send" type="submit" className="primary" aria-label="Отправить" title="Отправить" disabled={!question.trim() || !!busy || coolingDown || waitingDecision || offline || historyFailed}><Icon name="arrow"/></button>}</div>
       </form>
     </div>
     {filters.panel}

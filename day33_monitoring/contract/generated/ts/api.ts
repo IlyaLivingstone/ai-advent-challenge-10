@@ -25,6 +25,7 @@ export interface Problem {
   code: string
   message: string
   current?: Note | null
+  retryAfterSeconds?: number | null
 }
 
 export interface Info {
@@ -133,6 +134,8 @@ export interface StreamEvent {
   text?: string | null
   citation?: Citation | null
   cursor?: number | null
+  code?: string | null
+  retryAfterSeconds?: number | null
 }
 
 export type EventType = "delta" | "source" | "done" | "error" | "change"
@@ -190,6 +193,8 @@ export interface ConversationEvent {
   step?: AgentStep | null
   citation?: Citation | null
   reply?: AgentReply | null
+  code?: string | null
+  retryAfterSeconds?: number | null
 }
 
 export type AgentStatus = "ANSWER" | "CLARIFY" | "PROPOSAL" | "CONFIRMED" | "CANCELLED" | "ERROR"

@@ -2,6 +2,7 @@ package brain.ai;
 
 import static brain.ai.LlmTelemetry.Detail.*;
 import static brain.ai.LlmTelemetry.Error.*;
+import static brain.ai.LlmRejection.Reason.*;
 import static brain.ai.ResponseSizeException.Limit.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -16,6 +17,9 @@ import java.nio.CharBuffer;
 import java.nio.charset.CharsetDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,6 +30,7 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Flow;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -39,20 +44,35 @@ final class AgentCompletions {
     private final String base;
     private final String model;
     private final LlmTelemetry.Sink telemetry;
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
+    private final LlmAdmission admission;
+    private final HttpClient http;
 
     AgentCompletions(String key, String base, String model) {
         this(key, base, model, LlmTelemetry.Sink.NOOP);
     }
 
     AgentCompletions(String key, String base, String model, LlmTelemetry.Sink telemetry) {
+        this(key, base, model, telemetry, LlmAdmission.NONE);
+    }
+
+    AgentCompletions(String key, String base, String model, LlmTelemetry.Sink telemetry, LlmAdmission admission) {
         this.key = key;
         this.base = base;
         this.model = model;
         this.telemetry = telemetry;
+        this.admission = admission;
+        var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4));
+        if (admission != LlmAdmission.NONE) client.version(HttpClient.Version.HTTP_1_1);
+        http = client.build();
     }
 
     boolean available() { return !key.isBlank(); }
+    boolean guarded() { return admission != LlmAdmission.NONE; }
+    void requireAvailable() {
+        if (available()) return;
+        if (guarded()) throw new LlmRejection(llm_unavailable, null);
+        throw failure();
+    }
 
     record Reply(JsonNode message, boolean refused, UUID requestId) {
         Reply(JsonNode message, boolean refused) { this(message, refused, null); }
@@ -72,13 +92,19 @@ final class AgentCompletions {
 
     Reply complete(List<?> messages, List<?> tools, long deadline, BooleanSupplier cancelled, Consumer<String> content,
                    LlmTelemetry.Call call, int retry) {
+        return complete(messages, tools, deadline, cancelled, content, call, retry, true);
+    }
+
+    Reply complete(List<?> messages, List<?> tools, long deadline, BooleanSupplier cancelled, Consumer<String> content,
+                   LlmTelemetry.Call call, int retry, boolean allowTransientRetry) {
         boolean agent = call.operation() == LlmTelemetry.Operation.agent_intent || call.operation() == LlmTelemetry.Operation.agent_chat;
         long end = agent ? Math.min(deadline, System.nanoTime() + REQUEST_LIMIT.toNanos()) : deadline;
         var payload = new LinkedHashMap<String, Object>();
         payload.put("model", model);
         payload.put("stream", content != null);
         payload.put("temperature", 0);
-        payload.put("max_tokens", agent ? 1200 : 2200);
+        int maxTokens = LlmPolicy.maxTokens(call.operation());
+        payload.put("max_tokens", maxTokens);
         if (agent) payload.put("response_format", Map.of("type", "json_object"));
         if (content != null) payload.put("stream_options", Map.of("include_usage", true));
         payload.put("messages", messages);
@@ -86,18 +112,58 @@ final class AgentCompletions {
             payload.put("tools", tools);
             payload.put("tool_choice", "auto");
         }
+        String serialized = AiAnswers.json(payload);
+        if (admission == LlmAdmission.NONE) return attempt(serialized, content, call, retry, agent, maxTokens, end, 0, cancelled);
+
+        long callEnd = Math.min(end, System.nanoTime() + admission.callTimeoutNanos());
+        boolean[] startedOutput = {false};
+        Consumer<String> observed = content == null ? null : delta -> {
+            // Even internal progress is treated as committed: never risk replaying a stream.
+            startedOutput[0] = true;
+            content.accept(delta);
+        };
+        for (int n = retry;; n++) {
+            try {
+                return attempt(serialized, observed, call, n, agent, maxTokens, callEnd, admission.attemptTimeoutNanos(), cancelled);
+            } catch (WireFailure failure) {
+                boolean transientFailure = switch (failure.type) {
+                    case http_429, http_5xx, timeout, transport -> true;
+                    default -> false;
+                };
+                if (!allowTransientRetry || !transientFailure || startedOutput[0] || n + 1 >= admission.maxAttempts()) {
+                    throw rejection(failure);
+                }
+                long baseDelay = admission.retryBaseNanos() << Math.min(n, 2);
+                long delay = Math.max(failure.retryAfterNanos,
+                        baseDelay + ThreadLocalRandom.current().nextLong(Math.max(1, baseDelay / 2)));
+                if (delay >= callEnd - System.nanoTime()) throw rejection(failure);
+                try { backoff(delay, callEnd, cancelled); }
+                catch (WireFailure expired) { throw rejection(expired); }
+            }
+        }
+    }
+
+    private Reply attempt(String serialized, Consumer<String> content, LlmTelemetry.Call call, int retry,
+                          boolean agent, int maxTokens, long callEnd, long attemptLimit, BooleanSupplier cancelled) {
+        boolean guarded = admission != LlmAdmission.NONE;
         LlmTelemetry.Sample sample = null;
+        LlmAdmission.Lease lease = null;
+        boolean submitted = false;
         try {
-            if (!available()) throw failure();
-            check(end, cancelled);
+            requireAvailable();
+            check(callEnd, cancelled);
+            if (guarded) lease = admission.acquire(model, serialized.getBytes(StandardCharsets.UTF_8).length,
+                    maxTokens, callEnd, cancelled);
+            long end = guarded ? Math.min(callEnd, System.nanoTime() + attemptLimit) : callEnd;
             var request = HttpRequest.newBuilder(URI.create(base.replaceAll("/+$", "") + "/chat/completions"))
                     .timeout(Duration.ofNanos(Math.max(1, end - System.nanoTime())))
                     .header("Content-Type", "application/json")
                     .header("Authorization", "Bearer " + key)
-                    .POST(HttpRequest.BodyPublishers.ofString(AiAnswers.json(payload)))
+                    .POST(HttpRequest.BodyPublishers.ofString(serialized))
                     .build();
             check(end, cancelled);
             var measured = new LlmTelemetry.Sample();
+            submitted = true; // An exception from sendAsync does not prove the wire was untouched.
             var pending = http.sendAsync(request, HttpResponse.BodyHandlers.ofPublisher());
             sample = measured;
             HttpResponse<Flow.Publisher<List<ByteBuffer>>> response = null;
@@ -119,7 +185,8 @@ final class AgentCompletions {
                 sample.http = response.statusCode();
                 response.body().subscribe(body);
                 check(end, cancelled);
-                if (response.statusCode() != 200) throw new WireFailure(httpError(response.statusCode()));
+                if (response.statusCode() != 200) throw new WireFailure(httpError(response.statusCode()),
+                        retryAfter(response.headers().firstValue("Retry-After").orElse("")));
                 var mediaType = response.headers().firstValue("Content-Type").orElse("");
                 Reply reply;
                 if (content != null && mediaType.regionMatches(true, 0, "text/event-stream", 0, 17)) {
@@ -148,10 +215,14 @@ final class AgentCompletions {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             cancel(sample);
+            if (guarded) throw new CancellationException();
             throw failure();
+        } catch (LlmRejection rejection) {
+            throw rejection;
         } catch (Exception invalid) {
             if (invalid instanceof CancellationException || Thread.currentThread().isInterrupted() || cancelled.getAsBoolean()) {
                 cancel(sample);
+                if (guarded) throw new CancellationException();
             } else if (sample != null) {
                 sample.error = switch (invalid) {
                     case WireFailure wire -> wire.type;
@@ -168,11 +239,47 @@ final class AgentCompletions {
                     default -> other;
                 };
             }
+            if (guarded && invalid instanceof WireFailure wire) throw wire;
+            if (guarded && invalid instanceof ExecutionException) throw new WireFailure(
+                    invalid.getCause() instanceof java.net.http.HttpTimeoutException ? timeout : transport);
             if (sample != null && sample.overflow != null) throw sample.overflow;
             if (sample != null && sample.detail != null) throw invalid(sample.detail);
             throw failure();
         } finally {
-            if (sample != null) sample.record(telemetry, model, call, retry);
+            try {
+                if (sample != null) sample.record(telemetry, model, call, retry);
+            } finally {
+                if (lease != null) lease.settle(submitted, sample == null ? LlmTelemetry.Usage.UNKNOWN : sample.usage);
+            }
+        }
+    }
+
+    private static LlmRejection rejection(WireFailure failure) {
+        Integer retryAfter = failure.retryAfterNanos == 0 ? null
+                : Math.toIntExact(Math.min(86400, 1 + (failure.retryAfterNanos - 1) / 1_000_000_000));
+        return new LlmRejection(failure.type == timeout ? llm_timeout : llm_unavailable, retryAfter);
+    }
+
+    private static long retryAfter(String header) {
+        if (header.isBlank()) return 0;
+        try {
+            if (header.matches("[0-9]{1,10}")) return TimeUnit.SECONDS.toNanos(Long.parseLong(header));
+            return Math.max(0, Duration.between(Instant.now(),
+                    ZonedDateTime.parse(header, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant()).toNanos());
+        } catch (RuntimeException invalid) { return 0; }
+    }
+
+    private static void backoff(long delay, long deadline, BooleanSupplier cancelled) {
+        long until = System.nanoTime() + delay;
+        for (;;) {
+            check(deadline, cancelled);
+            long remaining = until - System.nanoTime();
+            if (remaining <= 0) return;
+            try { TimeUnit.NANOSECONDS.sleep(Math.min(CANCEL_POLL_NANOS, remaining)); }
+            catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new CancellationException();
+            }
         }
     }
 
@@ -189,7 +296,12 @@ final class AgentCompletions {
 
     private static final class WireFailure extends RuntimeException {
         private final LlmTelemetry.Error type;
-        WireFailure(LlmTelemetry.Error type) { this.type = type; }
+        private final long retryAfterNanos;
+        WireFailure(LlmTelemetry.Error type) { this(type, 0); }
+        WireFailure(LlmTelemetry.Error type, long retryAfterNanos) {
+            this.type = type;
+            this.retryAfterNanos = retryAfterNanos;
+        }
     }
 
     private static JsonNode envelope(String payload, ResponseSizeException.Limit limit) {

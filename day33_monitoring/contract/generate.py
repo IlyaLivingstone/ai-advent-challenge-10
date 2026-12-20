@@ -12,8 +12,9 @@ header = '// Generated from contract/openapi.json. Do not edit.\n'
 java_head = 'package brain.api;\n\nimport java.util.*;\nimport jakarta.validation.constraints.*;\n\n'
 kotlin = 'package brain.client\n\nimport retrofit2.http.*\n\n'
 ts = ''
-# Keep both pre-group and pre-note Java constructors for appended optional fields.
-legacy_tail = {'AgentDecisionRequest': 'selectedTaskIds', 'AgentProposal': 'changes', 'AgentReply': 'tasks'}
+# Keep old Java constructors for appended optional fields.
+legacy_tail = {'AgentDecisionRequest': 'selectedTaskIds', 'AgentProposal': 'changes', 'AgentReply': 'tasks',
+               'Problem': 'retryAfterSeconds', 'StreamEvent': 'code', 'ConversationEvent': 'code'}
 
 
 def typename(s, lang):
