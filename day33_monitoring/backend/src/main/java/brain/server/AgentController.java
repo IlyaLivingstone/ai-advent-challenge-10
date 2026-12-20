@@ -126,17 +126,23 @@ class AgentController implements AgentApi, ConversationApi {
         }
         if (tools.cancelled()) throw new CancellationException();
         if (tools.failed() || !valid(result, tools) || (readOnly && result.status() == AgentStatus.PROPOSAL)) {
+            System.getLogger(AgentController.class.getName()).log(System.Logger.Level.WARNING,
+                    "conversation_rejected stage=" + (tools.failed() ? "tools" : "agent_result"));
             throw ApiFailure.invalid();
         }
         String text = replyText(result, tools.proposal());
         var reply = new AgentReply(dialog.thread(), result.status(), text, tools.steps(), tools.citations(), tools.proposal(), null);
         var turn = new ConversationStore.NewTurn(UUID.randomUUID(), question, reply,
                 conversations.assistant(result.status(), text, tools.candidates(), readOnly), filters, readOnly, tools.versions());
+        String stage = "record";
         try {
             proposals.record(dialog.owner(), dialog.thread(), turn, cancelled);
+            stage = "source_revision";
             if (!sources.current(dialog.owner(), turn.versions())) throw ApiFailure.conflict(null);
+            stage = "send_done";
             emit.accept(new ConversationEvent(ConversationEventType.done, null, null, null, reply));
         } catch (RuntimeException deliveryOrCommitFailure) {
+            System.getLogger(AgentController.class.getName()).log(System.Logger.Level.WARNING, "conversation_rejected stage=" + stage);
             // If transport failed during terminal publication (or commit outcome was uncertain),
             // retract only this request's row/draft. No task write can run on a stream worker.
             boolean interrupted = Thread.interrupted();

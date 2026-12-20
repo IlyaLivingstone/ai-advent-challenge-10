@@ -48,7 +48,12 @@ final class VerifiedAnswer implements AutoCloseable {
                     case 1 -> { if (token != JsonToken.FIELD_NAME || !parser.currentName().equals("status")) buffered = true; }
                     case 2 -> { if (token != JsonToken.VALUE_STRING || !publicStatus(parser.getText())) buffered = true; }
                     case 3 -> { if (token != JsonToken.FIELD_NAME || !parser.currentName().equals("parts")) buffered = true; }
-                    case 4 -> { if (token != JsonToken.START_ARRAY) throw failure(); }
+                    case 4 -> {
+                        // Some providers collapse a single paragraph into a scalar. Validate the full
+                        // envelope before publishing anything in this case, just like legacy text.
+                        if (token == JsonToken.VALUE_STRING) buffered = true;
+                        else if (token != JsonToken.START_ARRAY) throw failure();
+                    }
                     case 5 -> {
                         if (token == JsonToken.VALUE_STRING) {
                             add(parser.getText());
@@ -71,6 +76,7 @@ final class VerifiedAnswer implements AutoCloseable {
             if (!text.isTextual()) throw failure();
             return verified(text.textValue());
         }
+        if (parts.isTextual() && published.isEmpty()) return verified(parts.textValue());
         if (!parts.isArray() || parts.isEmpty() || parts.size() > MAX_PARTS) throw failure();
         var all = new ArrayList<String>();
         for (var part : parts) {
@@ -99,13 +105,13 @@ final class VerifiedAnswer implements AutoCloseable {
 
     private String verified(String text) {
         if (text.isBlank() || text.length() > MAX_TEXT || REFERENCE.matcher(text).find()
-                || !StandardCharsets.UTF_8.newEncoder().canEncode(text)) throw failure();
+                || !StandardCharsets.UTF_8.newEncoder().canEncode(text)) throw rejected("unsafe_text");
         // Literal quotes need to occur verbatim in data already checked by the server (or in the user's own question).
         // Structured citations are not accepted from the model at all; the backend emits them independently.
         var quotes = QUOTATION.matcher(text);
         while (quotes.find()) {
             var value = quotes.group(1) != null ? quotes.group(1) : quotes.group(2) != null ? quotes.group(2) : quotes.group(3);
-            if (evidence.stream().noneMatch(source -> source.contains(value))) throw failure();
+            if (evidence.stream().noneMatch(source -> source.contains(value))) throw rejected("unverified_quote");
         }
         return text;
     }
@@ -117,5 +123,9 @@ final class VerifiedAnswer implements AutoCloseable {
         catch (IOException invalid) { throw failure(); }
     }
 
-    private static AiFailure failure() { return new AiFailure("Непроверенный фрагмент ответа агента"); }
+    private static AiFailure failure() { return rejected("envelope"); }
+    private static AiFailure rejected(String reason) {
+        System.getLogger(VerifiedAnswer.class.getName()).log(System.Logger.Level.WARNING, "answer_rejected reason=" + reason);
+        return new AiFailure("Непроверенный фрагмент ответа агента");
+    }
 }
