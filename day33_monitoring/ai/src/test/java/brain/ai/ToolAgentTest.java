@@ -143,50 +143,35 @@ class ToolAgentTest {
         assertThat(failure.sizeLimit()).isEqualTo(limit);
     }
 
-    @Test void retriesInvalidResponseAfterToolWithoutReplayingTheTool() {
+    @Test void doesNotRetryInvalidResponseAfterReadTool() {
         responses.add(calls(call("list", "list_tasks", "{}")));
         responses.add("{\"choices\":[],\"usage\":{\"prompt_tokens\":13,\"completion_tokens\":2}}");
-        responses.add(result("ANSWER", "Задач нет."));
+        responses.add(calls(call("again", "list_tasks", "{}")));
         var result = LlmTelemetry.inNewTurn(() -> agent.run(List.of(), "Задачи?", TODAY, (name, args) -> {
             operations.add(name);
             return "{\"ok\":true,\"tasks\":[]}";
         }));
-        assertThat(result.status()).isEqualTo(AgentStatus.ANSWER);
+        assertThat(result.status()).isEqualTo(AgentStatus.ERROR);
         assertThat(operations).containsExactly("list_tasks");
-        assertThat(requests).hasSize(3);
-        assertThat(requests.getLast()).isEqualTo(requests.get(1));
-        assertThat(attempts).extracting(LlmTelemetry.Attempt::retryCount).containsExactly(0, 0, 1);
+        assertThat(requests).hasSize(2);
+        assertThat(attempts).extracting(LlmTelemetry.Attempt::retryCount).containsExactly(0, 0);
         assertThat(attempts).extracting(LlmTelemetry.Attempt::requestId).doesNotHaveDuplicates();
         assertThat(attempts).extracting(LlmTelemetry.Attempt::turnId).containsOnly(attempts.getFirst().turnId());
-        var bad = attempts.get(1);
-        assertThat(bad.callId()).isEqualTo(attempts.getLast().callId()).isNotEqualTo(attempts.getFirst().callId());
+        var bad = attempts.getLast();
+        assertThat(bad.callId()).isNotEqualTo(attempts.getFirst().callId());
         assertThat(bad.errorType()).isEqualTo(LlmTelemetry.Error.invalid_response);
         assertThat(bad.errorDetail()).isEqualTo("invalid_response_structure");
         assertThat(bad.usage().input()).isEqualTo(13L);
-        assertThat(attempts.getLast().errorDetail()).isNull();
     }
 
-    @Test void replayCannotDispatchAnotherBatchWithNewIds() {
-        responses.add(calls(call("list", "list_tasks", "{}")));
-        responses.add("{");
-        responses.add(calls(call("again", "list_tasks", "{}")));
-        var answer = agent.run(List.of(), "Задачи?", TODAY, (name, args) -> {
-            operations.add(name);
-            return "{\"ok\":true,\"tasks\":[]}";
-        });
-        assertThat(answer.status()).isEqualTo(AgentStatus.ERROR);
-        assertThat(operations).containsExactly("list_tasks");
-        assertThat(attempts).hasSize(3);
-    }
-
-    @Test void stopsAfterOneRetryAndNeverLogsProviderPayloads() {
+    @Test void invalidProviderAnswerIsNotRetriedAndPayloadIsNotLogged() {
         responses.add("PRIVATE_MARKER");
         responses.add("{\"choices\":[{\"message\":{\"role\":\"assistant\"},\"finish_reason\":\"PRIVATE_MARKER\"}]}");
         responses.add(result("ANSWER", "Не должно прийти"));
         var answer = agent.run(List.of(), "Задачи?", TODAY, (name, args) -> fail("unexpected tool"));
         assertThat(answer.status()).isEqualTo(AgentStatus.ERROR);
-        assertThat(attempts).extracting(LlmTelemetry.Attempt::retryCount).containsExactly(0, 1);
-        assertThat(attempts).extracting(LlmTelemetry.Attempt::errorDetail).containsExactly("invalid_json", "invalid_finish_reason");
+        assertThat(attempts).extracting(LlmTelemetry.Attempt::retryCount).containsExactly(0);
+        assertThat(attempts).extracting(LlmTelemetry.Attempt::errorDetail).containsExactly("invalid_json");
         assertThat(attempts.toString()).doesNotContain("PRIVATE_MARKER");
     }
 
@@ -228,7 +213,7 @@ class ToolAgentTest {
         assertThat(attempts.getLast().errorDetail()).isEqualTo("invalid_json");
     }
 
-    @Test void incompleteStreamBeforePublicationUsesFreshParserOnRetry() {
+    @Test void incompleteStreamBeforePublicationIsNotRetried() {
         var deltas = new ArrayList<String>();
         server.removeContext("/chat/completions");
         server.createContext("/chat/completions", exchange -> {
@@ -246,9 +231,9 @@ class ToolAgentTest {
             @Override public String call(String name, String args) { return fail("unexpected tool"); }
             @Override public void delta(String text) { deltas.add(text); }
         });
-        assertThat(answer.status()).isEqualTo(AgentStatus.ANSWER);
-        assertThat(deltas).containsExactly("Готово.");
-        assertThat(attempts).extracting(LlmTelemetry.Attempt::errorDetail).containsExactly("incomplete_stream", null);
+        assertThat(answer.status()).isEqualTo(AgentStatus.ERROR);
+        assertThat(deltas).isEmpty();
+        assertThat(attempts).extracting(LlmTelemetry.Attempt::errorDetail).containsExactly("incomplete_stream");
     }
 
     @Test void callsSearchThenListAndExactCountAndReplaysResultsWithTheirIds() {
@@ -567,14 +552,13 @@ class ToolAgentTest {
         assertThat(requests.get(2).at("/messages/2/content").asText()).isEqualTo(previous);
         assertThat(requests.get(2).at("/messages/3/content").asText()).isEqualTo("Вторую");
         assertTool(requests.get(3), 5, "rediscover", match);
-        assertThat(attempts).extracting(LlmTelemetry.Attempt::retryCount).containsExactly(0, 0, 1, 0, 0);
+        assertThat(attempts).extracting(LlmTelemetry.Attempt::retryCount).containsExactly(0, 0, 0, 0, 0);
         assertThat(attempts).extracting(LlmTelemetry.Attempt::operation)
                 .containsExactly("agent_chat", "agent_intent", "agent_chat", "agent_chat", "agent_chat");
         var turnId = attempts.getFirst().turnId();
         assertThat(turnId).isNotNull();
         assertThat(attempts).extracting(LlmTelemetry.Attempt::turnId).containsOnly(turnId);
-        assertThat(attempts.get(2).callId()).isEqualTo(attempts.get(0).callId());
-        assertThat(attempts.get(3).callId()).isNotIn(attempts.get(0).callId(), attempts.get(1).callId());
+        assertThat(attempts).extracting(LlmTelemetry.Attempt::callId).doesNotHaveDuplicates();
         assertThat(attempts).extracting(LlmTelemetry.Attempt::requestId).doesNotHaveDuplicates();
         assertThat(executed).extracting(LlmTelemetry.ToolExecution::requestId)
                 .containsExactly(attempts.get(2).requestId(), attempts.get(3).requestId());

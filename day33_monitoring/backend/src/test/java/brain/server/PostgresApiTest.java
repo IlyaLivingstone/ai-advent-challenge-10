@@ -4,6 +4,7 @@ import brain.Agent;
 import brain.BrainApplication;
 import brain.Knowledge;
 import brain.ai.LlmTelemetry;
+import brain.ai.LlmRejection;
 import brain.api.*;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -11,7 +12,10 @@ import com.sun.net.httpserver.HttpServer;
 import jakarta.servlet.http.Cookie;
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,6 +35,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.mock.env.MockEnvironment;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.ConnectionCallback;
@@ -59,6 +65,8 @@ class PostgresApiTest {
     private static final String MONITOR_TOKEN = "synthetic-monitoring-token";
     private static final String RESCHEDULE = "Перенеси срок задачи «Проверить сборку» на 24 декабря 2028 года";
     private static final String SECOND = "Вторую";
+    private static final String RAG_QUESTION = "Когда встреча?";
+    private static final String RAG_EVIDENCE = "Встреча в пятницу.";
     private static final String WEB = "Проверить сборку Web", ANDROID = "Проверить сборку Android";
     private static final String OPTIONS = "Какую задачу перенести: 1. Проверить сборку Android; 2. Проверить сборку Web?";
     private static volatile CountDownLatch disconnectObserved;
@@ -69,6 +77,7 @@ class PostgresApiTest {
     private ObjectMapper json;
     private JdbcTemplate db;
     private JobTransactions jobs;
+    private final java.util.concurrent.ConcurrentLinkedQueue<String> seenRagModels = new java.util.concurrent.ConcurrentLinkedQueue<>();
 
     @BeforeAll void start() throws IOException {
         String url = System.getenv("DAY33_TEST_DB_URL");
@@ -93,7 +102,19 @@ class PostgresApiTest {
         agentProvider.createContext("/chat/completions", exchange -> {
             try (exchange) {
                 try {
-                    var completion = clarificationCompletion(wireJson, wireJson.readTree(exchange.getRequestBody()));
+                    var request = wireJson.readTree(exchange.getRequestBody());
+                    var last = request.path("messages").get(request.path("messages").size() - 1).path("content").asText();
+                    Object completion;
+                    if (last.contains(RAG_QUESTION) && last.contains(RAG_EVIDENCE)) {
+                        seenRagModels.add(request.path("model").asText());
+                        completion = wireJson.readTree("""
+                                {"choices":[{"index":0,"message":{"role":"assistant","content":"{\\"segments\\":[{\\"source\\":1,\\"quote\\":\\"Встреча в пятницу.\\"}]}"},"finish_reason":"stop"}],
+                                 "usage":{"prompt_tokens":2000,"completion_tokens":20,"prompt_cache_hit_tokens":800,"prompt_cache_miss_tokens":1200}}
+                                """);
+                    } else {
+                        if (!request.path("stream").asBoolean()) assertEquals(100, request.path("max_tokens").asInt());
+                        completion = clarificationCompletion(wireJson, request);
+                    }
                     var bytes = wireJson.writeValueAsBytes(completion);
                     exchange.getResponseHeaders().set("Content-Type", "application/json");
                     exchange.sendResponseHeaders(200, bytes.length);
@@ -116,6 +137,13 @@ class PostgresApiTest {
         props.put("BRAIN_LLM_INPUT_HIT_USD_PER_MTOK", "0.10");
         props.put("BRAIN_LLM_INPUT_MISS_USD_PER_MTOK", "0.30");
         props.put("BRAIN_LLM_OUTPUT_USD_PER_MTOK", "1.20");
+        props.put("BRAIN_DEEPSEEK_SIMPLE_MODEL", "deepseek-flash");
+        props.put("BRAIN_LLM_SIMPLE_TARIFF_VERSION", "synthetic-simple-v1");
+        props.put("BRAIN_LLM_SIMPLE_INPUT_HIT_USD_PER_MTOK", "0.25");
+        props.put("BRAIN_LLM_SIMPLE_INPUT_MISS_USD_PER_MTOK", "1");
+        props.put("BRAIN_LLM_SIMPLE_OUTPUT_USD_PER_MTOK", "2");
+        props.put("BRAIN_LLM_USER_MAX_REQUESTS", "50"); // legacy multi-step HTTP fixtures; focused test below uses 3
+        props.put("BRAIN_LLM_DAILY_BUDGET_USD", "10"); // persistent test DB may be reused across runs; budget tests use an isolated clock/cap
         context = new SpringApplicationBuilder(BrainApplication.class, TestConfig.class)
                 .initializers(ctx -> ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("backend-it", props)))
                 .run();
@@ -130,6 +158,139 @@ class PostgresApiTest {
         if (context != null) context.close();
         if (agentProvider != null) agentProvider.stop(0);
         if (pg != null) pg.stop();
+    }
+
+    @Test void simultaneousBudgetReservationsAreAtomicAcrossInstances() throws Exception {
+        var ledger = context.getBean(LlmLedger.class);
+        var day = differentTestDay();
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var start = new CountDownLatch(1);
+            var requests = new ArrayList<java.util.concurrent.Future<Boolean>>();
+            for (int i = 0; i < 10; i++) requests.add(pool.submit(() -> {
+                assertTrue(start.await(3, TimeUnit.SECONDS));
+                return ledger.reserve(day, new BigDecimal("0.001"), new BigDecimal("0.003"));
+            }));
+            start.countDown();
+            int admitted = 0;
+            for (var request : requests) if (request.get(5, TimeUnit.SECONDS)) admitted++;
+            assertEquals(3, admitted);
+            assertEquals(0, new BigDecimal("0.003").compareTo(ledger.charged(day)));
+        }
+    }
+
+    @Test void unknownAndAbandonedReservationsSurviveGuardRestartAndRollOverUtc() throws Exception {
+        var ledger = context.getBean(LlmLedger.class);
+        var day = differentTestDay();
+        var first = day.atTime(23, 59, 59).toInstant(ZoneOffset.UTC);
+        var policy = guardSettings().withProperty("BRAIN_LLM_DAILY_BUDGET_USD", "0.0025");
+        var original = new LlmGuard(ledger, new SimpleMeterRegistry(), policy, Clock.fixed(first, ZoneOffset.UTC));
+        var unknown = new LlmTelemetry.Usage(null, null, null, null);
+        var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        original.acquire("deepseek-chat", 100, 100, deadline, () -> false).settle(true, unknown);
+        // Simulate process loss after SQL commit and before settlement of the next reserve.
+        var abandoned = original.acquire("deepseek-chat", 0, 0, deadline, () -> false);
+
+        var restarted = new LlmGuard(ledger, new SimpleMeterRegistry(), policy, Clock.fixed(first, ZoneOffset.UTC));
+        assertEquals(LlmRejection.Reason.llm_budget_exhausted, assertThrows(LlmRejection.class,
+                () -> restarted.acquire("deepseek-chat", 100, 100, deadline, () -> false)).reason());
+        assertEquals(0, new BigDecimal("0.002236").compareTo(ledger.charged(day)));
+
+        var tomorrow = first.plusSeconds(1);
+        var rolled = new LlmGuard(ledger, new SimpleMeterRegistry(), policy, Clock.fixed(tomorrow, ZoneOffset.UTC));
+        rolled.acquire("deepseek-chat", 100, 100, deadline, () -> false)
+                .settle(true, new LlmTelemetry.Usage(10L, 3L, 0L, 10L));
+        assertEquals(0, new BigDecimal("0.000042").compareTo(ledger.charged(day.plusDays(1))));
+        abandoned.settle(false, unknown); // a late pre-egress cancellation only adjusts the old day
+        assertEquals(0, new BigDecimal("0.000042").compareTo(ledger.charged(day.plusDays(1))));
+    }
+
+    @Test void logicalRateIsThreePlusOneAcrossOperationsAndDoesNotAffectLibrary() throws Exception {
+        var owner = account();
+        var id = UUID.fromString(owner.path("userId").asText());
+        var other = UUID.fromString(account().path("userId").asText());
+        var ledger = context.getBean(LlmLedger.class);
+        var instant = Instant.now();
+        var guard = new LlmGuard(ledger, new SimpleMeterRegistry(), guardSettings(), Clock.fixed(instant, ZoneOffset.UTC));
+        for (int i = 0; i < 3; i++) guard.admitUser(id);
+        var restarted = new LlmGuard(ledger, new SimpleMeterRegistry(), guardSettings(), Clock.fixed(instant, ZoneOffset.UTC));
+        var denied = assertThrows(LlmRejection.class, () -> restarted.admitUser(id));
+        assertEquals(LlmRejection.Reason.llm_rate_limited, denied.reason());
+        assertEquals(60, denied.retryAfterSeconds());
+        restarted.admitUser(other);
+        var next = new LlmGuard(ledger, new SimpleMeterRegistry(), guardSettings(), Clock.fixed(instant.plusSeconds(60), ZoneOffset.UTC));
+        next.admitUser(id);
+
+        db.update("UPDATE llm_user_window SET requests=50 WHERE owner_id=?", id);
+        var payload = new ConversationRequest(UUID.randomUUID(), "Синтетический запрос", null, null, true);
+        mvc.perform(bearer(request(post(API + "/conversations/stream"), payload), owner).accept(MediaType.TEXT_EVENT_STREAM))
+                .andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"))
+                .andExpect(jsonPath("$.code").value("llm_rate_limited"));
+        mvc.perform(bearer(get(API + "/tasks"), owner)).andExpect(status().isOk());
+    }
+
+    @Test void llmRejectionAfterSseStartIsOneTerminalErrorWithoutPersistingDraft() throws Exception {
+        var owner = account();
+        var thread = UUID.randomUUID();
+        var events = conversation(owner, thread, false, Map.of("limitError", true, "calls", List.of(
+                call("create_task", Map.of("title", "Синтетический черновик")))));
+        var end = events.getLast();
+        assertEquals("error", end.path("type").asText());
+        assertEquals("llm_budget_exhausted", end.path("code").asText());
+        assertEquals(120, end.path("retryAfterSeconds").asInt());
+        assertEquals(1, events.stream().filter(e -> e.path("type").asText().matches("error|done")).count());
+        assertTrue(history(owner, thread).isEmpty());
+        assertEquals(0, agentRows(owner));
+        mvc.perform(bearer(get(API + "/tasks"), owner)).andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test void realRagUsesSimpleTariffThenCacheWithSeparateHistoryAndMetrics() throws Exception {
+        var owner = account();
+        var id = UUID.fromString(owner.path("userId").asText());
+        var note = UUID.randomUUID();
+        db.update("""
+                INSERT INTO notes(owner_id,id,version,cursor,text,title,status,created_at,updated_at,private_note,archived,favorite,deleted)
+                VALUES(?,?,1,1,?,?,'READY',now(),now(),false,false,false,false)
+                """, id, note, RAG_EVIDENCE, "Встреча");
+        db.update("INSERT INTO brain_chunks(owner_id,note_id,version,ordinal,passage) VALUES(?,?,1,0,?)", id, note, RAG_EVIDENCE);
+        var day = LocalDate.now(ZoneOffset.UTC);
+        var ledger = context.getBean(LlmLedger.class);
+        var ledgerBefore = ledger.charged(day);
+        var meters = context.getBean(io.micrometer.core.instrument.MeterRegistry.class);
+        double logicalBefore = meters.counter("second_brain_llm_logical_requests", "operation", "rag_answer").count();
+        double hitsBefore = meters.counter("second_brain_llm_cache_requests", "operation", "rag_answer", "result", "hit").count();
+        double missesBefore = meters.counter("second_brain_llm_cache_requests", "operation", "rag_answer", "result", "miss").count();
+        var start = Instant.now().atOffset(ZoneOffset.UTC);
+        var threads = List.of(UUID.randomUUID(), UUID.randomUUID());
+        for (var thread : threads) {
+            var pending = mvc.perform(bearer(request(post(API + "/chat"), new Question(thread, RAG_QUESTION, null)), owner))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.request().asyncStarted()).andReturn();
+            var response = mvc.perform(asyncDispatch(pending)).andExpect(status().isOk()).andReturn().getResponse();
+            String sse = response.getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+            assertTrue(sse.contains(RAG_EVIDENCE) && sse.contains("event:done") && !sse.contains("event:error"), sse);
+            assertEquals(1, db.queryForObject("SELECT count(*) FROM brain_turns WHERE owner_id=? AND thread_id=? AND answer=?",
+                    Integer.class, id, thread, RAG_EVIDENCE));
+        }
+        assertEquals(List.of("deepseek-flash"), List.copyOf(seenRagModels));
+        awaitMonitoringCount("SELECT count(*) FROM llm_attempt WHERE started_at >= ? AND model='deepseek-flash'", 1, start);
+        var recorded = db.queryForMap("SELECT cost_usd,tariff_version FROM llm_attempt WHERE started_at >= ? AND model='deepseek-flash'", start);
+        var expected = new BigDecimal("0.00144");
+        assertEquals("synthetic-simple-v1", recorded.get("tariff_version"));
+        assertEquals(0, expected.compareTo((BigDecimal) recorded.get("cost_usd")));
+        assertEquals(0, expected.compareTo(ledger.charged(day).subtract(ledgerBefore)));
+        assertEquals(logicalBefore + 2, meters.counter("second_brain_llm_logical_requests", "operation", "rag_answer").count());
+        assertEquals(hitsBefore + 1, meters.counter("second_brain_llm_cache_requests", "operation", "rag_answer", "result", "hit").count());
+        assertEquals(missesBefore + 1, meters.counter("second_brain_llm_cache_requests", "operation", "rag_answer", "result", "miss").count());
+    }
+
+    private static LocalDate differentTestDay() {
+        return LocalDate.of(2080, 1, 1).plusDays(Math.floorMod(UUID.randomUUID().getLeastSignificantBits(), 1_000_000L));
+    }
+
+    private static MockEnvironment guardSettings() {
+        return new MockEnvironment().withProperty("BRAIN_LLM_TARIFF_VERSION", "synthetic-test")
+                .withProperty("BRAIN_LLM_INPUT_HIT_USD_PER_MTOK", "1")
+                .withProperty("BRAIN_LLM_INPUT_MISS_USD_PER_MTOK", "3")
+                .withProperty("BRAIN_LLM_OUTPUT_USD_PER_MTOK", "4");
     }
 
     @Test void hybridSearchRequiresOwnerAndEnforcesLibraryFiltersWithoutModel() throws Exception {
@@ -380,7 +541,7 @@ class PostgresApiTest {
 
     @Configuration(proxyBeanMethods = false)
     static class TestConfig {
-        @Primary @Bean Knowledge testKnowledge(JdbcTemplate db) {
+        @Primary @Bean Knowledge testKnowledge(JdbcTemplate db, @Qualifier("knowledge") Knowledge realKnowledge) {
             return new Knowledge() {
                 @Override public Enrichment process(UUID owner, Note note) { throw new UnsupportedOperationException(); }
                 @Override public void forget(UUID owner, UUID id) {
@@ -396,6 +557,10 @@ class PostgresApiTest {
                 @Override public List<ChatMessage> history(UUID owner, UUID threadId) { return List.of(); }
                 @Override public void chat(UUID owner, Question req, java.util.function.Consumer<StreamEvent> emit,
                         java.util.function.BooleanSupplier cancelled) {
+                    if (RAG_QUESTION.equals(req.question())) {
+                        realKnowledge.chat(owner, req, emit, cancelled);
+                        return;
+                    }
                     emit.accept(new StreamEvent(EventType.delta, "ответ", null, null));
                 }
             };
@@ -431,6 +596,7 @@ class PostgresApiTest {
                         if (tools.cancelled()) disconnectObserved.countDown();
                     }
                     if (script.has("delta")) tools.delta(script.path("delta").asText());
+                    if (script.path("limitError").asBoolean()) throw new LlmRejection(LlmRejection.Reason.llm_budget_exhausted, 120);
                     if (script.path("throwAfter").asBoolean()) throw new IllegalStateException("synthetic private diagnostic");
                     return new Agent.Result(AgentStatus.valueOf(script.path("status").asText("ANSWER")), last);
                 } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
@@ -1038,7 +1204,7 @@ class PostgresApiTest {
                 .andExpect(jsonPath("$.steps.length()").value(0)).andExpect(jsonPath("$.proposal").doesNotExist());
         assertEquals(0, agentRows(owner));
 
-        var proposal = staged(agentQuestion(owner, thread, SECOND).andExpect(jsonPath("$.steps.length()").value(2))
+        var proposal = staged(agentQuestion(owner, thread, SECOND).andExpect(status().isOk()).andExpect(jsonPath("$.steps.length()").value(2))
                 .andExpect(jsonPath("$.steps[0].tool").value("list_tasks"))
                 .andExpect(jsonPath("$.steps[1].tool").value("update_task")));
         assertEquals(webId.toString(), proposal.path("taskId").asText());

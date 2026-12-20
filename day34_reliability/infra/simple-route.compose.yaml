@@ -1,0 +1,9 @@
+# Explicit opt-in; use with synthetic mock:8080 only.
+services:
+  api:
+    environment:
+      BRAIN_DEEPSEEK_SIMPLE_MODEL: deepseek-flash
+      BRAIN_LLM_SIMPLE_TARIFF_VERSION: synthetic-simple-v1
+      BRAIN_LLM_SIMPLE_INPUT_HIT_USD_PER_MTOK: '0.25'
+      BRAIN_LLM_SIMPLE_INPUT_MISS_USD_PER_MTOK: '1'
+      BRAIN_LLM_SIMPLE_OUTPUT_USD_PER_MTOK: '2'

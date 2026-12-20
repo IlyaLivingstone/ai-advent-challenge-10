@@ -161,6 +161,53 @@ class DeepSeekTest {
         });
     }
 
+    @Test void simpleRouteReportsTheExactWireModelAndNeverHandlesWritesOrComplexQuestions() {
+        var wireModels = new CopyOnWriteArrayList<String>();
+        server.createContext("/chat/completions", exchange -> {
+            try (exchange) {
+                var request = AiAnswers.object(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                wireModels.add(request.path("model").asText());
+                assertThat(request.has("tools")).isFalse();
+                String json = request.path("stream").asBoolean() ? "{\"segments\":[]}" : "{}";
+                byte[] bytes = option("message", json, "stop").getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, bytes.length);
+                exchange.getResponseBody().write(bytes);
+            }
+        });
+        var routed = new DeepSeek(new AgentCompletions("key", base(), "deepseek-chat", telemetry), "deepseek-chat",
+                new AgentCompletions("key", base(), "mock-simple", telemetry), "mock-simple", telemetry);
+        String simple = "Когда встреча?";
+        assertThat(routed.answerVariant(simple, 1).model()).isEqualTo("mock-simple");
+        assertThat(routed.answerVariant(simple, 3).model()).isEqualTo("deepseek-chat");
+        assertThat(routed.answerVariant("Когда встреча и где документы?", 1).model()).isEqualTo("deepseek-chat");
+        assertThat(routed.answerVariant("Сравни две встречи?", 1).model()).isEqualTo("deepseek-chat");
+        assertThat(routed.answer(simple, sample(), () -> false)).isEqualTo("{\"segments\":[]}");
+        assertThat(routed.answer("Когда встреча и где документы?", sample(), () -> false)).isEqualTo("{\"segments\":[]}");
+        assertThat(routed.enrich("Стенд")).isEqualTo("{}");
+        assertThat(provider.answer(simple, sample(), () -> false)).isEqualTo("{\"segments\":[]}");
+        assertThat(wireModels).containsExactly("mock-simple", "deepseek-chat", "deepseek-chat", "deepseek-chat");
+        assertThat(attempts).extracting(LlmTelemetry.Attempt::model).containsExactlyElementsOf(wireModels);
+    }
+
+    @Test void ragRejectsToolCallsEvenWhenProviderAlsoSendsContent() {
+        server.createContext("/chat/completions", exchange -> {
+            try (exchange) {
+                exchange.getRequestBody().readAllBytes();
+                byte[] bytes = """
+                        {"choices":[{"message":{"role":"assistant","content":"{\\"segments\\":[]}",
+                        "tool_calls":[{"id":"spoof","type":"function","function":{"name":"create_task","arguments":"{}"}}]},
+                        "finish_reason":"tool_calls"}]}
+                        """.getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, bytes.length);
+                exchange.getResponseBody().write(bytes);
+            }
+        });
+        assertThatThrownBy(() -> provider.answer("Когда встреча?", sample(), () -> false)).isInstanceOf(AiFailure.class);
+        assertThat(attempts).hasSize(1);
+    }
+
     @Test void pendingHeadersTimeoutIsNotCancellation() {
         var release = new CountDownLatch(1);
         server.createContext("/chat/completions", exchange -> {

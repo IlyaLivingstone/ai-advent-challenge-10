@@ -25,19 +25,27 @@ public class KnowledgeConfiguration {
 
     @Bean
     Knowledge knowledge(JdbcTemplate jdbc, PlatformTransactionManager transactions, Embeddings embeddings, ObjectProvider<LlmTelemetry.Sink> telemetry,
-                        @Value("${DEEPSEEK_API_KEY:}") String key,
-                        @Value("${BRAIN_DEEPSEEK_BASE_URL:https://api.deepseek.com}") String base,
-                        @Value("${BRAIN_DEEPSEEK_MODEL:deepseek-chat}") String modelId) {
+                         ObjectProvider<LlmAdmission> admission,
+                         @Value("${DEEPSEEK_API_KEY:}") String key,
+                         @Value("${BRAIN_DEEPSEEK_BASE_URL:}") String base,
+                         @Value("${BRAIN_DEEPSEEK_MODEL:deepseek-chat}") String modelId,
+                         @Value("${BRAIN_DEEPSEEK_SIMPLE_MODEL:}") String simpleModelId) {
         var tx = new TransactionTemplate(transactions);
         tx.setTimeout(40);
+        var sink = telemetry.getIfAvailable(() -> LlmTelemetry.Sink.NOOP);
+        var gate = admission.getIfAvailable(() -> LlmAdmission.NONE);
+        var effectiveKey = base.isBlank() ? "" : key;
+        var client = new AgentCompletions(effectiveKey, base, modelId, sink, gate);
+        var simple = simpleModelId.isBlank() ? null : new AgentCompletions(effectiveKey, base, simpleModelId, sink, gate);
         return new SecondBrainKnowledge(new KnowledgeStore(jdbc), tx, embeddings,
-                new DeepSeek(key, base, modelId, telemetry.getIfAvailable(() -> LlmTelemetry.Sink.NOOP)));
+                new DeepSeek(client, modelId, simple, simpleModelId, sink));
     }
 
     @Bean
-    Agent agent(ObjectProvider<LlmTelemetry.Sink> telemetry, @Value("${DEEPSEEK_API_KEY:}") String key,
-                @Value("${BRAIN_DEEPSEEK_BASE_URL:https://api.deepseek.com}") String base,
+    Agent agent(ObjectProvider<LlmTelemetry.Sink> telemetry, ObjectProvider<LlmAdmission> admission,
+                 @Value("${DEEPSEEK_API_KEY:}") String key, @Value("${BRAIN_DEEPSEEK_BASE_URL:}") String base,
                 @Value("${BRAIN_DEEPSEEK_MODEL:deepseek-chat}") String modelId) {
-        return new ToolAgent(new AgentCompletions(key, base, modelId, telemetry.getIfAvailable(() -> LlmTelemetry.Sink.NOOP)));
+        return new ToolAgent(new AgentCompletions(base.isBlank() ? "" : key, base, modelId,
+                telemetry.getIfAvailable(() -> LlmTelemetry.Sink.NOOP), admission.getIfAvailable(() -> LlmAdmission.NONE)));
     }
 }

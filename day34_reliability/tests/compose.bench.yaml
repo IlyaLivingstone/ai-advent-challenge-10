@@ -1,0 +1,16 @@
+services:
+  db:
+    # Mirror of the exact 0.8.1-pg16 tag; Docker Hub token service failed on this host.
+    image: mirror.gcr.io/pgvector/pgvector:0.8.1-pg16@sha256:33198da2828a14c30348d2ccb4750833d5ed9a44c88d840a0e523d7417120337
+  api:
+    environment:
+      BRAIN_LLM_DAILY_BUDGET_USD: '0.10'
+      BRAIN_LLM_MAX_IN_FLIGHT: '2'
+      BRAIN_LLM_MAX_QUEUE: '2'
+      BRAIN_LLM_QUEUE_WAIT_MS: '1000'
+      BRAIN_LLM_MAX_ATTEMPTS: '2'
+      BRAIN_LLM_ATTEMPT_TIMEOUT_MS: '850'
+      BRAIN_LLM_CALL_TIMEOUT_MS: '3000'
+      BRAIN_LLM_RETRY_BASE_MS: '100'
+      BRAIN_LLM_USER_MAX_REQUESTS: '20'
+      BRAIN_LLM_USER_WINDOW_SECONDS: '60'

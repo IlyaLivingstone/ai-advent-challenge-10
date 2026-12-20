@@ -23,6 +23,7 @@ final class SecondBrainKnowledge implements Knowledge {
     private final TransactionTemplate tx;
     private final Embeddings embeddings;
     private final AiProvider provider;
+    private final RagCache answers = new RagCache();
 
     SecondBrainKnowledge(KnowledgeStore store, TransactionTemplate tx, Embeddings embeddings, AiProvider provider) {
         this.store = store;
@@ -46,7 +47,10 @@ final class SecondBrainKnowledge implements Knowledge {
         });
     }
 
-    @Override public void forget(UUID owner, UUID id) { store.forget(owner, id); }
+    @Override public void forget(UUID owner, UUID id) {
+        store.forget(owner, id);
+        answers.invalidate(owner, id);
+    }
 
     @Override public List<Hit> search(UUID owner, Search request) {
         var query = SearchQuery.normalize(request.query());
@@ -73,20 +77,21 @@ final class SecondBrainKnowledge implements Knowledge {
         tx.executeWithoutResult(status -> {
             if (cancelled.getAsBoolean()) return;
             var sources = store.lockSources(owner, candidates, request.filters());
+            if (!sources.isEmpty()) provider.checkAvailability();
             if (sources.isEmpty() || !provider.available()) {
                 // No provider egress with empty evidence, and no free-text history without evidence.
                 delta(emit, sources.isEmpty() ? NO_DATA : "Облачный ИИ не настроен.");
                 return;
             }
-            String result = provider.answer(request.question(), sources, cancelled);
-            if (cancelled.getAsBoolean()) return;
-            List<Citation> citations;
-            try {
-                citations = AiAnswers.citations(result, sources);
-            } catch (AiFailure invalid) {
-                delta(emit, NO_DATA);
-                return;
-            }
+            var key = new RagCache.Key(owner, request.filters(), request.question(),
+                    provider.answerVariant(request.question(), sources.size()), sources.stream().map(RagCache.Source::new).toList());
+            var citations = answers.read(key, cancelled, provider::answerCacheEvent, sharedCancelled -> {
+                var result = provider.answer(request.question(), sources, sharedCancelled);
+                if (sharedCancelled.getAsBoolean()) return List.of();
+                try { return AiAnswers.citations(result, sources); }
+                catch (AiFailure invalid) { return List.of(); }
+            });
+            if (cancelled.getAsBoolean() || Thread.currentThread().isInterrupted()) return;
             if (citations.isEmpty()) {
                 delta(emit, NO_DATA);
                 return;

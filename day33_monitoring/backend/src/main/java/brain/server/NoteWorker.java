@@ -14,8 +14,13 @@ class NoteWorker {
     private static final Logger LOG = LoggerFactory.getLogger(NoteWorker.class);
     private final JobTransactions jobs;
     private final ObjectProvider<Knowledge> knowledge;
+    private final LlmGuard llm;
 
-    NoteWorker(JobTransactions jobs, ObjectProvider<Knowledge> knowledge) { this.jobs = jobs; this.knowledge = knowledge; }
+    NoteWorker(JobTransactions jobs, ObjectProvider<Knowledge> knowledge, LlmGuard llm) {
+        this.jobs = jobs;
+        this.knowledge = knowledge;
+        this.llm = llm;
+    }
 
     @Scheduled(fixedDelay = 500)
     void tick() {
@@ -27,6 +32,7 @@ class NoteWorker {
             try {
                 var ai = knowledge.getIfAvailable();
                 if (ai != null) {
+                    llm.requested(LlmGuard.Operation.note_enrich);
                     result = ai.process(lease.key().owner(), lease.note());
                     succeeded = true;
                 }

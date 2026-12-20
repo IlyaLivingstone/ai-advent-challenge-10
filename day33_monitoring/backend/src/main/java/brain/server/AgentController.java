@@ -3,6 +3,7 @@ package brain.server;
 import brain.Agent;
 import brain.Knowledge;
 import brain.ai.LlmTelemetry;
+import brain.ai.LlmRejection;
 import brain.ai.ResponseSizeException;
 import brain.api.*;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -51,13 +52,14 @@ class AgentController implements AgentApi, ConversationApi {
     private final ObjectMapper json;
     private final ConversationStore conversations;
     private final Streams streams;
+    private final LlmGuard llm;
     private final Set<Dialog> busy = ConcurrentHashMap.newKeySet();
     private final Semaphore concurrentTurns = new Semaphore(32);
     private final Map<Dialog, Context> contexts = new LinkedHashMap<>(16, 0.75f, true);
 
     AgentController(ObjectProvider<Agent> agent, ObjectProvider<Knowledge> knowledge, TaskStore tasks,
                     AgentSources sources, AgentProposals proposals, ObjectMapper json,
-                    ConversationStore conversations, Streams streams) {
+                    ConversationStore conversations, Streams streams, LlmGuard llm) {
         this.agent = agent;
         this.knowledge = knowledge;
         this.tasks = tasks;
@@ -66,6 +68,7 @@ class AgentController implements AgentApi, ConversationApi {
         this.json = json;
         this.conversations = conversations;
         this.streams = streams;
+        this.llm = llm;
     }
 
     @Override public List<ConversationSummary> conversations() { return conversations.summaries(ApiSecurity.owner()); }
@@ -81,18 +84,20 @@ class AgentController implements AgentApi, ConversationApi {
         BrainController.validate(request.filters());
         var zone = zone(request.timeZone());
         var dialog = new Dialog(ApiSecurity.owner(), request.threadId());
+        llm.requested(LlmGuard.Operation.conversation);
         var impl = agent.getIfAvailable();
         if (impl == null) throw ApiFailure.unavailable();
         if (!busy.add(dialog)) throw ApiFailure.conflict(null);
         if (!concurrentTurns.tryAcquire()) {
             busy.remove(dialog);
-            throw ApiFailure.unavailable();
+            throw llm.busy();
         }
         Runnable settled = () -> {
             busy.remove(dialog);
             concurrentTurns.release();
         };
         try {
+            llm.admitUser(dialog.owner());
             return streams.conversation((emit, cancelled) -> stream(dialog, request, zone, impl, emit, cancelled), settled);
         } catch (RuntimeException ex) {
             settled.run();
@@ -188,10 +193,14 @@ class AgentController implements AgentApi, ConversationApi {
         BrainController.validate(request.filters());
         var zone = zone(request.timeZone());
         var dialog = new Dialog(ApiSecurity.owner(), request.threadId());
+        llm.requested(LlmGuard.Operation.agent_turn);
         if (!busy.add(dialog)) throw ApiFailure.conflict(null);
         try {
-            if (!concurrentTurns.tryAcquire()) throw ApiFailure.unavailable();
-            try { return LlmTelemetry.inNewTurn(() -> run(dialog, request, zone)); }
+            if (!concurrentTurns.tryAcquire()) throw llm.busy();
+            try {
+                llm.admitUser(dialog.owner());
+                return LlmTelemetry.inNewTurn(() -> run(dialog, request, zone));
+            }
             finally { concurrentTurns.release(); }
         } finally { busy.remove(dialog); }
     }
@@ -226,6 +235,8 @@ class AgentController implements AgentApi, ConversationApi {
             return new AgentReply(dialog.thread(), result.status(), text, tools.steps(), tools.citations(), tools.proposal(), null);
         } catch (ResponseSizeException tooLarge) {
             return new AgentReply(dialog.thread(), AgentStatus.ERROR, TOO_LARGE, tools.steps(), List.of(), null, null);
+        } catch (LlmRejection rejected) {
+            throw rejected;
         } catch (RuntimeException failed) {
             // Never disclose provider payloads, database errors, or a staged mutation without a proposal response.
             return error(dialog, tools.steps());

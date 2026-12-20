@@ -1056,7 +1056,8 @@
           },
           "current": {
             "$ref": "#/components/schemas/Note"
-          }
+          },
+          "retryAfterSeconds": { "type": "integer", "minimum": 1 }
         },
         "required": [
           "code",
@@ -1452,7 +1453,9 @@
           "cursor": {
             "type": "integer",
             "format": "int64"
-          }
+          },
+          "code": { "type": "string" },
+          "retryAfterSeconds": { "type": "integer", "minimum": 1 }
         },
         "required": [
           "type"
@@ -1604,7 +1607,9 @@
           "text": { "type": "string" },
           "step": { "$ref": "#/components/schemas/AgentStep" },
           "citation": { "$ref": "#/components/schemas/Citation" },
-          "reply": { "$ref": "#/components/schemas/AgentReply" }
+          "reply": { "$ref": "#/components/schemas/AgentReply" },
+          "code": { "type": "string" },
+          "retryAfterSeconds": { "type": "integer", "minimum": 1 }
         }
       },
       "AgentStatus": {

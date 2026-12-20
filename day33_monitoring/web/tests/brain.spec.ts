@@ -757,6 +757,8 @@ test('поток: промежуточный текст и остановка б
     window.fetch = (input, init) => {
       if (!String(input).endsWith('/conversations/stream')) return upstream(input, init);
       const body = JSON.parse(String(init?.body)) as { threadId: string; question: string };
+      const dataset = document.documentElement.dataset;
+      dataset.chatRequests = String(Number(dataset.chatRequests ?? 0) + 1);
       const encoder = new TextEncoder();
       const packet = (event: unknown) => encoder.encode(`data: ${JSON.stringify(event)}\r\n\r\n`);
       const source = new ReadableStream<Uint8Array>({ start(controller) {
@@ -782,12 +784,103 @@ test('поток: промежуточный текст и остановка б
   await page.getByRole('button', { name: 'Остановить', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-chat-aborted', 'true');
   await expect(page.getByText('Ответ остановлен.')).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-chat-requests', '1');
   await expect(input).toBeEnabled();
+  await expect(input).toHaveValue('Долгий запрос');
   await page.getByRole('button', { name: 'Новый диалог' }).click();
   await input.fill('Ответ до конца'); await input.press('Enter');
   await expect(page.getByText('Полный ответ.')).toBeVisible();
   await expect(page.getByText('Часть ответа', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Остановить', exact: true })).toHaveCount(0);
+});
+
+test('чат: HTTP/SSE отказ, ручной повтор по Retry-After и совместимость', async ({ context, page }) => {
+  await mock(context, []);
+  let requests = 0;
+  await context.route('**/api/v1/conversations/stream', route => {
+    const { threadId } = route.request().postDataJSON() as ConversationRequest;
+    const event = (extra: object) => ({ type: 'error' as const, text: 'Текст протокола', ...extra });
+    switch (++requests) {
+      case 1: return route.fulfill({ status: 503, headers: { 'Retry-After': '20' }, json: { code: 'llm_busy', message: 'BUSY' } });
+      case 2: return route.fulfill({ status: 429, headers: { 'Retry-After': '2' }, json: { code: 'llm_rate_limited', message: 'LIMIT' } });
+      case 3: return route.fulfill(sse(event({ code: 'llm_budget_exhausted', retryAfterSeconds: 30 }),
+        { type: 'done', reply: agentReply(threadId, 'ANSWER', 'Лишний результат') }));
+      case 4: return route.fulfill(sse(event({ code: 'llm_timeout' })));
+      case 5: return route.fulfill(sse(event({ code: 'llm_unavailable' })));
+      case 6: return route.fulfill(sse({ type: 'error', text: 'Старый текст ошибки.' }));
+      case 7: return route.fulfill({ status: 503, json: { code: 'UNKNOWN_FUTURE_CODE', message: 'Неизвестный ответ API.' } });
+      case 8: return route.fulfill({ contentType: 'text/event-stream', body: `data: ${JSON.stringify({ type: 'done', reply: agentReply(threadId, 'ANSWER', 'Неполный SSE кадр') })}\n` });
+      default: return route.fulfill(done(agentReply(threadId, 'ANSWER', 'Один готовый ответ.')));
+    }
+  });
+  await page.goto('/'); await login(page);
+  await page.getByRole('button', { name: 'Чат', exact: true }).click();
+  await page.clock.install();
+  const input = page.getByLabel('Сообщение в чат');
+  const send = page.getByRole('button', { name: 'Отправить', exact: true });
+  const alert = page.getByRole('alert');
+  await input.fill('Не потеряй этот вопрос');
+  for (const [index, [reason, cooldown]] of [
+    ['ИИ перегружен', 20_000], ['ваш лимит запросов', 2_000], ['бюджет ИИ исчерпан', 30_000],
+    ['Модель не ответила вовремя', 0], ['Модель временно недоступна', 0], ['Старый текст ошибки.', 0],
+    ['Неизвестный ответ API.', 0], ['Поток ответа прерван', 0],
+  ].entries()) {
+    await input.press('Enter');
+    await expect(alert).toContainText(String(reason));
+    await expect(input).toHaveValue('Не потеряй этот вопрос');
+    await expect(input).toBeEnabled();
+    if (Number(cooldown) > 0) {
+      await expect(alert).toContainText('Повтор доступен с');
+      await expect(send).toBeDisabled();
+      await input.press('Enter');
+      await page.clock.fastForward(Number(cooldown) + 10);
+      await expect(send).toBeEnabled();
+    }
+    expect(requests).toBe(index + 1);
+  }
+  await expect(page.getByText('Лишний результат')).toHaveCount(0);
+  await expect(page.getByText('Неполный SSE кадр')).toHaveCount(0);
+  await input.evaluate(field => { const form = (field as HTMLTextAreaElement).form!; form.requestSubmit(); form.requestSubmit(); });
+  await expect(page.getByText('Один готовый ответ.')).toBeVisible();
+  await expect(input).toHaveValue('');
+  await expect(page.locator('.chat-turn .user').getByText('Не потеряй этот вопрос')).toHaveCount(1);
+  expect(requests).toBe(9);
+});
+
+test('чат: зависший запрос ограничен дедлайном и не повторяется', async ({ context, page }) => {
+  await mock(context, []);
+  await context.route(/\/api\/v1\/conversations\/[0-9a-f-]{36}$/, route => {
+    const threadId = new URL(route.request().url()).pathname.split('/').at(-1)!;
+    return route.fulfill({ json: [{ question: 'Запрос с дедлайном', readOnly: false, createdAt: stamp,
+      reply: agentReply(threadId, 'ANSWER', 'Ответ уже был сохранён.') }] });
+  });
+  await page.addInitScript(() => {
+    const upstream = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      if (!String(input).endsWith('/conversations/stream')) return upstream(input, init);
+      const dataset = document.documentElement.dataset;
+      dataset.chatRequests = String(Number(dataset.chatRequests ?? 0) + 1);
+      init?.signal?.addEventListener('abort', () => { dataset.chatAborted = 'true'; }, { once: true });
+      // Simulate a stall before response headers, even if the transport ignores cancellation.
+      return new Promise(() => {});
+    };
+  });
+  await page.goto('/'); await login(page);
+  await page.getByRole('button', { name: 'Чат', exact: true }).click();
+  await page.clock.install();
+  const input = page.getByLabel('Сообщение в чат');
+  await input.fill('Запрос с дедлайном'); await input.press('Enter');
+  await expect(page.getByText('Ждём ответ ИИ… Можно остановить запрос.')).toBeVisible();
+  await page.clock.fastForward(120_001);
+  await expect(page.getByRole('alert')).toContainText('Время ожидания ответа истекло.');
+  await expect(page.getByRole('button', { name: 'Остановить' })).toHaveCount(0);
+  await expect(page.locator('html')).toHaveAttribute('data-chat-aborted', 'true');
+  await expect(page.locator('html')).toHaveAttribute('data-chat-requests', '1');
+  await expect(input).toHaveValue('Запрос с дедлайном');
+  await page.getByRole('button', { name: 'Проверить историю' }).click();
+  await expect(page.getByText('Ответ уже был сохранён.')).toBeVisible();
+  await expect(input).toHaveValue('');
+  await expect(page.locator('html')).toHaveAttribute('data-chat-requests', '1');
 });
 
 test('агент в PWA: RAG, шаги, переход к источнику и точный подсчёт', async ({ context, page }) => {

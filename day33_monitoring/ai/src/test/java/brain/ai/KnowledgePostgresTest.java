@@ -329,6 +329,46 @@ class KnowledgePostgresTest {
         knowledge.chat(owner, new Question(thread, "flower", null), events::add, () -> false);
         assertThat(events).singleElement().satisfies(e -> assertThat(e.text()).contains("недостаточно"));
         assertThat(knowledge.history(owner, thread)).isEmpty();
+        provider.invalid = false;
+        events.clear();
+        knowledge.chat(owner, new Question(thread, "flower", null), events::add, () -> false);
+        assertThat(events.getFirst().citation().quote()).isIn("Ландыш цветок", "Роза цветок");
+    }
+
+    @Test void cacheRevalidatesEvidenceBeforeHitAndEveryThreadSavesItsOwnTurn() {
+        var first = add(owner, "Орбита: окно в среду.", false, false);
+        var foreign = add(other, "Орбита: чужое окно в четверг.", false, false);
+        index(owner, first, 0, first.text(), vector(1, 0, 0));
+        index(other, foreign, 0, foreign.text(), vector(1, 0, 0));
+        var secondThread = UUID.randomUUID();
+        var events = new ArrayList<StreamEvent>();
+        knowledge.chat(owner, new Question(thread, "Орбита", null), events::add, () -> false);
+        var cold = List.copyOf(events);
+        events.clear();
+        knowledge.chat(owner, new Question(secondThread, "Орбита", null), events::add, () -> false);
+        assertThat(events).isEqualTo(cold);
+        assertThat(provider.sent).containsExactly(first.text());
+        assertThat(knowledge.history(owner, thread)).hasSize(2);
+        assertThat(knowledge.history(owner, secondThread)).hasSize(2);
+
+        events.clear();
+        knowledge.chat(other, new Question(thread, "Орбита", null), events::add, () -> false);
+        assertThat(events.getFirst().citation().quote()).isEqualTo(foreign.text());
+        assertThat(provider.sent).containsExactly(first.text(), foreign.text());
+
+        String revised = "Орбита: окно в пятницу.";
+        db.update("UPDATE notes SET version=2,text=?,title='Новое окно' WHERE owner_id=? AND id=?", revised, owner, first.id());
+        new KnowledgeStore(db).replaceIndex(owner, first.id(), 2, List.of(new KnowledgeStore.Chunk(revised, null)));
+        events.clear();
+        knowledge.chat(owner, new Question(thread, "Орбита", null), events::add, () -> false);
+        assertThat(provider.sent).containsExactly(first.text(), foreign.text(), revised);
+        assertThat(events.getFirst().citation()).isEqualTo(new brain.api.Citation(first.id(), 2L, "Новое окно", revised));
+
+        changeToPrivate(owner, first);
+        events.clear();
+        knowledge.chat(owner, new Question(thread, "Орбита", null), events::add, () -> false);
+        assertThat(provider.sent).hasSize(3);
+        assertThat(events).singleElement().satisfies(e -> assertThat(e.citation()).isNull());
     }
 
     @Test void relatedRanksMeaningNotSharedWordsAndUsesLatePassages() {

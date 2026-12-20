@@ -1,4 +1,8 @@
-import { ApiError, BrainApi, type Session, type StreamEvent, type Transport } from '../../contract/generated/ts/api';
+import { ApiError, BrainApi, type ConversationRequest, type Session, type StreamEvent, type Transport } from '../../contract/generated/ts/api';
+
+export class ConversationHttpError extends ApiError {
+  constructor(status: number, problem: ApiError['problem'], readonly retryAfter: string | null) { super(status, problem); }
+}
 
 const OWNER = 'second-brain:account';
 const SIGNED_OUT = 'second-brain:signout-pending';
@@ -128,6 +132,21 @@ export function accountApi(owner: string) {
     return second;
   };
   return Object.assign(new BrainApi(authorized), {
+    // The generated client intentionally does not expose response headers on Problem.
+    async conversationStream(body: ConversationRequest, signal?: AbortSignal): Promise<Response> {
+      const response = await authorized('/api/v1/conversations/stream', {
+        method: 'POST', headers: { Accept: 'text/event-stream', 'Content-Type': 'application/json' },
+        body: JSON.stringify(body), signal, redirect: 'error',
+      });
+      if (!response.ok) {
+        const problem = await response.json().catch(() => undefined);
+        throw new ConversationHttpError(response.status, {
+          code: typeof problem?.code === 'string' ? problem.code : 'HTTP',
+          message: typeof problem?.message === 'string' ? problem.message : '',
+        }, response.headers.get('Retry-After'));
+      }
+      return response;
+    },
     async hybridSearch(body: HybridRequest, signal: AbortSignal): Promise<HybridHit[]> {
       const response = await authorized('/api/v1/search/hybrid', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal,
@@ -138,7 +157,7 @@ export function accountApi(owner: string) {
   });
 }
 
-export async function stream<Event = StreamEvent>(response: Response, receive: (event: Event) => boolean | void) {
+export async function stream<Event = StreamEvent>(response: Response, receive: (event: Event) => boolean | void, flushEof = true) {
   const reader = response.body?.getReader();
   if (!reader) throw new Error('Empty stream');
   const decoder = new TextDecoder();
@@ -160,7 +179,7 @@ export async function stream<Event = StreamEvent>(response: Response, receive: (
         if (line(rest.slice(0, cut)) === false) return;
         rest = rest.slice(cut + 1);
       }
-      if (done) { if (!rest || line(rest) !== false) line(''); break; }
+      if (done) { if (flushEof && (!rest || line(rest) !== false)) line(''); break; }
     }
   } finally { void reader.cancel().catch(() => undefined); reader.releaseLock(); }
 }

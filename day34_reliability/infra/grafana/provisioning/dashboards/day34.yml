@@ -1,0 +1,11 @@
+apiVersion: 1
+providers:
+  - name: Day 34
+    folder: Second Brain
+    orgId: 1
+    type: file
+    allowUiUpdates: false
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    options:
+      path: /opt/day34/dashboards

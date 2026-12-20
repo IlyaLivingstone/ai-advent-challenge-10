@@ -7,5 +7,10 @@ import jakarta.validation.constraints.*;
 public record Problem(
     @NotNull String code,
     @NotNull String message,
-    Note current
-) {}
+    Note current,
+    Integer retryAfterSeconds
+) {
+    public Problem(String code, String message, Note current) {
+        this(code, message, current, null);
+    }
+}

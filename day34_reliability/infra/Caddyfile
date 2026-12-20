@@ -1,0 +1,22 @@
+:80 {
+	@internal path /internal /internal/* /actuator /actuator/* /metrics /metrics/*
+	handle @internal {
+		respond 404
+	}
+
+	# Не переписывать URI, включая /api/v1/events и /api/v1/chat.
+	@api path /api/v1 /api/v1/*
+	handle @api {
+		reverse_proxy api:8080 {
+			flush_interval -1
+		}
+	}
+	@otherApi path /api /api/*
+	handle @otherApi {
+		respond 404
+	}
+
+	handle {
+		reverse_proxy web:8081
+	}
+}

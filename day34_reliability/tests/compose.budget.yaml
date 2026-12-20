@@ -1,0 +1,4 @@
+services:
+  api:
+    environment:
+      BRAIN_LLM_DAILY_BUDGET_USD: '0.000001'

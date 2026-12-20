@@ -1,0 +1,4 @@
+services:
+  api:
+    environment:
+      DEEPSEEK_API_KEY: ''

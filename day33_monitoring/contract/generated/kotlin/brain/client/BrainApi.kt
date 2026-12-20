@@ -28,7 +28,8 @@ data class Session(
 data class Problem(
     val code: String,
     val message: String,
-    val current: Note? = null
+    val current: Note? = null,
+    val retryAfterSeconds: Int? = null
 )
 
 data class Info(
@@ -136,7 +137,9 @@ data class StreamEvent(
     val type: EventType,
     val text: String? = null,
     val citation: Citation? = null,
-    val cursor: Long? = null
+    val cursor: Long? = null,
+    val code: String? = null,
+    val retryAfterSeconds: Int? = null
 )
 
 enum class EventType { delta, source, done, error, change }
@@ -193,7 +196,9 @@ data class ConversationEvent(
     val text: String? = null,
     val step: AgentStep? = null,
     val citation: Citation? = null,
-    val reply: AgentReply? = null
+    val reply: AgentReply? = null,
+    val code: String? = null,
+    val retryAfterSeconds: Int? = null
 )
 
 enum class AgentStatus { ANSWER, CLARIFY, PROPOSAL, CONFIRMED, CANCELLED, ERROR }
