@@ -642,13 +642,71 @@ class ToolAgentTest {
         responses.add(calls(call("first", "count_tasks", "{}"), call("unexpected", "delete_task", "{}")));
         assertThat(agent.run(List.of(), "Есть ли задачи?", TODAY, (name, args) -> fail("unexpected tool")).status())
                 .isEqualTo(AgentStatus.ERROR);
-        for (int i = 0; i < 7; i++) responses.add(calls(call("call-" + i, "count_tasks", "{}")));
+        responses.add(calls(call("a", "count_tasks", "{}"), call("b", "count_tasks", "{\"done\":true}"),
+                call("c", "count_tasks", "{\"done\":false}"), call("d", "list_tasks", "{}"),
+                call("e", "list_tasks", "{\"done\":true}"), call("f", "list_tasks", "{\"done\":false}")));
+        responses.add(calls(call("g", "count_tasks", "{}")));
         assertThat(agent.run(List.of(), "Есть ли задачи?", TODAY, (name, args) -> {
             operations.add(name);
             return "{\"ok\":true,\"count\":1}";
         }).status()).isEqualTo(AgentStatus.ERROR);
         assertThat(operations).hasSize(6);
         assertThat(requests.getLast().has("tools")).isFalse();
+    }
+
+    @Test void afterTwoOneTwoTaskReadsFinalRequestCannotAskForAnotherBatch() {
+        responses.add(calls(call("a", "list_tasks", "{}"), call("b", "count_tasks", "{}")));
+        responses.add(calls(call("c", "list_tasks", "{\"done\":false}")));
+        responses.add(calls(call("d", "list_tasks", "{\"priority\":1}"), call("e", "list_tasks", "{\"priority\":2}")));
+        responses.add(result("ANSWER", "Сначала «Сборка»."));
+        var reply = agent.run(List.of(), "Распредели работы", TODAY, (name, args) -> {
+            operations.add(name);
+            return "{\"ok\":true,\"count\":1,\"tasks\":[{\"title\":\"Сборка\"}]}";
+        });
+        assertThat(reply.status()).isEqualTo(AgentStatus.ANSWER);
+        assertThat(operations).hasSize(5);
+        assertThat(requests).hasSize(4);
+        assertThat(requests.getLast().has("tools")).isFalse();
+        assertThat(requests.getLast().has("tool_choice")).isFalse();
+        assertThat(requests.getLast().at("/messages/0/content").asText()).contains("Инструменты больше недоступны");
+    }
+
+    @Test void repeatedReadsReuseSuccessfulResultsPerTurnWithFreshProtocolIds() {
+        String filter = "{\"query\":\"макет\",\"done\":false}";
+        String reordered = "{ \"done\": false, \"query\": \"макет\" }";
+        String data = "{\"ok\":true,\"tasks\":[]}";
+        responses.add(calls(call("a", "list_tasks", filter), call("b", "list_tasks", reordered)));
+        responses.add(calls(call("c", "list_tasks", filter)));
+        responses.add(result("ANSWER", "Нет задач."));
+        Agent.Tools tools = (name, args) -> { operations.add(name); return data; };
+        assertThat(agent.run(List.of(), "Проверка", TODAY, tools).status()).isEqualTo(AgentStatus.ANSWER);
+        assertThat(operations).containsExactly("list_tasks");
+        assertThat(requests).hasSize(3);
+        assertTool(requests.getLast(), 3, "a", data);
+        assertTool(requests.getLast(), 4, "b", data);
+        assertTool(requests.getLast(), 6, "c", data);
+        assertThat(requests.getLast().has("tools")).isFalse();
+        responses.add(calls(call("a", "list_tasks", filter)));
+        responses.add(result("ANSWER", "Нет задач."));
+        assertThat(agent.run(List.of(), "Ещё раз", TODAY, tools).status()).isEqualTo(AgentStatus.ANSWER);
+        assertThat(operations).hasSize(2);
+    }
+
+    @Test void oversizedFollowUpIsSkippedAsAWholeWithoutInventingToolResults() {
+        responses.add(calls(call("a", "list_tasks", "{}"), call("b", "count_tasks", "{}"),
+                call("c", "list_tasks", "{\"done\":true}"), call("d", "list_tasks", "{\"done\":false}")));
+        responses.add(calls(call("e", "count_tasks", "{\"done\":false}"), call("f", "count_tasks", "{\"done\":true}"),
+                call("g", "search_notes", "{\"query\":\"макет\"}")));
+        responses.add(result("CLARIFY", "Какой срок?"));
+        var reply = agent.run(List.of(), "Проверка", TODAY, (name, args) -> {
+            operations.add(name);
+            return "{\"ok\":true,\"count\":1}";
+        });
+        assertThat(reply.status()).isEqualTo(AgentStatus.CLARIFY);
+        assertThat(operations).hasSize(4);
+        assertThat(requests).hasSize(3);
+        assertThat(requests.getLast().has("tools")).isFalse();
+        assertThat(requests.getLast().path("messages").size()).isEqualTo(7);
     }
 
     @Test void turnDeadlineAlsoBoundsSlowHttpBody() {
