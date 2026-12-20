@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -166,14 +167,26 @@ final class AgentTurnTools implements Agent.Tools {
         var due = date(args);
         var filter = new TaskStore.AgentFilter(text(args, "query", 1000, false), noteId, bool(args, "done"),
                 due, priority(args));
-        boolean countOnly = name.equals("count_tasks");
-        var result = tasks.agentTasks(owner, filter, countOnly ? 0 : 10);
-        if (countOnly) {
-            steps.add(new AgentStep(name, "Всего задач по фильтру: " + result.count(), true));
-            return encode(Map.of("ok", true, "count", result.count()));
+        if (name.equals("count_tasks")) {
+            long count = tasks.agentTasks(owner, filter, null);
+            steps.add(new AgentStep(name, "Всего задач по фильтру: " + count, true));
+            return encode(Map.of("ok", true, "count", count));
         }
         var found = new ArrayList<Map<String, Object>>();
-        for (var task : result.tasks()) {
+        var notes = new HashSet<UUID>();
+        // Account for JSON escaping without re-serializing all previous pages for every row.
+        class Budget {
+            int remaining = MAX_RESULT;
+            boolean fits(long total, Map<String, Object> item) {
+                if (found.isEmpty()) remaining -= encode(Map.of("ok", true, "count", total, "tasks", List.of())).length();
+                else remaining--; // comma
+                remaining -= encode(item).length();
+                return remaining >= 0;
+            }
+        }
+        var budget = new Budget();
+        long count = tasks.agentTasks(owner, filter, (total, task) -> {
+            checkCancelled();
             var item = new LinkedHashMap<String, Object>();
             item.put("id", task.id());
             item.put("title", task.title());
@@ -181,17 +194,19 @@ final class AgentTurnTools implements Agent.Tools {
             item.put("done", task.done());
             item.put("priority", task.priority());
             if (task.noteId() != null) item.put("noteId", task.noteId());
+            if (!budget.fits(total, item)) return false;
             found.add(item);
-            if (encode(Map.of("ok", true, "count", result.count(), "tasks", found)).length() > MAX_RESULT) {
-                found.removeLast();
-                break;
-            }
-            linked(task.noteId());
+            if (task.noteId() != null) notes.add(task.noteId());
             remember(taskVersions, task.id(), task.version());
             candidate(task.id(), "task", task.title());
+            return true;
+        });
+        for (var id : notes) {
+            checkCancelled();
+            linked(id);
         }
-        steps.add(new AgentStep(name, "Показано задач: " + found.size() + " из " + result.count(), true));
-        return encode(Map.of("ok", true, "count", result.count(), "tasks", found));
+        steps.add(new AgentStep(name, "Показано задач: " + found.size() + " из " + count, true));
+        return encode(Map.of("ok", true, "count", count, "tasks", found));
     }
 
     private static boolean knownTool(String name) {

@@ -1149,7 +1149,7 @@ class PostgresApiTest {
         var filter = Map.of("query", "ПРОВЕРИТЬ", "done", false, "dueDate", "2031-02-05", "priority", "HIGH");
         var listed = toolResult(turn(owner, thread, script("ANSWER", call("list_tasks", filter))));
         assertEquals(13, listed.path("count").asInt());
-        assertEquals(10, listed.path("tasks").size());
+        assertEquals(13, listed.path("tasks").size());
         assertFalse(listed.toString().contains(hiddenTask.toString()));
         assertFalse(listed.toString().contains(hiddenDescription));
         assertEquals(0, toolResult(turn(owner, thread, script("ANSWER", call("count_tasks", Map.of("query", hiddenDescription)))))
@@ -1165,6 +1165,40 @@ class PostgresApiTest {
         decide(owner, thread, proposal, AgentDecision.CONFIRM).andExpect(status().isConflict());
         assertEquals(0, toolResult(turn(owner, thread, script("ANSWER", call("count_tasks", filter)))).path("count").asInt());
         taskCount(owner, 15);
+    }
+
+    @Test void taskPagesShareOneStepAndStopBeforeTheEncodedResultLimit() throws Exception {
+        var owner = UUID.fromString(account().path("userId").asText());
+        var store = context.getBean(TaskStore.class);
+        var tools = new AgentTurnTools(owner, null, "План", store, context.getBean(AgentSources.class),
+                () -> null, json, AgentSources.Versions.empty());
+        var ids = new java.util.HashSet<String>();
+        for (int i = 0; i < 11; i++) {
+            var id = UUID.randomUUID();
+            ids.add(id.toString());
+            store.save(owner, id, UUID.randomUUID(), new TaskWrite(0L, "Дело " + i, null, null, TaskPriority.HIGH, false, null));
+        }
+        db.update("UPDATE tasks SET updated_at=now() WHERE owner_id=?", owner);
+        var listed = json.readTree(tools.call("list_tasks", "{\"done\":false}"));
+        assertEquals(11, listed.path("count").asInt());
+        assertEquals(11, listed.path("tasks").size());
+        for (var item : listed.path("tasks")) assertTrue(ids.remove(item.path("id").asText()));
+        assertTrue(ids.isEmpty());
+        assertEquals(1, tools.steps().size());
+        assertEquals("Показано задач: 11 из 11", tools.steps().getFirst().summary());
+        for (int i = 0; i < 90; i++) {
+            store.save(owner, UUID.randomUUID(), UUID.randomUUID(), new TaskWrite(0L,
+                    "Дело " + i + "\\\"".repeat(90), null, null, TaskPriority.HIGH, false, null));
+        }
+        var raw = tools.call("list_tasks", "{}");
+        var large = json.readTree(raw);
+        assertTrue(raw.length() <= 19_000);
+        assertEquals(101, large.path("count").asInt());
+        int shown = large.path("tasks").size();
+        assertTrue(shown > 10 && shown < 90);
+        assertEquals(2, tools.steps().size());
+        assertEquals("Показано задач: " + shown + " из 101", tools.steps().getLast().summary());
+        assertEquals(11 + shown, tools.versions().tasks().size());
     }
 
     @Test void agentFollowUpKeepsScopedCandidatesAndEvictsStaleHistory() throws Exception {

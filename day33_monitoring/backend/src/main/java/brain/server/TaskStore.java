@@ -13,8 +13,10 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.BiPredicate;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -23,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class TaskStore {
     record AgentFilter(String query, UUID noteId, Boolean done, LocalDate dueDate, TaskPriority priority) {}
-    record AgentTasks(long count, List<UserTask> tasks) {}
+    private static final int AGENT_PAGE_SIZE = 10;
     private record Request(UUID task, String operation, byte[] fingerprint) {}
     private record Fingerprint(UUID id, String operation, long baseVersion, TaskWrite body) {}
     private record Row(long cursor, UUID id, long version, UserTask task, boolean removed) {}
@@ -55,7 +57,7 @@ class TaskStore {
     }
 
     @Transactional(readOnly = true, timeout = 3)
-    public AgentTasks agentTasks(UUID owner, AgentFilter filter, int limit) {
+    public long agentTasks(UUID owner, AgentFilter filter, BiPredicate<Long, UserTask> accept) {
         var where = new StringBuilder(AGENT_VISIBLE);
         var args = new ArrayList<Object>();
         args.add(owner);
@@ -68,21 +70,24 @@ class TaskStore {
         if (filter.done() != null) { where.append(" AND t.done=?"); args.add(filter.done()); }
         if (filter.dueDate() != null) { where.append(" AND t.due_date=?"); args.add(filter.dueDate()); }
         if (filter.priority() != null) { where.append(" AND t.priority=?"); args.add(filter.priority().name()); }
-        if (limit == 0) {
-            return new AgentTasks(db.queryForObject("SELECT count(*) " + where, Long.class, args.toArray()), List.of());
+        if (accept == null) {
+            return db.queryForObject("SELECT count(*) " + where, Long.class, args.toArray());
         }
-        // One statement keeps the exact count and the limited list on the same snapshot.
-        args.add(limit);
-        return db.query("SELECT t.*, count(*) OVER () AS total " + where + " ORDER BY t.updated_at DESC,t.id LIMIT ?",
-                rs -> {
-                    var result = new ArrayList<UserTask>();
-                    long count = 0;
-                    while (rs.next()) {
-                        if (result.isEmpty()) count = rs.getLong("total");
-                        result.add(read(rs, result.size()).task());
-                    }
-                    return new AgentTasks(count, List.copyOf(result));
-                }, args.toArray());
+        // PostgreSQL fetches cursor pages in this transaction, all on the same snapshot as the count.
+        String sql = "SELECT t.*, count(*) OVER () AS total " + where + " ORDER BY t.updated_at DESC,t.id";
+        return db.query(sql, ps -> {
+            ps.setFetchSize(AGENT_PAGE_SIZE);
+            for (int i = 0; i < args.size(); i++) ps.setObject(i + 1, args.get(i));
+        }, rs -> {
+            var seen = new HashSet<UUID>();
+            long count = 0;
+            while (rs.next()) {
+                if (seen.isEmpty()) count = rs.getLong("total");
+                var task = read(rs, seen.size()).task();
+                if (seen.add(task.id()) && !accept.test(count, task)) break;
+            }
+            return count;
+        });
     }
 
     @Transactional
