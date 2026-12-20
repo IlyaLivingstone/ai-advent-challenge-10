@@ -208,6 +208,10 @@ final class AgentCompletions {
                     reply = validated(choice.path("message"), choice.path("finish_reason").asText());
                 }
                 if (!agent) body_chars.check(reply.message().path("content").asText("").length());
+                // JSON mode can replace non-JSON output with spaces even on finish_reason=stop.
+                if (call.operation() == LlmTelemetry.Operation.agent_chat && !reply.refused()
+                        && reply.message().path("tool_calls").size() == 0
+                        && reply.message().path("content").asText("").isBlank()) throw new EmptyChatReplyException();
                 sample.status = reply.refused() ? LlmTelemetry.Status.error : LlmTelemetry.Status.success;
                 sample.error = reply.refused() ? refused : null;
                 return new Reply(reply.message(), reply.refused(), sample.id);
@@ -226,6 +230,10 @@ final class AgentCompletions {
             } else if (sample != null) {
                 sample.error = switch (invalid) {
                     case WireFailure wire -> wire.type;
+                    case EmptyChatReplyException empty -> {
+                        sample.detail = invalid_answer;
+                        yield invalid_response;
+                    }
                     case ChatLengthException truncated -> {
                         sample.detail = invalid_finish_reason;
                         yield invalid_response;
@@ -247,6 +255,7 @@ final class AgentCompletions {
             if (guarded && invalid instanceof ExecutionException) throw new WireFailure(
                     invalid.getCause() instanceof java.net.http.HttpTimeoutException ? timeout : transport);
             if (sample != null && sample.overflow != null) throw sample.overflow;
+            if (invalid instanceof EmptyChatReplyException empty) throw empty;
             if (invalid instanceof ChatLengthException truncated && call.operation() == LlmTelemetry.Operation.agent_chat)
                 throw truncated;
             if (sample != null && sample.detail != null) throw invalid(sample.detail);

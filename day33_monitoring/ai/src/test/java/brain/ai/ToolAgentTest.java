@@ -685,6 +685,14 @@ class ToolAgentTest {
         assertThat(requests.getLast().has("tools")).isFalse();
         assertThat(requests.getLast().has("tool_choice")).isFalse();
         assertThat(requests.getLast().at("/messages/0/content").asText()).contains("Инструменты больше недоступны");
+        var messages = requests.getLast().path("messages");
+        assertThat(messages.size()).isEqualTo(2);
+        assertThat(messages.toString()).doesNotContain("reasoning_content", "tool_calls", "create_task");
+        var input = AiAnswers.object(messages.at("/1/content").asText());
+        assertThat(input.path("question").asText()).isEqualTo("Распредели работы");
+        assertThat(input.path("results").size()).isEqualTo(5);
+        assertThat(input.at("/results/4/filters/priority").asInt()).isEqualTo(2);
+        assertThat(input.at("/results/4/data/tasks/0/title").asText()).isEqualTo("Сборка");
     }
 
     @Test void repeatedReadsReuseSuccessfulResultsPerTurnWithFreshProtocolIds() {
@@ -698,9 +706,11 @@ class ToolAgentTest {
         assertThat(agent.run(List.of(), "Проверка", TODAY, tools).status()).isEqualTo(AgentStatus.ANSWER);
         assertThat(operations).containsExactly("list_tasks");
         assertThat(requests).hasSize(3);
-        assertTool(requests.getLast(), 3, "a", data);
-        assertTool(requests.getLast(), 4, "b", data);
-        assertTool(requests.getLast(), 6, "c", data);
+        assertTool(requests.get(1), 3, "a", data);
+        assertTool(requests.get(1), 4, "b", data);
+        var results = AiAnswers.object(requests.getLast().at("/messages/1/content").asText()).path("results");
+        assertThat(results.size()).isEqualTo(1);
+        assertThat(results.at("/0/data")).isEqualTo(AiAnswers.object(data));
         assertThat(requests.getLast().has("tools")).isFalse();
         responses.add(calls(call("a", "list_tasks", filter)));
         responses.add(result("ANSWER", "Нет задач."));
@@ -722,7 +732,9 @@ class ToolAgentTest {
         assertThat(operations).hasSize(4);
         assertThat(requests).hasSize(3);
         assertThat(requests.getLast().has("tools")).isFalse();
-        assertThat(requests.getLast().path("messages").size()).isEqualTo(7);
+        var results = AiAnswers.object(requests.getLast().at("/messages/1/content").asText()).path("results");
+        assertThat(results.size()).isEqualTo(4);
+        assertThat(results.toString()).doesNotContain("макет");
     }
 
     @Test void turnDeadlineAlsoBoundsSlowHttpBody() {
@@ -800,6 +812,43 @@ class ToolAgentTest {
         assertThat(result.status()).isEqualTo(AgentStatus.ANSWER);
         assertThat(result.text()).isEqualTo("Найден «Маяк».");
         assertThat(requests).hasSize(3);
+    }
+
+    @Test void stopWithWhitespaceAfterFiveReadsIsAnErrorNotAnotherModelCall() {
+        responses.add(calls(call("a", "list_tasks", "{}"), call("b", "count_tasks", "{}")));
+        responses.add(calls(call("c", "count_tasks", "{\"done\":true}"), call("d", "count_tasks", "{\"done\":false}"),
+                call("e", "list_tasks", "{\"done\":false}")));
+        responses.add(chunk("\n\n") + chunk(" ".repeat(150)) + END);
+        assertThatThrownBy(() -> agent.run(List.of(), "Приоритеты?", TODAY, new Agent.Tools() {
+            @Override public String call(String name, String args) { return "{\"ok\":true,\"tasks\":[],\"count\":0}"; }
+            @Override public void delta(String text) { fail("blank delta"); }
+        })).isInstanceOf(EmptyChatReplyException.class);
+        assertThat(requests).hasSize(3);
+        assertThat(requests.getLast().has("tools")).isFalse();
+        assertThat(attempts.getLast().errorType()).isEqualTo(LlmTelemetry.Error.invalid_response);
+        assertThat(attempts.getLast().errorDetail()).isEqualTo("invalid_answer");
+    }
+
+    @Test void onlyUnambiguousPublicKeysCanBeNormalizedBeforeFullVerification() {
+        var deltas = new ArrayList<String>();
+        var tools = new Agent.Tools() {
+            @Override public String call(String name, String args) { return fail("unexpected tool"); }
+            @Override public void delta(String text) { deltas.add(text); }
+        };
+        for (var bad : List.of("{\"Status\":\"ANSWER\",\"Parts\":[\"«Подмена»\"]}",
+                "{\"Status\":\"ANSWER\",\"Parts\":[\"https://example.test\"]}",
+                "{\"Status\":\"ANSWER\",\"status\":\"ANSWER\",\"Parts\":[\"Текст\"]}",
+                "{\"Status\":\"ANSWER\",\"Parts\":\"А\",\"Parts\":\"Б\"}",
+                "{\"Status\":\"PROPOSAL\",\"Parts\":[\"Текст\"]}",
+                "{\"Status\":\"ANSWER\",\"Parts\":[\"Текст\"],\"sources\":[]}",
+                "{\"parts\":[\"А\"]}", "{\"status\":false}", "{\"status\":\"UNKNOWN\"}", "{} {}")) {
+            responses.add(chunk(bad) + END);
+            assertThat(agent.run(List.of(), "План?", TODAY, tools).status()).isEqualTo(AgentStatus.ERROR);
+        }
+        assertThat(deltas).isEmpty();
+        responses.add(chunk("{\"Status \":\"answer\",\"PARTS\":[\"План.\"]}") + END);
+        assertThat(agent.run(List.of(), "План?", TODAY, tools).status()).isEqualTo(AgentStatus.ANSWER);
+        assertThat(deltas).containsExactly("План.");
     }
 
     @Test void planAfterFiveReadsAcceptsOneVerifiedParagraph() {
