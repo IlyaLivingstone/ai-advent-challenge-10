@@ -226,6 +226,10 @@ final class AgentCompletions {
             } else if (sample != null) {
                 sample.error = switch (invalid) {
                     case WireFailure wire -> wire.type;
+                    case ChatLengthException truncated -> {
+                        sample.detail = invalid_finish_reason;
+                        yield invalid_response;
+                    }
                     case ExecutionException execution -> execution.getCause() instanceof java.net.http.HttpTimeoutException ? timeout : transport;
                     case ResponseSizeException overflow -> {
                         sample.detail = response_too_large;
@@ -243,6 +247,8 @@ final class AgentCompletions {
             if (guarded && invalid instanceof ExecutionException) throw new WireFailure(
                     invalid.getCause() instanceof java.net.http.HttpTimeoutException ? timeout : transport);
             if (sample != null && sample.overflow != null) throw sample.overflow;
+            if (invalid instanceof ChatLengthException truncated && call.operation() == LlmTelemetry.Operation.agent_chat)
+                throw truncated;
             if (sample != null && sample.detail != null) throw invalid(sample.detail);
             throw failure();
         } finally {
@@ -321,6 +327,7 @@ final class AgentCompletions {
         if (!message.path("role").asText().equals("assistant")) throw invalid(invalid_response_structure);
         if (message.path("refusal").isTextual() && !message.path("refusal").asText().isBlank())
             return new Reply(message, true);
+        if (reason.equals("length")) throw new ChatLengthException();
         if (!reason.equals("stop") && !reason.equals("tool_calls")) throw invalid(invalid_finish_reason);
         var calls = message.path("tool_calls");
         if (!calls.isMissingNode() && !calls.isNull() && !calls.isArray()) throw invalid(invalid_tool_call);
