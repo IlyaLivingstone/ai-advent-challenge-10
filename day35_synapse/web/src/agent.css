@@ -1,0 +1,100 @@
+.workspace-screen[hidden] { display: none; }
+.agent-layout .chat-heading { position: relative; }
+.chat-turn { display: flex; flex-direction: column; gap: .75rem; min-width: 0; }
+.chat-filter[data-active=true], .chat-heading .actions button[aria-expanded=true] { color: var(--accent); background: var(--soft); }
+.chat-examples { display: flex; flex-wrap: wrap; justify-content: center; gap: .45rem; margin-top: .8rem; }
+.chat-examples button { font-size: .9rem; }
+.chat-history { position: absolute; z-index: 4; top: calc(100% + 4px); right: 8px; width: min(365px, calc(100% - 16px)); max-height: 50dvh; overflow: auto; padding: .65rem; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shade); }
+.history-heading { display: flex; align-items: center; justify-content: space-between; }
+.history-row { display: grid; width: 100%; justify-content: stretch; text-align: left; overflow-wrap: anywhere; margin: .25rem 0; }
+.history-row[aria-current] { border-color: var(--accent); background: var(--soft); }
+.history-row time { font-size: .8rem; color: var(--muted); }
+.agent-layout .bubble { overflow-wrap: anywhere; }
+.agent-steps, .agent-proposal { margin-top: .75rem; padding: .65rem .75rem; border: 1px solid var(--line); border-radius: 8px; }
+.agent-steps summary { cursor: pointer; font-weight: 700; }
+.agent-steps ol { margin: .25rem 0 0; padding-left: 1.25rem; }
+.agent-steps li + li { margin-top: .35rem; }
+.agent-steps li > span { font-size: .83em; }
+.agent-proposal { background: var(--panel); }
+.agent-proposal h2 { margin-bottom: .2rem; }
+.agent-fields { margin: .5rem 0; }
+.agent-fields > div { display: grid; gap: .15rem .5rem; padding: .3rem .4rem; border-top: 1px solid var(--line); }
+.agent-fields > .changed { background: var(--soft); }
+.agent-fields.comparing > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.agent-fields dt { grid-column: 1 / -1; color: var(--muted); font-size: .82em; font-weight: 700; }
+.agent-fields dd { margin: 0; white-space: pre-wrap; }
+.agent-fields small { display: block; }
+.agent-buttons { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .55rem; }
+.agent-saved { padding-left: 1.3rem; margin: .4rem 0 0; }
+.agent-saved li::marker { color: var(--accent); }
+.agent-note { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; margin: .75rem 0; }
+.agent-note > label { display: grid; gap: .25rem; min-width: 0; font-size: .9rem; font-weight: 600; }
+.agent-note :is(input:not([type=checkbox]),textarea) { width: 100%; min-width: 0; min-height: 44px; padding: .5rem; font-family: inherit; font-size: 16px; font-weight: 400; line-height: 1.35; resize: vertical; }
+.agent-note-task { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: start; margin-left: -6px; }
+.agent-note-task label { display: grid; place-items: center; min-height: 44px; cursor: pointer; }
+.agent-note-task input[type=checkbox] { width: 21px; height: 21px; accent-color: var(--accent); }
+.agent-note-task small { grid-column: 2; color: var(--muted); white-space: pre-wrap; }
+.agent-note-task:has(input:not(:checked)) textarea { text-decoration: line-through; color: var(--muted); }
+.agent-note ~ .agent-buttons button.primary { flex-basis: 100%; min-width: 0; white-space: normal; }
+.group-proposal { width: min(100%, 38rem); }
+.group-proposal .agent-proposal > p { font-size: .88rem; color: var(--muted); }
+.agent-change { margin: .6rem 0; border-top: 1px solid var(--line); }
+.agent-change label.check { display: flex; align-items: center; gap: .65rem; min-height: 44px; cursor: pointer; }
+.agent-change input[type=checkbox] { width: 20px; height: 20px; }
+.agent-change strong { font-size: 1.03rem; color: var(--text); }
+.agent-change .agent-fields { margin: 0; font-size: .94rem; }
+.agent-change .agent-fields > div { border: none; border-radius: 6px; padding: .3rem .6rem; }
+.agent-change .agent-fields dd:last-child { color: var(--accent); font-weight: 600; }
+.agent-change .agent-fields dd small { font-weight: 400; }
+@media (max-width: 740px) {
+  /* iOS standalone can keep dvh one status bar short after keyboard dismissal.
+     Use the large CSS viewport in normal flow, never a fixed screen-height box. */
+  .app-shell[data-ios-standalone]:not(.keyboard-open) { height: 100lvh; }
+  .app-shell.chat-open {
+    padding-top: env(safe-area-inset-top);
+    background: var(--panel);
+  }
+  .app-shell.chat-open .mobile-top, .app-shell.chat-open .app-bar, .chat-open.keyboard-open .bottom-nav { display: none; }
+  .app-shell.chat-open.keyboard-open {
+    position: fixed; inset: var(--chat-offset, 0) 0 auto; height: var(--chat-height, 100dvh);
+  }
+  .agent-layout .chat-heading { display: flex; justify-content: space-between; align-items: center; background: var(--panel); padding: 3px 8px 3px 15px; flex: none; }
+  .agent-layout .heading { padding: 0; display: flex; align-items: center; gap: 10px; }
+  .agent-layout .heading h1 { font-size: 1.25rem; letter-spacing: -.025em; }
+  .agent-layout .heading p, .agent-layout .actions button span { display: none; }
+  .agent-layout .chat-heading .actions { margin: 0; padding: 0; gap: 0; flex-wrap: nowrap; }
+  .agent-layout .chat-heading .actions button { width: 44px; min-height: 44px; border: 0; border-radius: 50%; color: var(--accent); }
+  .agent-layout .chat-heading .actions button:not([aria-expanded=true]):not([data-active=true]) { background: transparent; }
+  .agent-layout .actions svg { width: 22px; height: 22px; }
+  .agent-layout .chat-status { background: none; border: 0; padding: 0; color: var(--muted); font-size: .8rem; gap: 5px; }
+  .agent-layout .chat-status .dot { width: 7px; height: 7px; }
+  .agent-layout .chat-filters { top: 54px; max-height: calc(100% - 60px); z-index: 4; }
+  .agent-layout .chat-filters input { font-size: 16px; }
+  .agent-layout .chat-history { max-height: min(60dvh, calc(var(--chat-height, 100dvh) - 125px)); }
+  .agent-layout .messages { padding: 12px 10px; gap: 14px; overscroll-behavior: contain; background: var(--bg); }
+  .agent-layout .chat-turn { gap: 9px; }
+  .agent-layout .chat-turn .bubble { padding: 9px 13px; max-width: 93%; line-height: 1.4; font-size: 16px; border-radius: 17px 17px 17px 5px; }
+  .agent-layout .chat-turn .user { border-radius: 17px 17px 5px; }
+  .agent-layout .user .eyebrow { display: none; }
+  .agent-layout .chat-turn .group-proposal { max-width: 100%; }
+  .agent-layout .agent-steps { border: none; margin-top: 5px; padding: 0; font-size: .9rem; color: var(--muted); }
+  .agent-layout .agent-steps summary { padding: 5px 0; font-weight: 550; }
+  .agent-layout .agent-proposal { padding: .7rem; margin-top: 6px; border-radius: 12px; }
+  .agent-layout .agent-buttons button { flex: 1 0 auto; min-height: 44px; padding-inline: .5rem; font-size: .94rem; border-radius: 12px; }
+  .agent-layout textarea:disabled { opacity: .8; }
+  .agent-layout .chat-main .chat-compose { margin: 0; padding: 6px 8px; width: 100%; max-width: none; }
+}
+
+.agent-layout .chat-compose { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: end; gap: 5px; padding-block: 10px; background: var(--panel); }
+.agent-layout .chat-compose > p, .agent-layout .mode-indicator { grid-column: 1 / -1; margin: 0; padding: 0 6px; line-height: 1.3; font-size: .88rem; }
+.agent-layout .mode-indicator { color: var(--accent); }
+.agent-layout .chat-read-only { align-self: end; position: relative; justify-content: center; width: 44px; height: 44px; color: var(--muted); border-radius: 50%; }
+.agent-layout .chat-read-only input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.agent-layout .chat-read-only:focus-within { outline: 2px solid var(--accent); }
+.agent-layout .chat-read-only:has(:checked) { color: var(--accentText); background: var(--bright); }
+.agent-layout .chat-read-only svg, .agent-layout .compose-tools button svg { display: block; width: 22px; height: 22px; }
+.agent-layout .chat-compose textarea { resize: none; min-height: 44px; max-height: min(140px, 30dvh); padding: 10px 14px; border-radius: 22px; font-size: 16px; line-height: 22px; }
+.agent-layout .chat-compose textarea:focus { outline: none; border-color: var(--accent); }
+.agent-layout .chat-compose .compose-tools { padding: 0; margin: 0; }
+.agent-layout .compose-tools button { border-radius: 50%; padding: 0; width: 44px; min-height: 44px; }
+.agent-layout .compose-tools button.primary svg { transform: rotate(-90deg); stroke-width: 2.2; }
