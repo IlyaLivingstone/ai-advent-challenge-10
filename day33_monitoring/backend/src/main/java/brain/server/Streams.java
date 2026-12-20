@@ -6,6 +6,8 @@ import brain.api.ConversationEvent;
 import brain.api.ConversationEventType;
 import brain.api.EventType;
 import brain.api.StreamEvent;
+import brain.api.SynapseRagEvent;
+import brain.api.SynapseSourceEvent;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.Set;
@@ -26,7 +28,9 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @Component
 class Streams {
     interface Chat { void run(Consumer<StreamEvent> emit, BooleanSupplier cancelled); }
-    interface Conversation { void run(Consumer<ConversationEvent> emit, BooleanSupplier cancelled); }
+    interface Conversation { void run(ConversationOutput emit, BooleanSupplier cancelled); }
+    record ConversationOutput(Consumer<ConversationEvent> standard, Consumer<SynapseRagEvent> rag,
+                              Consumer<SynapseSourceEvent> source) {}
     private interface Work { void run(SseEmitter emitter, BooleanSupplier cancelled); }
     private record Watch(UUID owner, SseEmitter emitter) {}
     private final Set<Watch> watchers = ConcurrentHashMap.newKeySet();
@@ -76,11 +80,16 @@ class Streams {
                 : new StreamEvent(EventType.error, error.getMessage(), null, null, error.reason().name(), error.retryAfterSeconds())));
     }
 
-    SseEmitter conversation(Conversation action, Runnable settled) {
-        return start((emitter, done) -> action.run(event -> {
-            if (done.getAsBoolean()) throw new CancellationException();
-            send(emitter, event.type().name(), event);
-        }, done), (emitter, error) -> {
+    SseEmitter conversation(Conversation action, Runnable settled, boolean trace) {
+        return start((emitter, done) -> {
+            BiConsumer<String, Object> send = (name, event) -> {
+                if (done.getAsBoolean()) throw new CancellationException();
+                send(emitter, name, event);
+            };
+            action.run(new ConversationOutput(event -> send.accept(event.type().name(), event),
+                    trace ? event -> send.accept(event.type().name(), event) : null,
+                    trace ? event -> send.accept(event.type().name(), event) : null), done);
+        }, (emitter, error) -> {
             var event = error == null ? new ConversationEvent(ConversationEventType.error, "Не удалось завершить ответ.", null, null, null)
                     : new ConversationEvent(ConversationEventType.error, error.getMessage(), null, null, null,
                             error.reason().name(), error.retryAfterSeconds());

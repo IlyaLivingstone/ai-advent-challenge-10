@@ -84,17 +84,23 @@ export class BrainApi {
 for path, entries in spec['paths'].items():
     for method, op in entries.items():
         name = op['operationId']
-        group = 'Conversation' if path.startswith('/api/v1/conversations') else 'Agent' if '/agent/' in path else 'Tasks' if path.startswith('/api/v1/tasks') else 'Auth' if '/auth/' in path else 'Knowledge' if name in ('search', 'related', 'history', 'chat') else 'Notes'
+        group = 'Synapse' if path.startswith('/api/v1/synapse/') else 'Conversation' if path.startswith('/api/v1/conversations') else 'Agent' if '/agent/' in path else 'Tasks' if path.startswith('/api/v1/tasks') else 'Auth' if '/auth/' in path else 'Knowledge' if name in ('search', 'related', 'history', 'chat') else 'Notes'
         mime, result = next(iter(op['responses']['200']['content'].items()))
         stream = mime == 'text/event-stream'
         jt, kt, tt = ('SseEmitter', 'okhttp3.ResponseBody', 'Response') if stream else [typename(result['schema'], lang) for lang in ('java', 'kt', 'ts')]
-        j, k, t = [], [], []
+        j, k, t, optional_k, optional_t = [], [], [], [], []
         url = path
         headers = [f"'Accept': '{mime}'"]
         for param in op.get('parameters', []):
             key, loc, s = param['name'], param['in'], param['schema']
             var = key[0].lower() + key[1:].replace('-', '')
             spring, retrofit = {'path': ('PathVariable', 'Path'), 'query': ('RequestParam', 'Query'), 'header': ('RequestHeader', 'Header')}[loc]
+            if loc == 'header' and not param.get('required', False):
+                j.append(f'@{spring}(value="{key}", required=false) {typename(s,"java")} {var}')
+                optional_k.append(f'@{retrofit}("{key}") {var}: {typename(s,"kt")}? = null')
+                optional_t.append(f'{var}?: {typename(s,"ts")}')
+                headers.append(f"...({var} === undefined ? {{}} : {{ '{key}': String({var}) }})")
+                continue
             j.append(f'@{spring}("{key}") {typename(s,"java")} {var}')
             k.append(f'@{retrofit}("{key}") {var}: {typename(s,"kt")}')
             t.append(f'{var}: {typename(s,"ts")}')
@@ -114,6 +120,8 @@ for path, entries in spec['paths'].items():
             headers.append("'Content-Type': 'application/json'")
             payload = ', body: JSON.stringify(body)'
         t.append('signal?: AbortSignal')
+        t.extend(optional_t)
+        k.extend(optional_k)
         interfaces.setdefault(group, []).append(f'    @{method.title()}Mapping(path="{path}", produces="{mime}")\n    {jt} {name}(' + ', '.join(j) + ');')
         if stream:
             kotlin += '    @Streaming\n'

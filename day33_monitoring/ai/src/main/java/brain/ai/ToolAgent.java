@@ -229,7 +229,7 @@ final class ToolAgent implements Agent {
                     var call = new LlmTelemetry.Call(LlmTelemetry.Operation.agent_chat);
                     stage = Stage.PROVIDER;
                     var reply = model.complete(messages, active, deadline, tools::cancelled, answerParts::accept, call, 0,
-                            calls == 0 && !pending && !failed && retryTool == null);
+                            calls == 0 && !pending && !failed && retryTool == null, calls == 0 ? null : tools::contextDispatched);
                     requestId = reply.requestId();
                     checkTurn(deadline, tools);
                     if (failed) return FAILURE;

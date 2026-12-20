@@ -67,6 +67,9 @@ class PostgresApiTest {
     private static final String SECOND = "Вторую";
     private static final String RAG_QUESTION = "Когда встреча?";
     private static final String RAG_EVIDENCE = "Встреча в пятницу.";
+    private static final String SYNAPSE = "Что найдено для Synapse?";
+    private static final String SYNAPSE_REJECT = "Что найдено для Synapse при ошибке генератора?";
+    private static final String SYNAPSE_TERM = "synapsefixture";
     private static final String WEB = "Проверить сборку Web", ANDROID = "Проверить сборку Android";
     private static final String OPTIONS = "Какую задачу перенести: 1. Проверить сборку Android; 2. Проверить сборку Web?";
     private static volatile CountDownLatch disconnectObserved;
@@ -103,7 +106,14 @@ class PostgresApiTest {
             try (exchange) {
                 try {
                     var request = wireJson.readTree(exchange.getRequestBody());
-                    var last = request.path("messages").get(request.path("messages").size() - 1).path("content").asText();
+                    var messages = request.path("messages");
+                    var lastMessage = messages.get(messages.size() - 1);
+                    var last = lastMessage.path("content").asText();
+                    if (lastMessage.path("role").asText().equals("tool") && messages.valueStream()
+                            .anyMatch(m -> m.path("role").asText().equals("user") && m.path("content").asText().equals(SYNAPSE_REJECT))) {
+                        exchange.sendResponseHeaders(503, -1);
+                        return;
+                    }
                     Object completion;
                     if (last.contains(RAG_QUESTION) && last.contains(RAG_EVIDENCE)) {
                         seenRagModels.add(request.path("model").asText());
@@ -262,11 +272,13 @@ class PostgresApiTest {
         var start = Instant.now().atOffset(ZoneOffset.UTC);
         var threads = List.of(UUID.randomUUID(), UUID.randomUUID());
         for (var thread : threads) {
-            var pending = mvc.perform(bearer(request(post(API + "/chat"), new Question(thread, RAG_QUESTION, null)), owner))
+            var pending = mvc.perform(bearer(request(post(API + "/chat"), new Question(thread, RAG_QUESTION, null)), owner)
+                            .header("X-Synapse-Trace", "1"))
                     .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.request().asyncStarted()).andReturn();
             var response = mvc.perform(asyncDispatch(pending)).andExpect(status().isOk()).andReturn().getResponse();
             String sse = response.getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
-            assertTrue(sse.contains(RAG_EVIDENCE) && sse.contains("event:done") && !sse.contains("event:error"), sse);
+            assertTrue(sse.contains(RAG_EVIDENCE) && sse.contains("event:done") && !sse.contains("event:error")
+                    && !sse.contains("event:rag") && !sse.contains("\"chunk\":"), sse);
             assertEquals(1, db.queryForObject("SELECT count(*) FROM brain_turns WHERE owner_id=? AND thread_id=? AND answer=?",
                     Integer.class, id, thread, RAG_EVIDENCE));
         }
@@ -548,10 +560,15 @@ class PostgresApiTest {
                     db.update("INSERT INTO backend_test_forget(owner_id,note_id) VALUES(?,?)", owner, id);
                 }
                 @Override public List<Hit> search(UUID owner, Search req) {
+                    if (SYNAPSE_TERM.equals(req.query())) return realKnowledge.search(owner, req);
                     if (!req.query().startsWith("agent-rag:")) return List.of();
                     return java.util.Arrays.stream(req.query().substring("agent-rag:".length()).split(","))
                             .map(UUID::fromString).map(id -> new Hit(id, "непроверенный заголовок", "дословный фрагмент", 1.0))
                             .toList();
+                }
+                @Override public List<SearchEvidence> searchEvidence(UUID owner, Search req) {
+                    return SYNAPSE_TERM.equals(req.query()) ? realKnowledge.searchEvidence(owner, req)
+                            : Knowledge.super.searchEvidence(owner, req);
                 }
                 @Override public List<Hit> related(UUID owner, UUID id) { return List.of(); }
                 @Override public List<ChatMessage> history(UUID owner, UUID threadId) { return List.of(); }
@@ -569,6 +586,7 @@ class PostgresApiTest {
         @Primary @Bean Agent testAgent(ObjectMapper json, @Qualifier("agent") Agent realAgent) {
             return (history, question, today, tools) -> {
                 if (RESCHEDULE.equals(question) || SECOND.equals(question) || BOTH.equals(question)
+                        || SYNAPSE.equals(question) || SYNAPSE_REJECT.equals(question)
                         || ECOWOOL.equals(question) || "\"oversized\"".equals(question) || "\"truncated\"".equals(question)
                         || "\"emptyReply\"".equals(question))
                     return realAgent.run(history, question, today, tools);
@@ -611,9 +629,13 @@ class PostgresApiTest {
         var messages = request.path("messages");
         var last = messages.get(messages.size() - 1);
         var content = last.path("content").asText();
+        if (SYNAPSE.equals(content) || SYNAPSE_REJECT.equals(content)) {
+            return invocation(json, "search_notes", Map.of("query", SYNAPSE_TERM));
+        }
         if (last.path("role").asText().equals("tool")) {
             var result = json.readTree(content);
             assertTrue(result.path("ok").asBoolean());
+            if (result.has("notes")) return completion(json, Map.of("status", "ANSWER", "text", "Синтетический ответ."));
             if (result.path("pending").asBoolean()) return completion(json, Map.of("status", "PROPOSAL", "text", "Проверьте срок"));
             var tasks = result.path("tasks");
             if (messages.size() > 5) {
@@ -1600,13 +1622,139 @@ class PostgresApiTest {
         taskCount(owner, 0);
     }
 
+    @Test void synapseMapUsesCurrentOwnerChunksAndRealCosineWithoutExposingPassages() throws Exception {
+        var path = API + "/synapse/map";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        var owner = account(); var other = account();
+        var empty = value(mvc.perform(bearer(get(path), owner)).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store")));
+        assertEquals(parse("{\"notes\":[],\"chunks\":[],\"links\":[],\"truncated\":false}"), empty);
+
+        var a = synapseSeed(owner, 1, "A".repeat(200), "Не передавать мой фрагмент", false, false, false);
+        var b = synapseSeed(owner, 2, null, "Вторая заметка", false, false, false);
+        var lexical = synapseSeed(owner, 3, "Лексика", "Третья заметка", false, false, false);
+        var archived = synapseSeed(owner, 4, "Архив", SYNAPSE_TERM, false, true, false);
+        var hidden = synapseSeed(owner, 5, "Скрытая", SYNAPSE_TERM, true, false, false);
+        var deleted = synapseSeed(owner, 6, "Удалённая", SYNAPSE_TERM, false, false, true);
+        var stale = synapseSeed(owner, 7, "Старая", SYNAPSE_TERM, false, false, false);
+        var blank = synapseSeed(owner, 8, "Пустая", "Нет чанка", false, false, false);
+        var foreign = synapseSeed(other, 1, "Чужая", SYNAPSE_TERM, false, false, false);
+        var vector = synapseVector(1, 0);
+        synapseChunk(owner, a, 1, 7, "Не передавать мой фрагмент", vector);
+        synapseChunk(owner, b, 1, 0, "Вторая заметка", synapseVector(0.8, 0.6));
+        synapseChunk(owner, lexical, 1, 0, "Третья заметка", null);
+        for (var id : List.of(archived, hidden, deleted, stale)) synapseChunk(owner, id, 1, 0, SYNAPSE_TERM, vector);
+        synapseChunk(owner, blank, 1, 0, " \t\n", vector);
+        synapseChunk(other, foreign, 1, 0, SYNAPSE_TERM, vector);
+        db.update("UPDATE notes SET version=2 WHERE id=?", stale);
+
+        var map = value(mvc.perform(bearer(get(path).param("ownerId", other.path("userId").asText()), owner))
+                .andExpect(status().isOk()));
+        assertEquals(map, value(mvc.perform(bearer(get(path), owner)).andExpect(status().isOk())));
+        assertEquals(List.of(lexical, b, a).stream().map(UUID::toString).toList(),
+                map.path("notes").valueStream().map(n -> n.path("noteId").asText()).toList());
+        assertEquals(160, map.path("notes").get(2).path("title").asText().length());
+        assertEquals(3, map.path("chunks").size());
+        assertTrue(map.path("chunks").valueStream().anyMatch(c -> c.path("ordinal").asInt() == 7));
+        var links = map.path("links").valueStream().filter(l -> l.path("kind").asText().equals("semantic")).toList();
+        assertEquals(1, links.size());
+        assertEquals(0.8, links.getFirst().path("weight").asDouble(), 0.00001);
+        assertFalse(map.path("truncated").asBoolean());
+        assertFalse(map.toString().contains("Не передавать мой фрагмент"));
+        assertFalse(map.toString().matches("(?s).*(embedding|ownerId|passage).*"));
+        assertFalse(map.toString().contains(foreign.toString()));
+    }
+
+    @Test void synapseCapsNotesChunksAndEdgesIndependently() throws Exception {
+        var owner = account(); var ownerId = UUID.fromString(owner.path("userId").asText());
+        String vector = synapseVector(1, 0);
+        for (int i = 1; i <= 50; i++) {
+            var note = synapseSeed(owner, i, "Учебная", "Текст", false, false, false);
+            db.update("""
+                    INSERT INTO brain_chunks(owner_id,note_id,version,ordinal,passage,embedding)
+                    SELECT ?,?,1,n,'Текст',?::vector FROM generate_series(0,4) n
+                    """, ownerId, note, vector);
+        }
+        var map = value(mvc.perform(bearer(get(API + "/synapse/map"), owner)).andExpect(status().isOk()));
+        assertEquals(48, map.path("notes").size());
+        assertEquals(192, map.path("chunks").size());
+        assertEquals(192, map.path("links").valueStream().filter(l -> l.path("kind").asText().equals("contains")).count());
+        assertEquals(96, map.path("links").valueStream().filter(l -> l.path("kind").asText().equals("semantic")).count());
+        assertTrue(map.path("truncated").asBoolean());
+    }
+
+    @Test void synapseTraceOptInPinsExactRetrievedChunkWithoutPersistenceOrEmptyFabrication() throws Exception {
+        var owner = account(); var other = account(); var thread = UUID.randomUUID();
+        var id = synapseSeed(owner, 1, "Synapse", "Цитата " + SYNAPSE_TERM, false, false, false);
+        synapseChunk(owner, id, 1, 0, "Другая часть", null);
+        synapseChunk(owner, id, 1, 7, "Цитата " + SYNAPSE_TERM, null);
+        for (var session : List.of(owner, other)) {
+            var hidden = synapseSeed(session, 2, "Не раскрывать", SYNAPSE_TERM, session == owner, false, false);
+            synapseChunk(session, hidden, 1, 9, SYNAPSE_TERM, null);
+        }
+        var archive = synapseSeed(owner, 3, "Архив", SYNAPSE_TERM, false, true, false);
+        synapseChunk(owner, archive, 1, 4, SYNAPSE_TERM, null);
+        var expected = parse(json.writeValueAsString(new ChunkRef(id, 1L, 7)));
+        var events = conversationText(owner, thread, true, SYNAPSE, "1", null);
+        assertEquals(List.of("step", "rag", "rag", "source", "delta", "done"),
+                events.stream().map(e -> e.path("type").asText()).toList());
+        assertEquals("retrieve", events.get(1).path("stage").asText());
+        assertEquals("context", events.get(2).path("stage").asText());
+        assertEquals(expected, events.get(1).path("chunks").get(0));
+        assertEquals(expected, events.get(3).path("chunk"));
+        assertEquals(expected, events.get(2).path("chunks").get(0));
+        assertEquals(1, events.get(1).path("chunks").size());
+        assertEquals(1, events.get(2).path("chunks").size());
+        assertEquals("Цитата " + SYNAPSE_TERM, events.get(3).path("citation").path("quote").asText());
+        assertFalse(history(owner, thread).toString().contains("ordinal"));
+        assertFalse(events.getLast().toString().contains("ordinal"));
+
+        var ordinary = conversationText(owner, UUID.randomUUID(), true, SYNAPSE);
+        assertEquals(List.of("step", "source", "delta", "done"), ordinary.stream().map(e -> e.path("type").asText()).toList());
+        assertFalse(ordinary.get(1).has("chunk"));
+        assertEquals(events.get(3).path("citation"), ordinary.get(1).path("citation"));
+        var filtered = conversationText(owner, UUID.randomUUID(), true, SYNAPSE, "1", new Filters(null, "unknown", null, null, null, null));
+        assertEquals(List.of("step", "delta", "done"), filtered.stream().map(e -> e.path("type").asText()).toList());
+        var archived = conversationText(owner, UUID.randomUUID(), true, SYNAPSE, "1", new Filters(null, null, null, true, null, null));
+        assertEquals(archive.toString(), archived.get(1).path("chunks").get(0).path("noteId").asText());
+        assertEquals(4, archived.get(2).path("chunks").get(0).path("ordinal").asInt());
+
+        var failedThread = UUID.randomUUID();
+        var failed = conversationText(owner, failedThread, true, SYNAPSE_REJECT, "1", null);
+        assertEquals(List.of("step", "rag", "error"), failed.stream().map(e -> e.path("type").asText()).toList());
+        assertEquals("retrieve", failed.get(1).path("stage").asText());
+        assertTrue(history(owner, failedThread).isEmpty());
+    }
+
+    private UUID synapseSeed(JsonNode owner, int cursor, String title, String text, boolean hidden, boolean archived, boolean deleted) {
+        var id = UUID.randomUUID();
+        db.update("""
+                INSERT INTO notes(id,owner_id,version,cursor,text,title,private_note,archived,deleted,favorite,status,created_at,updated_at)
+                VALUES(?,?,1,?,?,?,?,?,?,false,'READY',now(),now())
+                """, id, UUID.fromString(owner.path("userId").asText()), cursor, text, title, hidden, archived, deleted);
+        return id;
+    }
+
+    private void synapseChunk(JsonNode owner, UUID id, long version, int ordinal, String passage, String vector) {
+        db.update("INSERT INTO brain_chunks(owner_id,note_id,version,ordinal,passage,embedding) VALUES(?,?,?,?,?,?::vector)",
+                UUID.fromString(owner.path("userId").asText()), id, version, ordinal, passage, vector);
+    }
+
+    private static String synapseVector(double a, double b) { return "[" + a + "," + b + ",0".repeat(1022) + "]"; }
+
     private List<JsonNode> conversation(JsonNode owner, UUID thread, boolean readOnly, Object script) throws Exception {
         return conversationText(owner, thread, readOnly, json.writeValueAsString(script));
     }
 
     private List<JsonNode> conversationText(JsonNode owner, UUID thread, boolean readOnly, String question) throws Exception {
-        var body = new ConversationRequest(thread, question, null, null, readOnly);
-        var pending = mvc.perform(bearer(request(post(API + "/conversations/stream"), body), owner))
+        return conversationText(owner, thread, readOnly, question, null, null);
+    }
+
+    private List<JsonNode> conversationText(JsonNode owner, UUID thread, boolean readOnly, String question, String trace, Filters filters) throws Exception {
+        var body = new ConversationRequest(thread, question, filters, null, readOnly);
+        var request = bearer(request(post(API + "/conversations/stream"), body), owner);
+        if (trace != null) request.header("X-Synapse-Trace", trace);
+        var pending = mvc.perform(request)
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.request().asyncStarted()).andReturn();
         var response = mvc.perform(asyncDispatch(pending)).andExpect(status().isOk()).andReturn().getResponse();
         assertEquals("text/event-stream", response.getContentType());

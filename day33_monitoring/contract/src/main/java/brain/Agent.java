@@ -19,6 +19,8 @@ public interface Agent {
         default boolean cancelled() { return Thread.currentThread().isInterrupted(); }
         /** Only verified public response text, never raw model/tool JSON. */
         default void delta(String text) {}
+        /** The generator returned HTTP 200 to a request containing the accumulated tool results. */
+        default void contextDispatched() {}
     }
 
     Result run(List<Message> history, String question, LocalDate today, Tools tools);

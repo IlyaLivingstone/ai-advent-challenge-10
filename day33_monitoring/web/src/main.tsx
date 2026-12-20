@@ -156,6 +156,9 @@ function Workspace({ identity, onLogout, theme, toggleTheme }: { identity: Ident
     if (view === 'archived' ? !note.archived : note.archived) return false;
     return (view !== 'favorite' || note.favorite) && (view !== 'private' || note.privateNote);
   });
+  // The sync stream also reports the processing/indexing status at the same note version.
+  const mapRevision = useMemo(() => items.flatMap(({ id, note }) => note && !note.privateNote && !note.archived
+    ? [`${id}:${note.version}:${note.status}`] : []).sort().join(','), [items]);
   const search = useHybridSearch(store.api, section === 'notes' && network === 'online',
     { query, scope: 'notes', filter: view, today: localDay() }, eligible, item => {
       const note = bodyOf(item);
@@ -189,7 +192,7 @@ function Workspace({ identity, onLogout, theme, toggleTheme }: { identity: Ident
           onResolved={id => commitRoute(id ? { ...route, id, seed: undefined } : route.origin ?? { section: 'tasks' }, 'replace')}/> : <EmptyEditor icon="tasks" title="Выберите задачу" hint="Или создайте новую, чтобы запланировать дело." action="Новая задача" onAction={() => taskActions.create()}/>}
       </Library> : null}
       <main className="workspace-screen" hidden={section !== 'chat'}>
-        <Chat store={store} open={open} network={network} visible={section === 'chat'}
+        <Chat store={store} open={open} network={network} visible={section === 'chat'} mapRevision={mapRevision}
           labelNote={id => { const entry = items.find(note => note.id === id); return entry ? titleOf(bodyOf(entry)) : id; }}/>
       </main>
     </div>

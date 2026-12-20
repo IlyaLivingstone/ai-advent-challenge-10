@@ -26,7 +26,6 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -82,7 +81,7 @@ class AgentController implements AgentApi, ConversationApi {
                 .map(ConversationStore.Stored::turn).toList();
     }
 
-    @Override public SseEmitter conversationStream(ConversationRequest request) {
+    @Override public SseEmitter conversationStream(String trace, ConversationRequest request) {
         if (request.threadId() == null || request.question() == null || request.question().isBlank()
                 || !NoteValidation.storable(request.question(), 4000)) throw ApiFailure.invalid();
         BrainController.validate(request.filters());
@@ -102,7 +101,8 @@ class AgentController implements AgentApi, ConversationApi {
         };
         try {
             llm.admitUser(dialog.owner());
-            return streams.conversation((emit, cancelled) -> stream(dialog, request, zone, impl, emit, cancelled), settled);
+            return streams.conversation((output, cancelled) -> stream(dialog, request, zone, impl, output, cancelled),
+                    settled, "1".equals(trace));
         } catch (RuntimeException ex) {
             settled.run();
             throw ex;
@@ -110,7 +110,7 @@ class AgentController implements AgentApi, ConversationApi {
     }
 
     private void stream(Dialog dialog, ConversationRequest request, ZoneId zone, Agent impl,
-                        Consumer<ConversationEvent> emit, BooleanSupplier cancelled) {
+                        Streams.ConversationOutput output, BooleanSupplier cancelled) {
         boolean readOnly = Boolean.TRUE.equals(request.readOnly());
         if (readOnly) proposals.enterReadOnly(dialog.owner(), dialog.thread(), cancelled);
         var filters = effectiveFilters(request.filters());
@@ -119,19 +119,19 @@ class AgentController implements AgentApi, ConversationApi {
         var input = String.join("\n", history.messages().stream().filter(m -> m.role().equals("user"))
                 .map(Agent.Message::content).toList()) + "\n" + question;
         var tools = new AgentTurnTools(dialog.owner(), filters, input, tasks, sources, knowledge::getIfAvailable,
-                json, history.versions(), readOnly, cancelled, emit);
+                json, history.versions(), readOnly, cancelled, output);
         if (tools.cancelled()) throw new CancellationException();
         Agent.Result result;
         try {
             result = impl.run(history.messages(), question, LocalDate.now(zone), tools);
         } catch (EmptyChatReplyException empty) {
-            if (!tools.cancelled()) emit.accept(new ConversationEvent(ConversationEventType.error, EMPTY_REPLY, null, null, null));
+            if (!tools.cancelled()) output.standard().accept(new ConversationEvent(ConversationEventType.error, EMPTY_REPLY, null, null, null));
             return;
         } catch (ChatLengthException truncated) {
-            if (!tools.cancelled()) emit.accept(new ConversationEvent(ConversationEventType.error, TRUNCATED, null, null, null));
+            if (!tools.cancelled()) output.standard().accept(new ConversationEvent(ConversationEventType.error, TRUNCATED, null, null, null));
             return;
         } catch (ResponseSizeException tooLarge) {
-            if (!tools.cancelled()) emit.accept(new ConversationEvent(ConversationEventType.error, TOO_LARGE, null, null, null));
+            if (!tools.cancelled()) output.standard().accept(new ConversationEvent(ConversationEventType.error, TOO_LARGE, null, null, null));
             return;
         }
         if (tools.cancelled()) throw new CancellationException();
@@ -150,7 +150,7 @@ class AgentController implements AgentApi, ConversationApi {
             stage = "source_revision";
             if (!sources.current(dialog.owner(), turn.versions())) throw ApiFailure.conflict(null);
             stage = "send_done";
-            emit.accept(new ConversationEvent(ConversationEventType.done, null, null, null, reply));
+            output.standard().accept(new ConversationEvent(ConversationEventType.done, null, null, null, reply));
         } catch (RuntimeException deliveryOrCommitFailure) {
             System.getLogger(AgentController.class.getName()).log(System.Logger.Level.WARNING, "conversation_rejected stage=" + stage);
             // If transport failed during terminal publication (or commit outcome was uncertain),

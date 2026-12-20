@@ -27,6 +27,11 @@ public interface Knowledge {
     void forget(UUID owner, UUID id);
 
     List<Hit> search(UUID owner, Search request);
+    /** The optional ref identifies the exact indexed passage used for this hit, never inferred from its excerpt. */
+    record SearchEvidence(Hit hit, ChunkRef chunk) {}
+    default List<SearchEvidence> searchEvidence(UUID owner, Search request) {
+        return search(owner, request).stream().map(hit -> new SearchEvidence(hit, null)).toList();
+    }
     List<Hit> related(UUID owner, UUID id);
     List<ChatMessage> history(UUID owner, UUID threadId);
 

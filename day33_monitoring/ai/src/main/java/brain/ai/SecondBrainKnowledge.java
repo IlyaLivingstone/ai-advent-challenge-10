@@ -3,6 +3,7 @@ package brain.ai;
 import brain.Knowledge;
 import brain.api.ChatMessage;
 import brain.api.Citation;
+import brain.api.ChunkRef;
 import brain.api.EventType;
 import brain.api.Hit;
 import brain.api.Note;
@@ -53,10 +54,19 @@ final class SecondBrainKnowledge implements Knowledge {
     }
 
     @Override public List<Hit> search(UUID owner, Search request) {
+        return hits(retrieval(owner, request));
+    }
+
+    @Override public List<SearchEvidence> searchEvidence(UUID owner, Search request) {
+        return retrieval(owner, request).stream().map(p -> new SearchEvidence(hit(p),
+                p.ordinal() == null || p.ordinal() < 0 ? null : new ChunkRef(p.id(), p.version(), p.ordinal()))).toList();
+    }
+
+    private List<KnowledgeStore.Passage> retrieval(UUID owner, Search request) {
         var query = SearchQuery.normalize(request.query());
         int limit = request.limit() == null ? 20 : Math.clamp(request.limit(), 1, 50);
-        return hits(store.retrieve(owner, query, SearchQuery.embed(embeddings, query), request.filters(), null, limit,
-                1 - SearchQuery.MIN_SIMILARITY));
+        return store.retrieve(owner, query, SearchQuery.embed(embeddings, query), request.filters(), null, limit,
+                1 - SearchQuery.MIN_SIMILARITY);
     }
 
     @Override public List<Hit> related(UUID owner, UUID id) {
@@ -130,8 +140,10 @@ final class SecondBrainKnowledge implements Knowledge {
     }
 
     private static List<Hit> hits(List<KnowledgeStore.Passage> passages) {
-        return passages.stream().map(p -> new Hit(p.id(), p.title(), p.text(), p.rank())).toList();
+        return passages.stream().map(SecondBrainKnowledge::hit).toList();
     }
+
+    private static Hit hit(KnowledgeStore.Passage p) { return new Hit(p.id(), p.title(), p.text(), p.rank()); }
 
     private static AiFailure unavailable() { return new AiFailure("Редакция больше недоступна для обработки"); }
 

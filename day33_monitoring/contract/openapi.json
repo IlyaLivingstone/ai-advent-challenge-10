@@ -881,14 +881,39 @@
     "/api/v1/conversations/stream": {
       "post": {
         "operationId": "conversationStream",
+        "parameters": [{
+          "name": "X-Synapse-Trace", "in": "header", "required": false,
+          "description": "Opt in to ephemeral Synapse telemetry with the value 1.",
+          "schema": { "type": "string" }
+        }],
         "requestBody": {
           "required": true,
           "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConversationRequest" } } }
         },
         "responses": {
           "200": {
-            "description": "SSE: step, source and delta events followed by one done or error",
-            "content": { "text/event-stream": { "schema": { "$ref": "#/components/schemas/ConversationEvent" } } }
+            "description": "SSE: step, source and delta events followed by one done or error. Opt-in adds rag events and may add chunk to source events.",
+            "content": { "text/event-stream": { "schema": { "anyOf": [
+              { "$ref": "#/components/schemas/ConversationEvent" },
+              { "$ref": "#/components/schemas/SynapseRagEvent" },
+              { "$ref": "#/components/schemas/SynapseSourceEvent" }
+            ] } } }
+          },
+          "default": {
+            "description": "Request rejected",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          }
+        }
+      }
+    },
+    "/api/v1/synapse/map": {
+      "get": {
+        "operationId": "synapseMap",
+        "responses": {
+          "200": {
+            "description": "Bounded snapshot of indexed chunks of the authenticated owner",
+            "headers": { "Cache-Control": { "schema": { "type": "string", "enum": ["no-store"] } } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SynapseMap" } } }
           },
           "default": {
             "description": "Request rejected",
@@ -1610,6 +1635,60 @@
           "reply": { "$ref": "#/components/schemas/AgentReply" },
           "code": { "type": "string" },
           "retryAfterSeconds": { "type": "integer", "minimum": 1 }
+        }
+      },
+      "ChunkRef": {
+        "type": "object", "required": ["noteId", "version", "ordinal"],
+        "properties": {
+          "noteId": { "type": "string", "format": "uuid" },
+          "version": { "type": "integer", "format": "int64", "minimum": 1, "maximum": 9007199254740991 },
+          "ordinal": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "SynapseNote": {
+        "type": "object", "required": ["noteId", "version", "title"],
+        "properties": {
+          "noteId": { "type": "string", "format": "uuid" },
+          "version": { "type": "integer", "format": "int64", "minimum": 1, "maximum": 9007199254740991 },
+          "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "category": { "type": "string", "minLength": 1, "maxLength": 80 }
+        }
+      },
+      "SynapseLinkKind": { "type": "string", "enum": ["contains", "semantic"] },
+      "SynapseLink": {
+        "type": "object", "required": ["source", "target", "kind"],
+        "properties": {
+          "source": { "type": "string" }, "target": { "type": "string" },
+          "kind": { "$ref": "#/components/schemas/SynapseLinkKind" },
+          "weight": { "type": "number", "minimum": 0, "maximum": 1 }
+        }
+      },
+      "SynapseMap": {
+        "type": "object", "required": ["notes", "chunks", "links", "truncated"],
+        "properties": {
+          "notes": { "type": "array", "maxItems": 48, "items": { "$ref": "#/components/schemas/SynapseNote" } },
+          "chunks": { "type": "array", "maxItems": 192, "items": { "$ref": "#/components/schemas/ChunkRef" } },
+          "links": { "type": "array", "maxItems": 288, "items": { "$ref": "#/components/schemas/SynapseLink" } },
+          "truncated": { "type": "boolean" }
+        }
+      },
+      "SynapseRagType": { "type": "string", "enum": ["rag"] },
+      "SynapseRagStage": { "type": "string", "enum": ["retrieve", "context"] },
+      "SynapseRagEvent": {
+        "type": "object", "required": ["type", "stage", "chunks"],
+        "properties": {
+          "type": { "$ref": "#/components/schemas/SynapseRagType" },
+          "stage": { "$ref": "#/components/schemas/SynapseRagStage" },
+          "chunks": { "type": "array", "minItems": 1, "maxItems": 6, "items": { "$ref": "#/components/schemas/ChunkRef" } }
+        }
+      },
+      "SynapseSourceType": { "type": "string", "enum": ["source"] },
+      "SynapseSourceEvent": {
+        "type": "object", "required": ["type", "citation", "chunk"],
+        "properties": {
+          "type": { "$ref": "#/components/schemas/SynapseSourceType" },
+          "citation": { "$ref": "#/components/schemas/Citation" },
+          "chunk": { "$ref": "#/components/schemas/ChunkRef" }
         }
       },
       "AgentStatus": {

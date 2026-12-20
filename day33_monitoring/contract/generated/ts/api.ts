@@ -197,6 +197,53 @@ export interface ConversationEvent {
   retryAfterSeconds?: number | null
 }
 
+export interface ChunkRef {
+  noteId: string
+  version: number
+  ordinal: number
+}
+
+export interface SynapseNote {
+  noteId: string
+  version: number
+  title: string
+  category?: string | null
+}
+
+export type SynapseLinkKind = "contains" | "semantic"
+
+export interface SynapseLink {
+  source: string
+  target: string
+  kind: SynapseLinkKind
+  weight?: number | null
+}
+
+export interface SynapseMap {
+  notes: SynapseNote[]
+  chunks: ChunkRef[]
+  links: SynapseLink[]
+  truncated: boolean
+}
+
+export type SynapseRagType = "rag"
+
+export type SynapseRagStage = "retrieve" | "context"
+
+export interface SynapseRagEvent {
+  type: SynapseRagType
+  stage: SynapseRagStage
+  chunks: ChunkRef[]
+}
+
+export type SynapseSourceType = "source"
+
+export interface SynapseSourceEvent {
+  type: SynapseSourceType
+  citation: Citation
+  chunk: ChunkRef
+}
+
 export type AgentStatus = "ANSWER" | "CLARIFY" | "PROPOSAL" | "CONFIRMED" | "CANCELLED" | "ERROR"
 
 export type AgentAction = "CREATE_TASK" | "UPDATE_TASK" | "CREATE_NOTE"
@@ -340,8 +387,11 @@ export class BrainApi {
   conversationHistory(threadId: string, signal?: AbortSignal): Promise<ConversationTurn[]> {
     return this.request(`/api/v1/conversations/${encodeURIComponent(String(threadId))}`, { method: 'GET', headers: { 'Accept': 'application/json' }, signal }, false)
   }
-  conversationStream(body: ConversationRequest, signal?: AbortSignal): Promise<Response> {
-    return this.request(`/api/v1/conversations/stream`, { method: 'POST', headers: { 'Accept': 'text/event-stream', 'Content-Type': 'application/json' }, signal, body: JSON.stringify(body) }, true)
+  conversationStream(body: ConversationRequest, signal?: AbortSignal, xSynapseTrace?: string): Promise<Response> {
+    return this.request(`/api/v1/conversations/stream`, { method: 'POST', headers: { 'Accept': 'text/event-stream', ...(xSynapseTrace === undefined ? {} : { 'X-Synapse-Trace': String(xSynapseTrace) }), 'Content-Type': 'application/json' }, signal, body: JSON.stringify(body) }, true)
+  }
+  synapseMap(signal?: AbortSignal): Promise<SynapseMap> {
+    return this.request(`/api/v1/synapse/map`, { method: 'GET', headers: { 'Accept': 'application/json' }, signal }, false)
   }
   agentTurn(body: AgentRequest, signal?: AbortSignal): Promise<AgentReply> {
     return this.request(`/api/v1/agent/turn`, { method: 'POST', headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' }, signal, body: JSON.stringify(body) }, false)

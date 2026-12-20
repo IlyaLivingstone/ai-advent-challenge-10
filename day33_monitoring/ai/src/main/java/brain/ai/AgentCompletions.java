@@ -97,6 +97,11 @@ final class AgentCompletions {
 
     Reply complete(List<?> messages, List<?> tools, long deadline, BooleanSupplier cancelled, Consumer<String> content,
                    LlmTelemetry.Call call, int retry, boolean allowTransientRetry) {
+        return complete(messages, tools, deadline, cancelled, content, call, retry, allowTransientRetry, null);
+    }
+
+    Reply complete(List<?> messages, List<?> tools, long deadline, BooleanSupplier cancelled, Consumer<String> content,
+                   LlmTelemetry.Call call, int retry, boolean allowTransientRetry, Runnable dispatched) {
         boolean agent = call.operation() == LlmTelemetry.Operation.agent_intent || call.operation() == LlmTelemetry.Operation.agent_chat;
         long end = agent ? Math.min(deadline, System.nanoTime() + REQUEST_LIMIT.toNanos()) : deadline;
         var payload = new LinkedHashMap<String, Object>();
@@ -113,7 +118,7 @@ final class AgentCompletions {
             payload.put("tool_choice", "auto");
         }
         String serialized = AiAnswers.json(payload);
-        if (admission == LlmAdmission.NONE) return attempt(serialized, content, call, retry, agent, maxTokens, end, 0, cancelled);
+        if (admission == LlmAdmission.NONE) return attempt(serialized, content, call, retry, agent, maxTokens, end, 0, cancelled, dispatched);
 
         long callEnd = Math.min(end, System.nanoTime() + admission.callTimeoutNanos());
         boolean[] startedOutput = {false};
@@ -124,7 +129,7 @@ final class AgentCompletions {
         };
         for (int n = retry;; n++) {
             try {
-                return attempt(serialized, observed, call, n, agent, maxTokens, callEnd, admission.attemptTimeoutNanos(), cancelled);
+                return attempt(serialized, observed, call, n, agent, maxTokens, callEnd, admission.attemptTimeoutNanos(), cancelled, dispatched);
             } catch (WireFailure failure) {
                 boolean transientFailure = switch (failure.type) {
                     case http_429, http_5xx, timeout, transport -> true;
@@ -144,7 +149,7 @@ final class AgentCompletions {
     }
 
     private Reply attempt(String serialized, Consumer<String> content, LlmTelemetry.Call call, int retry,
-                          boolean agent, int maxTokens, long callEnd, long attemptLimit, BooleanSupplier cancelled) {
+                          boolean agent, int maxTokens, long callEnd, long attemptLimit, BooleanSupplier cancelled, Runnable dispatched) {
         boolean guarded = admission != LlmAdmission.NONE;
         LlmTelemetry.Sample sample = null;
         LlmAdmission.Lease lease = null;
@@ -187,6 +192,7 @@ final class AgentCompletions {
                 check(end, cancelled);
                 if (response.statusCode() != 200) throw new WireFailure(httpError(response.statusCode()),
                         retryAfter(response.headers().firstValue("Retry-After").orElse("")));
+                if (dispatched != null) dispatched.run();
                 var mediaType = response.headers().firstValue("Content-Type").orElse("");
                 Reply reply;
                 if (content != null && mediaType.regionMatches(true, 0, "text/event-stream", 0, 17)) {

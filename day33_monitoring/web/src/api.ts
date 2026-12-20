@@ -1,4 +1,5 @@
 import { ApiError, BrainApi, type ConversationRequest, type Session, type StreamEvent, type Transport } from '../../contract/generated/ts/api';
+import { parseSynapseMap } from './synapse-model';
 
 export class ConversationHttpError extends ApiError {
   constructor(status: number, problem: ApiError['problem'], readonly retryAfter: string | null) { super(status, problem); }
@@ -135,7 +136,7 @@ export function accountApi(owner: string) {
     // The generated client intentionally does not expose response headers on Problem.
     async conversationStream(body: ConversationRequest, signal?: AbortSignal): Promise<Response> {
       const response = await authorized('/api/v1/conversations/stream', {
-        method: 'POST', headers: { Accept: 'text/event-stream', 'Content-Type': 'application/json' },
+        method: 'POST', headers: { Accept: 'text/event-stream', 'Content-Type': 'application/json', 'X-Synapse-Trace': '1' },
         body: JSON.stringify(body), signal, redirect: 'error',
       });
       if (!response.ok) {
@@ -147,6 +148,11 @@ export function accountApi(owner: string) {
       }
       return response;
     },
+    async getSynapseMap(signal: AbortSignal) {
+      const response = await authorized('/api/v1/synapse/map', { method: 'GET', headers: { Accept: 'application/json' }, signal, redirect: 'error' });
+      if (!response.ok) throw new Error('Synapse unavailable');
+      return parseSynapseMap(await response.json());
+    },
     async hybridSearch(body: HybridRequest, signal: AbortSignal): Promise<HybridHit[]> {
       const response = await authorized('/api/v1/search/hybrid', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal,
@@ -157,17 +163,27 @@ export function accountApi(owner: string) {
   });
 }
 
-export async function stream<Event = StreamEvent>(response: Response, receive: (event: Event) => boolean | void, flushEof = true) {
+export async function stream<Event = StreamEvent>(response: Response, receive: (event: Event) => boolean | void, flushEof = true,
+    optionalEvents: readonly string[] = []) {
   const reader = response.body?.getReader();
   if (!reader) throw new Error('Empty stream');
   const decoder = new TextDecoder();
-  let rest = '', data: string[] = [];
+  let rest = '', name = '', data: string[] = [];
   const line = (value: string) => {
     const text = value.endsWith('\r') ? value.slice(0, -1) : value;
     if (text.startsWith('data:')) data.push(text.slice(5).replace(/^ /, ''));
-    if (!text && data.length) {
+    else if (text.startsWith('event:')) name = text.slice(6).replace(/^ /, '');
+    if (!text) {
+      const optional = optionalEvents.includes(name);
+      name = '';
+      if (!data.length) return;
       const json = data.join('\n'); data = [];
-      return receive(JSON.parse(json) as Event);
+      if (optional && json.length > 16_384) return;
+      let payload: Event;
+      try { payload = JSON.parse(json) as Event; }
+      catch (error) { if (optional) return; throw error; }
+      if (optional && (!payload || typeof payload !== 'object' || !('type' in payload) || !optionalEvents.includes(String(payload.type)))) return;
+      return receive(payload);
     }
   };
   try {
